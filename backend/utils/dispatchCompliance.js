@@ -9,7 +9,9 @@
 // licence / D4 medical / driver CPC / tacho card expired or not recorded, DVLA licence check overdue or
 // not recorded, 12+ penalty points.
 // "Not recorded" is treated as blocked, never as safe (the old 2099-12-31 placeholder counts as not recorded).
-// An admin may override the soft blocks by giving a written reason (logged); never VOR / blocked driver.
+// An admin may override the soft blocks by giving a written reason (logged); never VOR, an expired MOT,
+// insurance or road tax (using the vehicle on the road is then illegal) or a blocked / archived driver.
+// "Not recorded" stays soft: e.g. a new HGV's first annual test is only due one year after registration.
 // Dates are compared on the DB clock, which runs on UK time (see db/connection.js).
 
 const { logActivity } = require("./auditLogger");
@@ -75,12 +77,12 @@ function blockersFor(row, type) {
   const vorStatuses = type === "trailer" ? ["maintenance"] : ["maintenance", "stopped"];
   const hard = vorStatuses.includes(row.status) ? ["Off road (VOR)"] : [];
   const soft = [];
-  if (Number(row.mot_expired)) soft.push(type === "trailer" ? "Annual test (MOT) expired" : "MOT expired");
+  if (Number(row.mot_expired)) hard.push(type === "trailer" ? "Annual test (MOT) expired" : "MOT expired");
   else if (Number(row.mot_missing)) soft.push(type === "trailer" ? "Annual test (MOT) not recorded" : "MOT not recorded");
-  if (Number(row.insurance_expired)) soft.push("Insurance expired");
+  if (Number(row.insurance_expired)) hard.push("Insurance expired");
   // Trailers are usually covered by the truck's policy, so a trailer without its own date is not blocked.
   else if (Number(row.insurance_missing) && type !== "trailer") soft.push("Insurance not recorded");
-  if (Number(row.road_tax_expired)) soft.push("Road tax expired");
+  if (Number(row.road_tax_expired)) hard.push("Road tax expired");
   else if (Number(row.road_tax_missing) && !Number(row.no_road_tax)) soft.push("Road tax not recorded");
   if (Number(row.inspection_overdue)) soft.push("Safety inspection overdue");
   if (Number(row.serious_defects)) soft.push(`${row.serious_defects} open high/critical defect${Number(row.serious_defects) === 1 ? "" : "s"}`);
@@ -146,7 +148,9 @@ async function checkAssetsDispatchable(conn, req, { vehicleId, trailerId, driver
         code: driver ? "DRIVER_BLOCKED" : "ASSET_OFF_ROAD",
         message: driver
           ? `${driver.name}: ${driver.hard.join(", ")}. Choose another driver.`
-          : `${hard.map(item => item.registration).join(", ")} is off road (VOR). Return it to the road in Maintenance before using it on a job.`
+          : `Cannot be used on a job: ${hard.map(item => `${item.registration}: ${item.hard.join(", ")}`).join("; ")}. ${
+              hard.some(item => item.hard.includes("Off road (VOR)")) ? "Return it to the road in Maintenance" : "Renew it and record the new date"
+            } first. This cannot be overridden.`
       }
     };
   }
@@ -315,7 +319,7 @@ async function overdueInspections(conn) {
 
 // Re-checked when a job starts (loading / in transit), because a document can expire after the job was
 // assigned. An override the admin already approved for this job (trips.compliance_override_reason) lets
-// the soft blocks through; VOR trucks and blocked drivers never start. Drivers cannot override.
+// the soft blocks through; VOR trucks, expired MOT / insurance / road tax and blocked drivers never start. Drivers cannot override.
 async function checkJobStartable(conn, req, jobId, { allowOverride = true } = {}) {
   let job;
   try {

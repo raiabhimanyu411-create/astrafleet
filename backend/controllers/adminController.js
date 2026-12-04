@@ -2410,9 +2410,9 @@ exports.createTrip = async (req, res) => {
       `SELECT t.*, r.origin_hub, r.destination_hub, r.distance_km, r.standard_eta_hours,
               v.registration_number, d.full_name as driver_name
        FROM trips t
-       JOIN routes r ON t.route_id = r.id
-       JOIN vehicles v ON t.vehicle_id = v.id
-       JOIN drivers d ON t.driver_id = d.id
+       LEFT JOIN routes r ON t.route_id = r.id
+       LEFT JOIN vehicles v ON t.vehicle_id = v.id
+       LEFT JOIN drivers d ON t.driver_id = d.id
        WHERE t.id = ?`,
       [result.insertId]
     );

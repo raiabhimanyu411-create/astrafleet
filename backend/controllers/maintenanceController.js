@@ -3246,7 +3246,8 @@ exports.getMaintenancePortal = async (_req, res) => {
       const blockers = await require("../utils/dispatchCompliance").assetBlockers(db, type, list.map((row) => row.id));
       for (const row of list) {
         const item = blockers.get(Number(row.id));
-        if (item && !item.hard.length) notRoadLegal.push({ assetType: type, id: row.id, registration: item.registration, reasons: item.soft });
+        // VOR assets are listed as off road elsewhere; everything else that fails a legal check (incl. expired MOT) shows here.
+        if (item && !item.hard.includes("Off road (VOR)")) notRoadLegal.push({ assetType: type, id: row.id, registration: item.registration, reasons: item.all });
       }
     }
 
