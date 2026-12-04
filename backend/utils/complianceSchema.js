@@ -1,6 +1,7 @@
 // Columns the shared compliance rules (utils/dispatchCompliance.js) rely on. Safe to run on every start:
 // each step only acts when something is missing.
 //   - drivers.dvla_check_date / penalty_points: DVLA licence check and endorsements.
+//   - drivers.archived_at: an archived driver can never be dispatched.
 //   - drivers.license_expiry / medical_expiry may be NULL ("not recorded"), and the old 2099-12-31
 //     placeholder is turned back into NULL, so a missing date is treated as blocked instead of "safe".
 //   - trips.compliance_override_*: the written override an admin gave for this job, so the driver can
@@ -28,6 +29,7 @@ let ready = null;
 async function run() {
   await addColumnIfMissing("drivers", "dvla_check_date", "DATE DEFAULT NULL");
   await addColumnIfMissing("drivers", "penalty_points", "INT DEFAULT NULL");
+  await addColumnIfMissing("drivers", "archived_at", "DATETIME DEFAULT NULL");
   for (const column of ["license_expiry", "medical_expiry"]) {
     const info = await columnInfo("drivers", column);
     if (info && info.IS_NULLABLE === "NO") await db.query(`ALTER TABLE drivers MODIFY ${column} DATE NULL DEFAULT NULL`);
@@ -51,7 +53,32 @@ async function run() {
     );
     if (result.affectedRows) cleared.driver_job_status = result.affectedRows;
   }
+  await upgradeLegacyDefectReports();
+  // Older databases also have driver_expenses.expense_date (required, no default). The app records the
+  // time in expense_at, so every expense a driver submitted failed in strict mode.
+  const expenseDate = await columnInfo("driver_expenses", "expense_date");
+  if (expenseDate && expenseDate.IS_NULLABLE === "NO") {
+    await db.query("ALTER TABLE driver_expenses MODIFY expense_date DATE NULL DEFAULT NULL");
+  }
   if (Object.keys(cleared).length) console.log("[Compliance] Placeholder expiry dates cleared:", cleared);
+}
+
+// Older databases created defect_reports with driver_id / description required and a status list of
+// open / in_repair / resolved. Defects raised by the office, inspections and breakdowns have no driver,
+// and booking a repair sets status "in_progress", so those inserts and updates failed in strict mode.
+async function upgradeLegacyDefectReports() {
+  const driverId = await columnInfo("defect_reports", "driver_id");
+  if (!driverId) return;
+  if (driverId.IS_NULLABLE === "NO") await db.query("ALTER TABLE defect_reports MODIFY driver_id INT NULL DEFAULT NULL");
+  const description = await columnInfo("defect_reports", "description");
+  if (description && description.IS_NULLABLE === "NO") await db.query("ALTER TABLE defect_reports MODIFY description TEXT NULL");
+  const status = await columnInfo("defect_reports", "status");
+  if (status && !status.COLUMN_TYPE.includes("'in_progress'")) {
+    await db.query(
+      "ALTER TABLE defect_reports MODIFY status ENUM('open','in_progress','in_repair','resolved') NOT NULL DEFAULT 'open'"
+    );
+    await db.query("UPDATE defect_reports SET status = 'in_progress' WHERE status = 'in_repair'");
+  }
 }
 
 function ensureComplianceSchema() {

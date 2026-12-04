@@ -81,7 +81,7 @@ function signSessionToken(user) {
   };
   const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const signature = crypto.createHmac("sha256", sessionSecret()).update(encoded).digest("base64url");
-  return `${encoded}.${signature}`;
+  return `${encoded}.${signature}`;    
 }
 
 function verifySessionToken(token) {

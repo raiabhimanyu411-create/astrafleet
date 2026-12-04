@@ -23,6 +23,39 @@ const vehicleColumns = [
 
 let schemaSyncPromise;
 
+// Older databases have vehicle_documents with a fixed document_type list (mot_certificate, ...) and a
+// "status" column. The vehicle page saves labels such as "MOT Certificate" into verification_status,
+// so bring the table to that shape once, keeping any rows already there.
+const LEGACY_DOCUMENT_TYPES = {
+  mot_certificate: "MOT Certificate",
+  insurance_certificate: "Insurance Certificate",
+  road_tax: "Road Tax (VED)",
+  operator_licence: "Operator Licence",
+  other: "Other"
+};
+
+async function upgradeLegacyVehicleDocuments() {
+  const [columns] = await db.query(
+    `SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vehicle_documents'`
+  );
+  const types = new Map(columns.map(col => [col.COLUMN_NAME, String(col.DATA_TYPE).toLowerCase()]));
+  if (types.get("document_type") === "enum") {
+    await db.query("ALTER TABLE vehicle_documents MODIFY document_type VARCHAR(80) NOT NULL");
+    for (const [legacy, label] of Object.entries(LEGACY_DOCUMENT_TYPES)) {
+      await db.query("UPDATE vehicle_documents SET document_type = ? WHERE document_type = ?", [label, legacy]);
+    }
+  }
+  if (!types.has("verification_status")) {
+    await db.query(
+      "ALTER TABLE vehicle_documents ADD COLUMN verification_status ENUM('valid','expiring','expired','pending') NOT NULL DEFAULT 'pending'"
+    );
+    if (types.has("status")) {
+      await db.query("UPDATE vehicle_documents SET verification_status = status WHERE status IN ('valid','expiring','expired','pending')");
+    }
+  }
+}
+
 async function syncVehicleSchema() {
   const [columns] = await db.query(
     `SELECT COLUMN_NAME
@@ -62,6 +95,7 @@ async function syncVehicleSchema() {
       CONSTRAINT fk_vehicle_documents_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles (id) ON DELETE CASCADE
     ) ENGINE=InnoDB
   `);
+  await upgradeLegacyVehicleDocuments();
 
   await db.query(`
     CREATE TABLE IF NOT EXISTS maintenance_records (

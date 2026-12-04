@@ -7,6 +7,7 @@ const { buildRouteProgress } = require("../utils/routeProgress");
 const { actualDurationMins, assessPunctuality, buildJobPoints } = require("../utils/jobPunctuality");
 const { currentCostSettings, resolveCostSettings, snapshotCostSettings } = require("../utils/jobCostSettings");
 const { getSettingsMap, settingNumber } = require("./settingsController");
+const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const maintenanceController = require("./maintenanceController");
 const { annotateDispatchBlockers, annotateDriverBlockers, checkAssetsDispatchable, checkJobStartable, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const {
@@ -158,6 +159,8 @@ async function addColumnIfMissing(table, column, definition) {
 
 async function ensureDriverOpsSchema() {
   if (driverOpsSchemaReady) return;
+  // Driver / trip columns the shared compliance rules read (drivers.archived_at, DVLA, overrides).
+  await ensureComplianceSchema();
 
   await addColumnIfMissing("trips", "driver_job_status", "VARCHAR(40) DEFAULT NULL");
   await addColumnIfMissing("trips", "delivery_notes", "TEXT DEFAULT NULL");
