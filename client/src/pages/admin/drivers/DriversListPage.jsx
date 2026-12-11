@@ -5,6 +5,7 @@ import { StateNotice } from "../../../components/StateNotice";
 import { DriverChatWidget } from "../DriverChatWidget";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import "./DriversListPage.css";
+import { confirmDialog } from "../../../components/AppDialog";
 
 const SHIFT_LABEL = { ready: "Ready", on_trip: "On trip", rest: "Resting", review: "In review" };
 const SHIFT_TONE = { ready: "success", on_trip: "info", rest: "neutral", review: "warning" };
@@ -364,10 +365,10 @@ export function DriversListPage() {
   }
 
   async function archive(driver, archived) {
-    const prompt = archived
-      ? `Archive ${driver.fullName}? They will be signed out, removed from dispatch and unassigned from planned jobs. Their history is kept.`
-      : `Restore ${driver.fullName}? They will return as "Under review" until compliance is cleared.`;
-    if (!window.confirm(prompt)) return;
+    const confirmed = await confirmDialog(archived
+      ? { title: `Archive ${driver.fullName}?`, message: "They will be signed out, removed from dispatch and unassigned from planned jobs. Their history is kept.", confirmLabel: "Archive driver", tone: "danger" }
+      : { title: `Restore ${driver.fullName}?`, message: "They will return as \"Under review\" until compliance is cleared.", confirmLabel: "Restore driver" });
+    if (!confirmed) return;
     setError("");
     setBusyId(driver.id);
     try {
@@ -383,7 +384,7 @@ export function DriversListPage() {
   }
 
   async function remove(driver) {
-    if (!window.confirm(`Delete ${driver.fullName} permanently? This also removes their driver app login.`)) return;
+    if (!(await confirmDialog({ title: `Delete ${driver.fullName} permanently?`, message: "This also removes their driver app login. This cannot be undone.", confirmLabel: "Delete driver", tone: "danger" }))) return;
     setError("");
     setBusyId(driver.id);
     try {
@@ -394,7 +395,7 @@ export function DriversListPage() {
     } catch (err) {
       const body = err?.response?.data;
       if (body?.code === "DRIVER_HAS_HISTORY" && !driver.archived) {
-        if (window.confirm(`${body.message}\n\nArchive ${driver.fullName} now?`)) {
+        if (await confirmDialog({ title: `${driver.fullName} cannot be deleted`, message: `${body.message}\n\nArchive them instead? Their history is kept.`, confirmLabel: "Archive instead" })) {
           setBusyId(null);
           try {
             const res = await setDriverArchived(driver.id, true);

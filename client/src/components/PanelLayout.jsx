@@ -19,6 +19,8 @@ function AstraLogo() {
 // 20px stroke icons for the sidebar; menu items reference them by key.
 const NAV_ICONS = {
   overview: "M3.5 3.5h5.5v6H3.5zM11 3.5h5.5v3.5H11zM11 9h5.5v7.5H11zM3.5 11.5h5.5v5H3.5z",
+  home: "M3 9.5L10 3.5l7 6M5 8v8.5h10V8M8.5 16.5v-4.5h3v4.5",
+  board: "M3 3.5h4v13H3zM8 3.5h4v8H8zM13 3.5h4v10.5h-4z",
   jobs: "M3.5 6.5h13v10h-13zM7.5 6.5v-2h5v2M3.5 11h13",
   dispatch: "M4 15.5h3l2-11h2l2 11h3M6.5 10h7",
   tracking: "M10 2.5a5 5 0 0 1 5 5c0 3.6-5 10-5 10s-5-6.4-5-10a5 5 0 0 1 5-5zM10 5.8a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4",
@@ -74,6 +76,12 @@ export function PanelLayout({
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarRef = useRef(null);
+
+  // Tell GlobalAdminNotifier where the in-page alert slot is (pages mount lazily, after the route changes).
+  useEffect(() => {
+    window.dispatchEvent(new Event("af-page-alerts:change"));
+    return () => window.dispatchEvent(new Event("af-page-alerts:change"));
+  }, []);
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -194,6 +202,8 @@ export function PanelLayout({
 
       {/* Main content */}
       <main className="panel-main">
+        {/* Critical alerts are portalled here by GlobalAdminNotifier, above the page, never over it. */}
+        <div id="af-page-alerts" className="af-page-alerts" />
         {(!hideHeaderIntro || badge || headerContent) && (
           <header
             className={[

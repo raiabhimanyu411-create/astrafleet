@@ -7,6 +7,8 @@ import { clearAuthSession, getAuthSession, saveAuthSession } from "../../utils/a
 
 export const adminMenu = [
   { to: "/admin",           label: "Overview",      end: true, icon: "overview" },
+  { to: "/admin/home",      label: "Role dashboards", icon: "home" },
+  { to: "/admin/planning",  label: "Planning board", icon: "board",         group: "Operations" },
   { to: "/admin/jobs",      label: "Jobs",           icon: "jobs",          group: "Operations" },
   { to: "/admin/trips",     label: "Dispatch",       icon: "dispatch",      group: "Operations" },
   { to: "/admin/tracking",  label: "Live tracking",  icon: "tracking",      group: "Operations" },
@@ -24,6 +26,7 @@ export const adminMenu = [
 ];
 
 const menuAccessKey = {
+  "/admin/planning": "jobs",
   "/admin/jobs": "jobs",
   "/admin/customers": "customers",
   "/admin/trips": "trips",
@@ -36,7 +39,8 @@ const menuAccessKey = {
   "/admin/alerts": "alerts"
 };
 
-export function AdminWorkspaceLayout({ badge, title, description, highlights, hideHeaderIntro = false, className = "", children }) {
+// pageOwnsBell: the page puts the notification bell in its own header (no separate bell-only row on top).
+export function AdminWorkspaceLayout({ badge, title, description, highlights, hideHeaderIntro = false, pageOwnsBell = false, className = "", children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [session, setSession] = useState(() => getAuthSession());
@@ -72,12 +76,12 @@ export function AdminWorkspaceLayout({ badge, title, description, highlights, hi
           return;
         }
         const current = getAuthSession() || {};
-        const next = { ...current, name: data.name, approvalStatus: data.approvalStatus, accessModules: data.accessModules };
+        const next = { ...current, name: data.name, approvalStatus: data.approvalStatus, accessModules: data.accessModules, workspaceRole: data.workspaceRole || null };
         saveAuthSession(next);
         setSession(next);
         const routeKey = menuAccessKey[location.pathname.replace(/\/$/, "")];
         if (routeKey && !data.accessModules.includes(routeKey)) {
-          navigate(data.accessModules[0] ? `/admin/${data.accessModules[0]}` : "/", { replace: true });
+          navigate("/admin/home", { replace: true });
         }
       })
       .catch(() => {
@@ -86,7 +90,10 @@ export function AdminWorkspaceLayout({ badge, title, description, highlights, hi
     return () => { cancelled = true; };
   }, [isEmployee, location.pathname, navigate, session?.role]);
   const visibleMenu = session?.role === "employee"
-    ? adminMenu.filter((item) => session.accessModules?.includes(menuAccessKey[item.to]))
+    ? [
+        { to: "/admin/home", label: "My dashboard", end: true, icon: "home" },
+        ...adminMenu.filter((item) => session.accessModules?.includes(menuAccessKey[item.to]))
+      ]
     : adminMenu;
 
   async function handleLogout() {
@@ -110,7 +117,7 @@ export function AdminWorkspaceLayout({ badge, title, description, highlights, hi
       roleLabel={isEmployee ? "Employee workspace" : "Admin workspace"}
       scopeNote={null}
       account={{ name: session?.name, role: isEmployee ? "Employee" : "Administrator", onLogout: handleLogout }}
-      headerContent={!isEmployee
+      headerContent={!isEmployee && !pageOwnsBell
         ? <NotificationBell fetchUrl="/api/admin/notifications" viewAllTo="/admin/notifications" />
         : null}
       className={className}

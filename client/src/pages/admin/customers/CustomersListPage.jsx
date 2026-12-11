@@ -4,6 +4,7 @@ import { deleteCustomer, getCustomers, updateCustomerInline } from "../../../api
 import { StateNotice } from "../../../components/StateNotice";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import "./CustomersListPage.css";
+import { confirmDialog } from "../../../components/AppDialog";
 
 function exportCsv(name, rows) {
   const csv = rows
@@ -250,7 +251,7 @@ export function CustomersListPage() {
   }
 
   async function closeAccount(customer) {
-    if (!window.confirm(`Close account for "${customer.companyName}"?`)) return;
+    if (!(await confirmDialog({ title: `Close ${customer.companyName}'s account?`, message: "They will no longer appear when booking new jobs. Their past jobs and invoices are kept.", confirmLabel: "Close account", tone: "danger" }))) return;
     setError("");
     setSavingCell(`${customer.id}-close`);
     try {

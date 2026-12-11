@@ -99,7 +99,7 @@ export function HomePage() {
     } else if (session?.role === "driver") {
       navigate("/driver", { replace: true });
     } else if (session?.role === "employee") {
-      navigate(session.accessModules?.[0] ? `/admin/${session.accessModules[0]}` : "/", { replace: true });
+      navigate("/admin/home", { replace: true });
     }
   }, [navigate]);
 
@@ -137,13 +137,14 @@ export function HomePage() {
           role: data.role,
           sessionToken: data.sessionToken,
           accessModules: data.accessModules || [],
-          approvalStatus: data.approvalStatus
+          approvalStatus: data.approvalStatus,
+          workspaceRole: data.workspaceRole || null
         });
       }
       if (data.role === "admin") {
         navigate("/admin");
       } else if (data.role === "employee") {
-        navigate(data.accessModules?.[0] ? `/admin/${data.accessModules[0]}` : "/");
+        navigate("/admin/home");
       } else {
         navigate("/driver");
       }

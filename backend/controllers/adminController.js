@@ -1,10 +1,12 @@
 const db = require("../db/connection");
 const { settingNumber } = require("./settingsController");
-const { releaseTrailer, releaseVehicle } = require("../utils/assetStatus");
+const { bookTrailer, bookVehicle, releaseTrailer, releaseVehicle } = require("../utils/assetStatus");
+const { checkScheduleClashes } = require("../utils/scheduleConflicts");
 const { addWallMinutes, dateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = require("../utils/jobDateTimes");
 const { fleetCounts } = require("../utils/fleetCounts");
 const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, checkAssetsDispatchable, driverBlockers, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const { ensureEmployeeAuthSchema, employeeModules, parseAccessModules } = require("./authController");
+const { isWorkspaceRole, WORKSPACE_ROLES, workspaceRoleList } = require("../utils/workspaceRoles");
 const { emitDriverChatMessage, emitDriverLocationUpdate } = require("../realtime");
 const { buildChangeSet, ensureActivitySchema, ensureSessionSchema, getActor, logActivity, requireDeleteReason, revokeUserSessions } = require("../utils/auditLogger");
 
@@ -2174,11 +2176,17 @@ exports.getTripFormData = async (req, res) => {
        ORDER BY status='available' DESC, trailer_code ASC`
     );
 
+    // booked_windows: when each one is already booked (forward planning), same as the Jobs form.
+    const { openWindows } = require("../utils/scheduleConflicts");
+    const withWindows = async (kind, rows) => {
+      const windows = await openWindows(db, kind, rows.map((row) => row.id));
+      return rows.map((row) => ({ ...row, booked_windows: windows.get(Number(row.id)) || [] }));
+    };
     res.json({
-      drivers: await annotateDriverBlockers(db, drivers),
-      vehicles: await annotateDispatchBlockers(db, "vehicle", vehicles),
+      drivers: await withWindows("driver", await annotateDriverBlockers(db, drivers)),
+      vehicles: await withWindows("vehicle", await annotateDispatchBlockers(db, "vehicle", vehicles)),
       routes,
-      trailers: await annotateDispatchBlockers(db, "trailer", trailers)
+      trailers: await withWindows("trailer", await annotateDispatchBlockers(db, "trailer", trailers))
     });
   } catch (error) {
     res.status(500).json({ message: "Form data error", error: error.message });
@@ -2368,6 +2376,11 @@ exports.createTrip = async (req, res) => {
     if (complianceBlock) return res.status(complianceBlock.status).json(complianceBlock.body);
 
     const eta = route ? new Date(new Date(planned_departure).getTime() + route.standard_eta_hours * 3600 * 1000) : null;
+    // Forward planning: the driver / truck / trailer may have other jobs, but not at overlapping times.
+    // (Dispatch used to accept a truck that was already booked at the same time.)
+    const scheduleClash = await checkScheduleClashes(db, { driver: driver_id, vehicle: vehicle_id, trailer: trailer_id },
+      { planned_departure, eta });
+    if (scheduleClash) return res.status(scheduleClash.status).json(scheduleClash.body);
     const tripCode = route
       ? `${route.route_code}-${Date.now().toString().slice(-5)}`
       : `DSP-${Date.now().toString().slice(-7)}`;
@@ -2397,14 +2410,8 @@ exports.createTrip = async (req, res) => {
         .catch(error => console.error("[Dispatch] Route estimate failed:", error.message));
     }
 
-    await db.query(
-      `UPDATE vehicles
-       SET status='planned', current_location=NULL, speed_kph=0,
-           gps_latitude=NULL, gps_longitude=NULL, gps_accuracy_m=NULL, last_ping_at=NULL
-       WHERE id=?`,
-      [vehicle_id]
-    );
-    await db.query("UPDATE trailers SET status='planned' WHERE id=?", [trailer_id]);
+    await bookVehicle(db, vehicle_id, "planned", result.insertId);
+    await bookTrailer(db, trailer_id, "planned", result.insertId);
 
     const [[newTrip]] = await db.query(
       `SELECT t.*, r.origin_hub, r.destination_hub, r.distance_km, r.standard_eta_hours,
@@ -2489,6 +2496,10 @@ exports.updateTrip = async (req, res) => {
       const shiftMins = wallMinutesBetween(dateTimeKey(existing.planned_departure), dateTimeKey(planned_departure));
       if (shiftMins) eta = addWallMinutes(dateTimeKey(existing.eta), shiftMins);
     }
+    // Forward planning: no overlapping jobs for the driver / truck / trailer (Dispatch did not check this before).
+    const scheduleClash = await checkScheduleClashes(conn, { driver: driver_id, vehicle: vehicle_id, trailer: trailer_id },
+      { planned_departure, eta, calculated_unload_end: route ? null : existing.calculated_unload_end && dateTimeKey(planned_departure) === dateTimeKey(existing.planned_departure) ? existing.calculated_unload_end : null, total_job_duration_mins: existing.total_job_duration_mins }, id);
+    if (scheduleClash) return res.status(scheduleClash.status).json(scheduleClash.body);
 
     await conn.beginTransaction();
 
@@ -2522,29 +2533,8 @@ exports.updateTrip = async (req, res) => {
       ]
     );
 
-    const assignmentChanged = String(existing.vehicle_id || "") !== String(vehicle_id || "") || String(existing.trailer_id || "") !== String(trailer_id || "") || String(existing.driver_id || "") !== String(driver_id || "");
-    await conn.query(
-      `UPDATE vehicles
-       SET status=?,
-           current_location=IF(? = 1, NULL, current_location),
-           speed_kph=IF(? = 1, 0, speed_kph),
-           gps_latitude=IF(? = 1, NULL, gps_latitude),
-           gps_longitude=IF(? = 1, NULL, gps_longitude),
-           gps_accuracy_m=IF(? = 1, NULL, gps_accuracy_m),
-           last_ping_at=IF(? = 1, NULL, last_ping_at)
-       WHERE id=?`,
-      [
-        vehicleStatusForTrip(existing.dispatch_status),
-        assignmentChanged ? 1 : 0,
-        assignmentChanged ? 1 : 0,
-        assignmentChanged ? 1 : 0,
-        assignmentChanged ? 1 : 0,
-        assignmentChanged ? 1 : 0,
-        assignmentChanged ? 1 : 0,
-        vehicle_id
-      ]
-    );
-    await conn.query("UPDATE trailers SET status=? WHERE id=?", [trailerStatusForTrip(existing.dispatch_status), trailer_id]);
+    await bookVehicle(conn, vehicle_id, existing.dispatch_status, id);
+    await bookTrailer(conn, trailer_id, existing.dispatch_status, id);
 
     await conn.commit();
     const after = {
@@ -3152,27 +3142,15 @@ exports.restoreActivityRecord = async (req, res) => {
 
     if (log.entity_type === "trip" || log.entity_type === "job") {
       const [[trip]] = await db.query(
-        "SELECT id, vehicle_id, trailer_id FROM trips WHERE id=? AND deleted_at IS NOT NULL",
+        `SELECT id, vehicle_id, trailer_id, driver_id, dispatch_status, planned_departure, calculated_unload_end, eta, total_job_duration_mins
+         FROM trips WHERE id=? AND deleted_at IS NOT NULL`,
         [log.entity_id]
       );
       if (!trip) return res.status(409).json({ message: "Trip is already active or no longer exists." });
-      if (trip.vehicle_id) {
-        const [[vehicleConflict]] = await db.query(
-          `SELECT id, trip_code FROM trips
-           WHERE id<>? AND vehicle_id=? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')
-           LIMIT 1`,
-          [log.entity_id, trip.vehicle_id]
-        );
-        if (vehicleConflict) return res.status(409).json({ message: `Vehicle is already assigned to ${vehicleConflict.trip_code}.` });
-      }
-      if (trip.trailer_id) {
-        const [[trailerConflict]] = await db.query(
-          `SELECT id, trip_code FROM trips
-           WHERE id<>? AND trailer_id=? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')
-           LIMIT 1`,
-          [log.entity_id, trip.trailer_id]
-        );
-        if (trailerConflict) return res.status(409).json({ message: `Trailer is already assigned to ${trailerConflict.trip_code}.` });
+      // A restored open job must not clash with what its driver / truck / trailer were booked for meanwhile.
+      if (["planned", "loading", "active"].includes(trip.dispatch_status)) {
+        const clash = await checkScheduleClashes(db, { driver: trip.driver_id, vehicle: trip.vehicle_id, trailer: trip.trailer_id }, trip, trip.id);
+        if (clash) return res.status(409).json({ message: `Cannot restore: ${clash.body.message}` });
       }
     }
 
@@ -3511,7 +3489,7 @@ exports.getEmployees = async (_req, res) => {
 
     const [rows] = await db.query(
       `SELECT id, name, email, employee_code, phone, department, job_title,
-              approval_status, access_modules, created_at
+              approval_status, access_modules, workspace_role, created_at
        FROM users
        WHERE role='employee'
        ORDER BY approval_status='pending' DESC, created_at DESC`
@@ -3527,6 +3505,8 @@ exports.getEmployees = async (_req, res) => {
       jobTitle: e.job_title,
       approvalStatus: e.approval_status,
       accessModules: parseAccessModules(e.access_modules),
+      workspaceRole: isWorkspaceRole(e.workspace_role) ? e.workspace_role : null,
+      workspaceRoleLabel: isWorkspaceRole(e.workspace_role) ? WORKSPACE_ROLES[e.workspace_role].label : null,
       createdAt: fmtDate(e.created_at)
     }));
 
@@ -3571,6 +3551,7 @@ exports.getEmployees = async (_req, res) => {
       ],
       moduleCoverage,
       modules: Array.from(employeeModules),
+      workspaceRoles: workspaceRoleList(),
       employees
     });
   } catch (error) {
@@ -3581,6 +3562,9 @@ exports.getEmployees = async (_req, res) => {
 exports.updateEmployeeAccess = async (req, res) => {
   const id = Number(req.params.id);
   const { approvalStatus, accessModules } = req.body;
+  // Role is optional: omitted = unchanged, null / "" = no role (custom pages only).
+  const roleGiven = Object.hasOwn(req.body, "workspaceRole");
+  const workspaceRole = req.body.workspaceRole || null;
 
   if (!id) {
     return res.status(400).json({ message: "Valid employee id is required." });
@@ -3589,10 +3573,15 @@ exports.updateEmployeeAccess = async (req, res) => {
   if (!["pending", "active", "rejected"].includes(approvalStatus)) {
     return res.status(400).json({ message: "Valid approval status is required." });
   }
+  if (workspaceRole && !isWorkspaceRole(workspaceRole)) {
+    return res.status(400).json({ message: "Unknown job role." });
+  }
 
-  const cleanModules = Array.isArray(accessModules)
-    ? accessModules.filter((module) => employeeModules.has(module))
-    : [];
+  // A role with no pages ticked gets that role's standard pages.
+  const requestedModules = Array.isArray(accessModules) && accessModules.length
+    ? accessModules
+    : workspaceRole ? WORKSPACE_ROLES[workspaceRole].modules : [];
+  const cleanModules = requestedModules.filter((module) => employeeModules.has(module));
   // Kept on reject too: login is blocked by status, and re-approving restores the same pages.
   const savedModules = Array.from(new Set(cleanModules));
 
@@ -3604,9 +3593,11 @@ exports.updateEmployeeAccess = async (req, res) => {
     await ensureEmployeeAuthSchema();
     const [result] = await db.execute(
       `UPDATE users
-       SET approval_status = ?, access_modules = ?
+       SET approval_status = ?, access_modules = ?${roleGiven ? ", workspace_role = ?" : ""}
        WHERE id = ? AND role='employee'`,
-      [approvalStatus, JSON.stringify(savedModules), id]
+      roleGiven
+        ? [approvalStatus, JSON.stringify(savedModules), workspaceRole, id]
+        : [approvalStatus, JSON.stringify(savedModules), id]
     );
 
     if (result.affectedRows === 0) {
@@ -3621,10 +3612,10 @@ exports.updateEmployeeAccess = async (req, res) => {
       action: "access_update",
       entityType: "employee",
       entityId: id,
-      details: { approvalStatus, accessModules: savedModules }
+      details: { approvalStatus, accessModules: savedModules, ...(roleGiven ? { workspaceRole } : {}) }
     });
 
-    res.json({ message: "Employee access updated.", approvalStatus, accessModules: savedModules });
+    res.json({ message: "Employee access updated.", approvalStatus, accessModules: savedModules, ...(roleGiven ? { workspaceRole } : {}) });
   } catch (error) {
     res.status(500).json({ message: "Employee access update error", error: error.message });
   }

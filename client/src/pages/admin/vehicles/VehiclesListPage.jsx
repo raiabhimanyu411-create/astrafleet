@@ -4,6 +4,7 @@ import { createTrolley, deleteTrolley, deleteVehicle, getVehicles, updateTrolley
 import { StateNotice } from "../../../components/StateNotice";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import "./VehiclesListPage.css";
+import { confirmDialog } from "../../../components/AppDialog";
 
 const VEHICLE_STATUS = [
   { value: "available", label: "Available", tone: "success" },
@@ -512,7 +513,7 @@ export function VehiclesListPage() {
   }
 
   async function removeVehicle(vehicle) {
-    if (!window.confirm(`Delete ${vehicle.registrationNumber} permanently?`)) return;
+    if (!(await confirmDialog({ title: `Delete ${vehicle.registrationNumber} permanently?`, message: "This cannot be undone.", confirmLabel: "Delete truck", tone: "danger" }))) return;
     setError("");
     setBusyId(`v-${vehicle.id}`);
     try {
@@ -523,7 +524,7 @@ export function VehiclesListPage() {
     } catch (err) {
       const body = err?.response?.data;
       if (body?.code === "VEHICLE_HAS_HISTORY" && vehicle.status !== "stopped") {
-        if (window.confirm(`${body.message}\n\nMark ${vehicle.registrationNumber} as Stopped now?`)) {
+        if (await confirmDialog({ title: `${vehicle.registrationNumber} cannot be deleted`, message: `${body.message}\n\nMark it as Stopped instead? It will no longer be offered for dispatch.`, confirmLabel: "Mark as Stopped" })) {
           await inlineVehicle(vehicle, "status", "stopped");
           setNotice(`${vehicle.registrationNumber} is now Stopped and will not be offered for dispatch.`);
         }
@@ -536,7 +537,7 @@ export function VehiclesListPage() {
   }
 
   async function removeTrailer(trailer) {
-    if (!window.confirm(`Delete trailer ${trailer.registrationNumber} permanently?`)) return;
+    if (!(await confirmDialog({ title: `Delete trailer ${trailer.registrationNumber} permanently?`, message: "This cannot be undone.", confirmLabel: "Delete trailer", tone: "danger" }))) return;
     setError("");
     setBusyId(`t-${trailer.id}`);
     try {
@@ -547,7 +548,7 @@ export function VehiclesListPage() {
     } catch (err) {
       const body = err?.response?.data;
       if (body?.code === "TRAILER_HAS_HISTORY" && trailer.status !== "maintenance") {
-        if (window.confirm(`${body.message}\n\nSet ${trailer.registrationNumber} to Maintenance now?`)) {
+        if (await confirmDialog({ title: `Trailer ${trailer.registrationNumber} cannot be deleted`, message: `${body.message}\n\nSet it to Maintenance instead?`, confirmLabel: "Set to Maintenance" })) {
           await inlineTrailer(trailer, "status", "maintenance");
           setNotice(`${trailer.registrationNumber} is now in Maintenance.`);
         }

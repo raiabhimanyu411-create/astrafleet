@@ -121,9 +121,16 @@ function flatValues(map) {
 }
 
 // GET /api/settings — flat values (the job form reads the costing ones).
+// Cost rates and margin: not sent to office roles that must not see the company's margins.
+const MONEY_SETTING_KEYS = ["fuel_price_per_litre", "driver_rate_per_hour", "fleet_cost_per_hour", "adblue_cost_per_mile", "overhead_pct", "margin_pct"];
+
 exports.getSettings = async (req, res) => {
   try {
-    res.json(flatValues(await getSettingsMap()));
+    const values = flatValues(await getSettingsMap());
+    if (!require("../utils/workspaceRoles").canSeeMoney(req.sessionUser)) {
+      for (const key of MONEY_SETTING_KEYS) delete values[key];
+    }
+    res.json(values);
   } catch (err) {
     res.status(500).json({ message: "Could not load settings.", error: err.message });
   }

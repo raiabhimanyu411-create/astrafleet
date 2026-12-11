@@ -7,6 +7,7 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
+import { confirmDialog } from "../../components/AppDialog";
 
 const emptyRoute = {
   route_code: "",
@@ -100,7 +101,7 @@ function RouteMaster() {
   }
 
   async function handleDelete(route) {
-    if (!window.confirm(`Delete route ${route.routeCode}?`)) return;
+    if (!(await confirmDialog({ title: `Delete route ${route.routeCode}?`, message: "Jobs already using this route keep their addresses.", confirmLabel: "Delete route", tone: "danger" }))) return;
     setSubmitError("");
     try {
       await deleteRoute(route.id);

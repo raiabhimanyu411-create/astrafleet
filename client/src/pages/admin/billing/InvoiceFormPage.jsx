@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { createInvoice, getBillingFormData, getInvoiceById, updateInvoice } from "../../../api/adminApi";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { ukNow } from "../../../utils/ukJobTime";
@@ -101,6 +101,17 @@ export function InvoiceFormPage() {
       .catch(() => setLoadError("Billing form data could not be loaded."))
       .finally(() => setLoading(false));
   }, [id, isEdit]);
+
+  // "Create invoice" on the Finance dashboard opens /admin/billing/new?trip=<job id>: pre-select that job once.
+  const [searchParams] = useSearchParams();
+  const tripParam = searchParams.get("trip");
+  const tripPrefilled = useRef(false);
+  useEffect(() => {
+    if (isEdit || !tripParam || tripPrefilled.current || loading) return;
+    tripPrefilled.current = true;
+    if (formData.trips.some(trip => String(trip.id) === tripParam)) handleTripChange(tripParam);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEdit, tripParam, loading, formData.trips]);
 
   const selectedTrip = useMemo(
     () => formData.trips.find(trip => String(trip.id) === String(fields.trip_id)),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
-import { forgetSharedGet, sharedGet } from "../utils/sharedGet";
+import { refreshNotifications, subscribeNotifications } from "../utils/notificationsFeed";
 import {
   PREFS_EVENT,
   desktopAlertsSupported,
@@ -33,24 +33,16 @@ export function NotificationBell({ fetchUrl, paramKey, paramValue, viewAllTo }) 
 
   const load = useCallback(() => {
     const params = paramKey && paramValue ? { [paramKey]: paramValue } : {};
-    sharedGet(fetchUrl, params)
-      .then(res => {
-        setNotifications(res.data.notifications || []);
-        setCount(res.data.count || 0);
-      })
-      .catch(() => {});
+    // Shared poller (utils/notificationsFeed.js): one request for the bell, the notifier and the inbox.
+    return subscribeNotifications(fetchUrl, params, ({ data }) => {
+      if (!data) return;
+      setNotifications(data.notifications || []);
+      setCount(data.count || 0);
+    });
   }, [fetchUrl, paramKey, paramValue]);
 
   useEffect(() => {
-    load();
-    const timer = setInterval(load, 30000);
-    // Something changed: skip the shared copy and read again.
-    const refresh = () => { forgetSharedGet(fetchUrl); load(); };
-    window.addEventListener("admin-notification:refresh", refresh);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("admin-notification:refresh", refresh);
-    };
+    return load();
   }, [load]);
 
   useEffect(() => {
@@ -77,7 +69,7 @@ export function NotificationBell({ fetchUrl, paramKey, paramValue, viewAllTo }) 
   }
 
   function handleNotifClick(notif) {
-    api.post(`${fetchUrl}/${encodeURIComponent(notif.id)}/ack`).then(() => { forgetSharedGet(fetchUrl); load(); }).catch(() => {});
+    api.post(`${fetchUrl}/${encodeURIComponent(notif.id)}/ack`).then(() => refreshNotifications(fetchUrl)).catch(() => {});
     setOpen(false);
     if (notif.link) navigate(notif.link);
   }

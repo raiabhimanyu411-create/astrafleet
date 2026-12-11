@@ -7,18 +7,16 @@ async function readSessionUser(req) {
   if (!id) return null;
   const tokenPayload = await verifyActiveSession(req.headers["x-session-token"]);
   if (!tokenPayload || Number(tokenPayload.id) !== id) return null;
-  const [[user]] = await db.query(
-    `SELECT id, name, role, approval_status, access_modules
-     FROM users WHERE id = ?`,
-    [id]
-  );
+  // SELECT * so a database that has not added workspace_role yet still signs people in.
+  const [[user]] = await db.query(`SELECT * FROM users WHERE id = ?`, [id]);
   if (!user) return null;
   return {
     id: user.id,
     name: user.name,
     role: user.role,
     approvalStatus: user.approval_status,
-    accessModules: parseAccessModules(user.access_modules)
+    accessModules: parseAccessModules(user.access_modules),
+    workspaceRole: user.workspace_role || null
   };
 }
 
@@ -91,7 +89,23 @@ function requireDriverSession(req, res, next) {
     .catch((error) => res.status(500).json({ message: "Access check error", error: error.message }));
 }
 
+// Admin, or any approved employee (pages they open are still checked by requireModuleAccess).
+function requireOfficeUser(req, res, next) {
+  readSessionUser(req)
+    .then((user) => {
+      if (!user) return res.status(401).json({ code: "SESSION_EXPIRED", message: "Login session has expired." });
+      if (user.role !== "admin" && !(user.role === "employee" && user.approvalStatus === "active")) {
+        return res.status(403).json({ message: "Office access is required." });
+      }
+      req.sessionUser = user;
+      touchUserSession(req);
+      return next();
+    })
+    .catch((error) => res.status(500).json({ message: "Access check error", error: error.message }));
+}
+
 module.exports = {
+  requireOfficeUser,
   requireAdmin,
   requireAnyModule,
   requireDriverSession,

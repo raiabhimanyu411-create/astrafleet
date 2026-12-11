@@ -33,6 +33,7 @@ import { MaintenanceCompliancePanel } from "./MaintenanceCompliancePanel";
 import "./AdminMaintenancePage.css";
 import { MaintenanceDocumentThumbnail } from "./MaintenanceDocumentThumbnail";
 import { documentSubmission, filterMaintenanceDocuments, formatUkDateTime } from "./maintenanceDocuments";
+import { confirmDialog, formDialog, toast } from "../../components/AppDialog";
 
 // The client plans inspections by week number: the inspection week counts as week 1, so a 6-week
 // cycle is due in week 6 (the Monday 5 weeks later). Calculation unchanged; the label says so.
@@ -399,7 +400,7 @@ function InventoryManager({ items = [], onChanged, onError }) {
   }
 
   async function removeItem(item) {
-    if (!window.confirm(`Delete ${item.partName} from inventory?`)) return;
+    if (!(await confirmDialog({ title: `Delete ${item.partName}?`, message: "It is removed from the parts inventory.", confirmLabel: "Delete part", tone: "danger" }))) return;
     setSaving(`delete-${item.id}`);
     try {
       await deleteInventoryItem(item.id);
@@ -613,7 +614,7 @@ async function openStoredAttachment(loadDocument) {
       const errorNode = preview.document.getElementById("document-load-error");
       if (errorNode) errorNode.textContent = message;
     } else {
-      window.alert(message);
+      toast(message, "danger");
     }
   }
 }
@@ -1232,7 +1233,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved }) {
   async function undoCompletion() {
     const jobId = activeCompletedJobId;
     if (!jobId || !activeType) return;
-    if (!window.confirm(`Mark ${activeType} as not done? The completion and its generated next due will be rolled back.`)) return;
+    if (!(await confirmDialog({ title: `Mark ${activeType} as not done?`, message: "The completion and the next due date it created are rolled back.", confirmLabel: "Mark not done", tone: "danger" }))) return;
     setUndoing(true);
     setError("");
     try {
@@ -1252,7 +1253,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved }) {
   async function removeWrongDocument() {
     const jobId = activeCompletedJobId;
     if (!jobId || !activeHasAttachment) return;
-    if (!window.confirm(`Remove the document from this ${activeType} record? It will be preserved in the recovery archive.`)) return;
+    if (!(await confirmDialog({ title: `Remove the document from this ${activeType} record?`, message: "It is kept in the recovery archive, so it can be restored.", confirmLabel: "Remove document", tone: "danger" }))) return;
     setRemovingDocument(true);
     setError("");
     try {
@@ -2802,12 +2803,27 @@ export function AdminMaintenancePage() {
   }
 
   async function handleComplete(job) {
-    const finalCost = window.prompt("Final cost (£)", String(job.finalCostGbp ?? job.estimatedCostGbp ?? ""));
-    if (finalCost === null) return;
-    const serviceDate = window.prompt("Date completed (YYYY-MM-DD)", job.serviceDateRaw || ukDateKey());
-    if (serviceDate === null) return;
-    const completionNotes = window.prompt("Completion notes", job.completionNotes === "-" ? "" : job.completionNotes);
-    if (completionNotes === null) return;
+    // One form instead of three browser prompts. Same rules as the server: final cost is optional but never
+    // below parts + labour, and a job cannot be completed on a future date.
+    const partsAndLabour = Number(job.partsCostGbp || 0) + Number(job.labourCostGbp || 0);
+    const values = await formDialog({
+      title: `Complete ${job.serviceType || "job"}${job.vehicle ? ` · ${job.vehicle}` : ""}`,
+      confirmLabel: "Mark completed",
+      fields: [
+        {
+          name: "finalCost", label: "Final cost", type: "money",
+          defaultValue: job.finalCostGbp ?? "",
+          min: partsAndLabour || undefined,
+          hint: partsAndLabour
+            ? `Parts + labour come to £${partsAndLabour.toFixed(2)}. Leave empty if the bill has not arrived yet.`
+            : "Leave empty if the bill has not arrived yet."
+        },
+        { name: "serviceDate", label: "Date completed", type: "date", required: true, defaultValue: job.serviceDateRaw || ukDateKey(), max: ukDateKey() },
+        { name: "completionNotes", label: "Completion notes", type: "textarea", defaultValue: job.completionNotes === "-" ? "" : job.completionNotes || "", placeholder: "What was done, parts fitted, advisories" }
+      ]
+    });
+    if (!values) return;
+    const { finalCost, serviceDate, completionNotes } = values;
     setSavingAction(job.id);
     try {
       await completeMaintenanceJob(job.id, {
@@ -2865,7 +2881,7 @@ export function AdminMaintenancePage() {
   }
 
   async function handleMarkBackOnRoad(row) {
-    if (!window.confirm(`Mark ${row.registrationNumber} back on road?`)) return;
+    if (!(await confirmDialog({ title: `Put ${row.registrationNumber} back on the road?`, message: "It becomes available for dispatch again, if all its legal checks pass.", confirmLabel: "Back on road" }))) return;
     const assetType = row.assetType === "trailer" ? "trailer" : "vehicle";
     setSavingAction(`vor-${row.id}`);
     try {

@@ -4030,26 +4030,8 @@ p.lp-success {
   vertical-align: middle;
 }
 
-/* ── Cancelled watermark ── */
-.relay-job-card.cancelled {
-  position: relative;
-  opacity: 0.75;
-}
-
-.relay-job-card.cancelled::after {
-  content: "blocked";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(-15deg);
-  font-size: 2.8rem;
-  font-weight: 900;
-  color: rgba(217, 21, 21, 0.12);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  pointer-events: none;
-  z-index: 0;
-}
+/* Blocked jobs: shown by the red status chip and red left rail (JobsListPage.css), no watermark. */
+.relay-job-card.cancelled { position: relative; }
 
 /* ── Time color coding ── */
 .relay-time-late  { color: var(--danger-text) !important; }
@@ -10003,6 +9985,11 @@ p.lp-success {
 @media (prefers-reduced-motion: reduce) {
   .af-toast, .af-flashbar { animation: none; }
 }
+
+/* In-page slot (PanelLayout): the flashbar is part of the page flow there, not an overlay. */
+.af-page-alerts:empty { display: none; }
+.af-page-alerts { margin-bottom: 16px; }
+.af-page-alerts .af-flashbar { position: static; left: auto; right: auto; top: auto; }
 
 @media (max-width: 900px) {
   .af-flashbar { left: 12px; right: 12px; top: 64px; }

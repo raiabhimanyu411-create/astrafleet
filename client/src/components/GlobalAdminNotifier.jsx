@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../api/axios";
-import { sharedGet } from "../utils/sharedGet";
+import { subscribeNotifications } from "../utils/notificationsFeed";
 import { getRealtimeSocket, joinAdminChatRoom, leaveAdminChatRoom } from "../api/realtime";
 import { getAuthSession } from "../utils/authSession";
 import { isSoundEnabled, showDesktopAlert } from "../utils/notificationPrefs";
@@ -88,8 +89,14 @@ function Flashbar({ items, onOpen, onAcknowledge, onDismiss }) {
             {item.body && <p>{item.body}</p>}
           </div>
           <div className="af-flash-actions">
-            {item.link && <button className="af-flash-btn" onClick={() => onOpen(item)} type="button">View details</button>}
-            <button className="af-flash-btn primary" onClick={() => onAcknowledge(item)} type="button">Acknowledge</button>
+            {item.kind === "summary" ? (
+              <button className="af-flash-btn primary" onClick={() => onOpen(item)} type="button">Review all</button>
+            ) : (
+              <>
+                {item.link && <button className="af-flash-btn" onClick={() => onOpen(item)} type="button">View details</button>}
+                <button className="af-flash-btn primary" onClick={() => onAcknowledge(item)} type="button">Acknowledge</button>
+              </>
+            )}
             <button className="af-flash-close" aria-label="Dismiss alert" onClick={() => onDismiss(item.toastId)} type="button"><CloseIcon /></button>
           </div>
         </article>
@@ -139,7 +146,17 @@ function Toast({ toast, onOpen, onMarkRead, onDismiss }) {
 }
 
 export function GlobalAdminNotifier() {
-  useLocation();
+  const location = useLocation();
+  // Critical banners sit at the top of the page content (PanelLayout renders #af-page-alerts), in the
+  // normal flow, so they push the page down instead of covering its heading.
+  // Pages load lazily, so the slot can appear after the route changes: PanelLayout announces it.
+  const [alertSlot, setAlertSlot] = useState(null);
+  useEffect(() => {
+    const sync = () => setAlertSlot(document.getElementById("af-page-alerts"));
+    sync();
+    window.addEventListener("af-page-alerts:change", sync);
+    return () => window.removeEventListener("af-page-alerts:change", sync);
+  }, [location.pathname]);
   const session = getAuthSession();
   const navigate = useNavigate();
   const [toasts, setToasts] = useState([]);
@@ -206,47 +223,36 @@ export function GlobalAdminNotifier() {
 
   useEffect(() => {
     if (session?.role !== "admin") return undefined;
-    let alive = true;
-
-    async function pollNotifications() {
-      try {
-        const response = await sharedGet(NOTIFICATIONS_URL);
-        if (!alive) return;
-        const notifications = response.data.notifications || [];
-        if (!initialised.current) {
-          notifications.forEach(item => {
-            knownNotificationIds.current.add(item.id);
-            // Critical alerts stay on screen until someone acknowledges them,
-            // including ones that arrived before this page was opened.
-            if (item.type === "danger" && !item.isRead && !item.acknowledged) {
-              pushItem({ ...item, kind: "notification" }, { silent: true });
-            }
-          });
-          initialised.current = true;
-          return;
+    // Shared poller (utils/notificationsFeed.js): the bell and the inbox read the same request.
+    return subscribeNotifications(NOTIFICATIONS_URL, undefined, ({ data }) => {
+      if (!data) return; // The inbox stays the source of truth if a poll fails.
+      const notifications = data.notifications || [];
+      if (!initialised.current) {
+        notifications.forEach(item => knownNotificationIds.current.add(item.id));
+        // Critical alerts raised before this page opened: one summary line, not one banner each
+        // (a wall of old red banners trains people to ignore them). New ones still get their own banner.
+        const waiting = notifications.filter(item => item.type === "danger" && !item.isRead && !item.acknowledged);
+        if (waiting.length === 1) {
+          pushItem({ ...waiting[0], kind: "notification" }, { silent: true });
+        } else if (waiting.length > 1) {
+          pushItem({
+            id: "critical-summary",
+            kind: "summary",
+            type: "danger",
+            title: `${waiting.length} critical alerts not acknowledged`,
+            body: `Latest: ${waiting[0].title}`,
+            link: "/admin/notifications"
+          }, { silent: true });
         }
-        notifications.forEach(item => {
-          if (knownNotificationIds.current.has(item.id)) return;
-          knownNotificationIds.current.add(item.id);
-          if (!item.isRead) {
-            pushItem({ ...item, kind: "notification" });
-            window.dispatchEvent(new CustomEvent("admin-notification:refresh"));
-          }
-        });
-      } catch {
-        // The regular inbox remains the source of truth if polling temporarily fails.
+        initialised.current = true;
+        return;
       }
-    }
-
-    pollNotifications();
-    const timer = window.setInterval(pollNotifications, 10000);
-    const refresh = () => pollNotifications();
-    window.addEventListener("admin-notification:refresh", refresh);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-      window.removeEventListener("admin-notification:refresh", refresh);
-    };
+      notifications.forEach(item => {
+        if (knownNotificationIds.current.has(item.id)) return;
+        knownNotificationIds.current.add(item.id);
+        if (!item.isRead) pushItem({ ...item, kind: "notification" });
+      });
+    });
   }, [pushItem, session?.role]);
 
   useEffect(() => {
@@ -319,7 +325,9 @@ export function GlobalAdminNotifier() {
 
   return (
     <>
-      <Flashbar items={flashes} onAcknowledge={acknowledge} onDismiss={dismissFlash} onOpen={openItem} />
+      {alertSlot
+        ? createPortal(<Flashbar items={flashes} onAcknowledge={acknowledge} onDismiss={dismissFlash} onOpen={openItem} />, alertSlot)
+        : <Flashbar items={flashes} onAcknowledge={acknowledge} onDismiss={dismissFlash} onOpen={openItem} />}
       {toasts.length > 0 && (
         <aside className="af-toast-region" aria-label="Notifications" aria-live="polite">
           {(overflow > 0 || toasts.length > 1) && (
