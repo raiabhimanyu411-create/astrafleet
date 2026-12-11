@@ -6,9 +6,9 @@ import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 
 function DetailField({ label, value }) {
   return (
-    <div style={{ padding: "11px 14px", background: "#FAFAFA", border: "1px solid #E9EBED", borderRadius: 8 }}>
-      <span style={{ display: "block", fontSize: "0.7rem", fontWeight: 700, color: "#5F6B7A", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>{label}</span>
-      <strong style={{ fontSize: "0.88rem", fontWeight: 600, color: "#0F141A" }}>{value || "—"}</strong>
+    <div className="fl-field">
+      <span className="fl-field-label">{label}</span>
+      <strong className="fl-field-value">{value || "—"}</strong>
     </div>
   );
 }
@@ -34,7 +34,7 @@ export function DriverDetailPage() {
       description="Basic driver profile and login contact details."
       highlights={[]}
     >
-      <div style={{ maxWidth: 980 }}>
+      <div className="af-page">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/drivers")}>
             ← Back to drivers

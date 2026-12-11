@@ -98,7 +98,7 @@ export function DriverFormPage() {
       description={isEdit ? "Update the driver's basic profile." : "Register a driver with the basic details needed to start."}
       highlights={[]}
     >
-      <div className="af-page" style={{ maxWidth: 920 }}>
+      <div className="af-page">
         <div className="af-back-row">
           <button className="af-back-btn" type="button" onClick={() => navigate(isEdit ? `/admin/drivers/${id}` : "/admin/drivers")}>
             ← Back

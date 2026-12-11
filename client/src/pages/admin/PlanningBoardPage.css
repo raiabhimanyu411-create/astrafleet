@@ -164,3 +164,33 @@
 .pb-chip-booking { color: var(--info-text); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
 .pb-job.is-clash { opacity: 0.55; }
 .pb-job-clash { margin: 0; color: var(--muted); font-size: var(--fs-13); font-weight: 500; }
+
+/* First-time guide, empty day, and rail tabs. */
+.pb-guide {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px;
+  margin: 0; padding: 12px 16px; list-style: none;
+  border: 1px solid var(--primary-ring); border-radius: var(--radius-lg);
+  background: var(--primary-soft, var(--surface)); font-size: var(--fs-13); color: var(--text-soft);
+}
+.pb-guide li { display: flex; align-items: center; gap: 8px; }
+.pb-guide b {
+  display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px;
+  border-radius: 999px; background: var(--primary); color: #fff; font-size: var(--fs-12);
+}
+.pb-guide strong { color: var(--text); }
+.pb-guide .pb-guide-note { flex: 1 1 360px; color: var(--muted); }
+.pb-guide-close { margin-left: auto; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+
+.pb-noday { padding: 28px 24px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); }
+.pb-noday strong { font-size: var(--fs-16, 16px); }
+.pb-noday p { margin: 6px 0 16px; color: var(--muted); font-size: var(--fs-13); }
+.pb-noday-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pb-btn.is-primary { border-color: var(--primary); background: var(--primary); color: #fff; }
+.pb-btn.is-primary:hover { filter: brightness(1.08); background: var(--primary); }
+a.pb-btn { display: inline-flex; align-items: center; text-decoration: none; color: var(--text); }
+
+.pb-tabs { display: flex; gap: 4px; margin-bottom: 10px; padding: 3px; border-radius: var(--radius); background: var(--surface-3); }
+.pb-tab { flex: 1; height: 30px; border: 0; border-radius: calc(var(--radius) - 2px); background: transparent; color: var(--text-soft); font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
+.pb-tab.is-active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.pb-tab:focus-visible, .pb-guide-close:focus-visible, .pb-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.pb-link { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }

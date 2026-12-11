@@ -278,7 +278,7 @@ export function JobDetailPage() {
       description="Full job profile with route, load, driver, vehicle, and stop information."
       highlights={[]}
     >
-      <div style={{ maxWidth: 960 }}>
+      <div className="af-page">
         {/* Back + actions */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, gap: 12, flexWrap: "wrap" }}>
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/jobs")}>
@@ -316,7 +316,7 @@ export function JobDetailPage() {
             <div style={{ background: "#fff", border: "1px solid #E9EBED", borderRadius: 14, padding: "18px 22px", marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", boxShadow: "0 1px 3px rgba(15,23,42,0.05)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
                 <div>
-                  <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#5F6B7A", textTransform: "uppercase", letterSpacing: "0.06em", display: "block", marginBottom: 4 }}>Job status</span>
+                  <span className="fl-field-label">Job status</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <StatusPill tone={data.statusTone}>{data.status}</StatusPill>
                     <StatusPill tone={data.priorityTone}>{data.priority} priority</StatusPill>
@@ -331,7 +331,7 @@ export function JobDetailPage() {
                 </div>
 
                 {/* Progress steps */}
-                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", rowGap: 8, minWidth: 0 }}>
                   {["planned", "loading", "active", "completed"].map((s, i, arr) => {
                     const statuses = ["planned", "loading", "active", "completed"];
                     const currentIdx = statuses.indexOf(data.status);
@@ -415,7 +415,7 @@ export function JobDetailPage() {
               </div>
             )}
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 14 }}>
+            <div className="af-card-grid">
               {/* Customer */}
               <SectionCard label="Customer" title={data.customer.name}>
                 <div className="detail-grid">
@@ -514,7 +514,7 @@ export function JobDetailPage() {
               </SectionCard>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 14 }}>
+            <div className="af-card-grid">
               <SectionCard
                 label="Driver execution"
                 title="Browser updates from driver"
@@ -584,7 +584,7 @@ export function JobDetailPage() {
               </div>
             )}
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 14 }}>
+            <div className="af-card-grid">
               <SectionCard label="Driver expenses" title="Fuel and trip costs" badge={`${data.driverExpenses?.length || 0} entries`} badgeTone="neutral">
                 <div className="data-rows">
                   {(data.driverExpenses || []).map(expense => (
@@ -650,9 +650,9 @@ export function JobDetailPage() {
               {showAddStop && (
                 <form onSubmit={handleAddStop} style={{ background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: 10, padding: "14px 16px", marginBottom: 14 }}>
                   <p style={{ margin: "0 0 10px", fontSize: "0.84rem", fontWeight: 700, color: "#0369a1" }}>New stop details</p>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 10 }}>
+                  <div className="af-cols af-cols-2 tight">
                     <div>
-                      <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#5F6B7A", textTransform: "uppercase", display: "block", marginBottom: 4 }}>Stop type</label>
+                      <label className="fl-field-label">Stop type</label>
                       <select className="af-select" value={newStop.stop_type} onChange={e => setNewStop(p => ({ ...p, stop_type: e.target.value }))}>
                         <option value="delivery">Delivery</option>
                         <option value="pickup">Pickup</option>
@@ -660,23 +660,23 @@ export function JobDetailPage() {
                       </select>
                     </div>
                     <div>
-                      <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#5F6B7A", textTransform: "uppercase", display: "block", marginBottom: 4 }}>Planned arrival</label>
+                      <label className="fl-field-label">Planned arrival</label>
                       <input className="af-input" style={{ margin: 0 }} type="datetime-local" value={newStop.planned_arrival} onChange={e => setNewStop(p => ({ ...p, planned_arrival: e.target.value }))} />
                     </div>
                     <div style={{ gridColumn: "1 / -1" }}>
-                      <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#5F6B7A", textTransform: "uppercase", display: "block", marginBottom: 4 }}>Address <span style={{ color: "#C62828" }}>*</span></label>
+                      <label className="fl-field-label">Address <span style={{ color: "#C62828" }}>*</span></label>
                       <textarea className="af-input" style={{ margin: 0, minHeight: 60, resize: "vertical" }} placeholder="Full address for this stop" required value={newStop.address} onChange={e => setNewStop(p => ({ ...p, address: e.target.value }))} />
                     </div>
                     <div>
-                      <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#5F6B7A", textTransform: "uppercase", display: "block", marginBottom: 4 }}>Contact name</label>
+                      <label className="fl-field-label">Contact name</label>
                       <input className="af-input" style={{ margin: 0 }} type="text" placeholder="e.g. John Smith" value={newStop.contact_name} onChange={e => setNewStop(p => ({ ...p, contact_name: e.target.value }))} />
                     </div>
                     <div>
-                      <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#5F6B7A", textTransform: "uppercase", display: "block", marginBottom: 4 }}>Contact phone</label>
+                      <label className="fl-field-label">Contact phone</label>
                       <input className="af-input" style={{ margin: 0 }} type="tel" placeholder="e.g. 07700 900123" value={newStop.contact_phone} onChange={e => setNewStop(p => ({ ...p, contact_phone: e.target.value }))} />
                     </div>
                     <div style={{ gridColumn: "1 / -1" }}>
-                      <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#5F6B7A", textTransform: "uppercase", display: "block", marginBottom: 4 }}>Notes</label>
+                      <label className="fl-field-label">Notes</label>
                       <input className="af-input" style={{ margin: 0 }} type="text" placeholder="Any special instructions for this stop" value={newStop.notes} onChange={e => setNewStop(p => ({ ...p, notes: e.target.value }))} />
                     </div>
                   </div>
@@ -723,34 +723,34 @@ export function JobDetailPage() {
                             </button>
                           )}
                         </div>
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 8 }}>
+                        <div className="af-cols af-cols-2 tight">
                           <div>
-                            <span style={{ fontSize: "0.72rem", color: "#5F6B7A", fontWeight: 700, textTransform: "uppercase" }}>Address</span>
+                            <span className="fl-field-label">Address</span>
                             <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.address}</p>
                           </div>
                           <div>
-                            <span style={{ fontSize: "0.72rem", color: "#5F6B7A", fontWeight: 700, textTransform: "uppercase" }}>Contact</span>
+                            <span className="fl-field-label">Contact</span>
                             <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.contactName} {stop.contactPhone !== "—" ? `· ${stop.contactPhone}` : ""}</p>
                           </div>
                           <div>
-                            <span style={{ fontSize: "0.72rem", color: "#5F6B7A", fontWeight: 700, textTransform: "uppercase" }}>Planned arrival</span>
+                            <span className="fl-field-label">Planned arrival</span>
                             <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.plannedArrival}</p>
                           </div>
                           <div>
-                            <span style={{ fontSize: "0.72rem", color: "#5F6B7A", fontWeight: 700, textTransform: "uppercase" }}>Planned departure</span>
+                            <span className="fl-field-label">Planned departure</span>
                             <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.plannedDeparture}</p>
                           </div>
                           <div>
-                            <span style={{ fontSize: "0.72rem", color: "#5F6B7A", fontWeight: 700, textTransform: "uppercase" }}>Actual arrival</span>
+                            <span className="fl-field-label">Actual arrival</span>
                             <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.actualArrival}</p>
                           </div>
                           <div>
-                            <span style={{ fontSize: "0.72rem", color: "#5F6B7A", fontWeight: 700, textTransform: "uppercase" }}>Actual departure</span>
+                            <span className="fl-field-label">Actual departure</span>
                             <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.actualDeparture}</p>
                           </div>
                           {stop.notes !== "—" && (
                             <div>
-                              <span style={{ fontSize: "0.72rem", color: "#5F6B7A", fontWeight: 700, textTransform: "uppercase" }}>Notes</span>
+                              <span className="fl-field-label">Notes</span>
                               <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.notes}</p>
                             </div>
                           )}

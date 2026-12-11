@@ -35,7 +35,7 @@ export function CustomerDetailPage() {
       description="Full customer profile, linked trips, and invoice history."
       highlights={[]}
     >
-      <div className="af-page" style={{ maxWidth: 1000 }}>
+      <div className="af-page">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/customers")}>
             ← Back to customers

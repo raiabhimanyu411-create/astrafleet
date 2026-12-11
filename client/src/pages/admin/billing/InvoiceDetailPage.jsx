@@ -100,11 +100,19 @@ export function InvoiceDetailPage() {
       description={invoice ? `${invoice.clientName} · ${invoice.amountFormatted}` : "Invoice detail with trip, POD, and payment tracking."}
       highlights={[]}
     >
-      <div style={{ maxWidth: 900 }}>
-        <div className="af-back-row">
+      <div className="af-page">
+        <div className="af-back-row af-back-row--actions">
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/billing")}>
             ← Back to billing
           </button>
+          {invoice && (
+            <div className="af-head-actions">
+              <button className="header-action-button" type="button" onClick={() => window.print()}>Print / save PDF</button>
+              <button className="header-action-button" type="button" onClick={() => navigate("/admin/billing/new")}>+ Create invoice</button>
+              <button className="af-submit-btn" type="button" onClick={() => navigate(`/admin/billing/${id}/edit`)}>Edit invoice</button>
+              <button className="header-action-button danger" type="button" onClick={() => setShowDeleteModal(true)}>Delete invoice</button>
+            </div>
+          )}
         </div>
 
         {loading && (
@@ -228,7 +236,7 @@ export function InvoiceDetailPage() {
                 </div>
                 {invoice.paymentStatus !== "paid" && (
                   <form className="af-form" onSubmit={handlePayment} style={{ marginTop: 12 }}>
-                    <div className="af-grid-3">
+                    <div className="af-cols af-cols-2 tight">
                       <input className="af-input" type="date" value={payment.payment_date} onChange={e => setPayment(prev => ({ ...prev, payment_date: e.target.value }))} required />
                       <input className="af-input" type="number" min="0.01" step="0.01" placeholder="Amount £" value={payment.amount_gbp} onChange={e => setPayment(prev => ({ ...prev, amount_gbp: e.target.value }))} required />
                       <select className="af-select" value={payment.payment_method} onChange={e => setPayment(prev => ({ ...prev, payment_method: e.target.value }))}>
@@ -259,20 +267,6 @@ export function InvoiceDetailPage() {
               <p style={{ margin: 0, color: "#424650", fontSize: "0.9rem" }}>{invoice.notes || "No notes recorded."}</p>
             </div>
 
-            <div className="af-actions">
-              <button className="header-action-button" type="button" onClick={() => window.print()}>
-                Print / save PDF
-              </button>
-              <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/${id}/edit`)}>
-                Edit invoice
-              </button>
-              <button className="af-submit-btn" type="button" onClick={() => navigate("/admin/billing/new")}>
-                + Create invoice
-              </button>
-              <button className="header-action-button danger" type="button" onClick={() => setShowDeleteModal(true)}>
-                Delete invoice
-              </button>
-            </div>
           </>
         )}
       </div>
