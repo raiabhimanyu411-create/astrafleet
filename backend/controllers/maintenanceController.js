@@ -2878,35 +2878,7 @@ exports.getMaintenancePortal = async (_req, res) => {
     });
     const allYearPlanRows = [...yearPlanRows, ...trailerYearPlanRows];
 
-    const calendarEvents = [
-      ...complianceItems.map((item) => ({
-        id: `compliance-${item.vehicleId}-${item.itemType}`,
-        vehicleId: item.vehicleId,
-        date: item.dueDateRaw,
-        label: `${item.vehicle} ${item.itemType}`,
-        type: item.itemType,
-        tone: item.tone,
-        status: item.reminder
-      })),
-      ...yearPlanRows.flatMap((row) => row.events.map((event) => ({
-        id: `year-${event.id}`,
-        vehicleId: event.vehicleId,
-        date: event.dueDateRaw,
-        label: `${event.vehicle} ${event.code}`,
-        type: event.type,
-        tone: event.tone,
-        status: event.dueLabel
-      }))),
-      ...jobs.map((job) => ({
-        id: `job-${job.id}`,
-        vehicleId: job.vehicleId,
-        date: job.dueDateRaw,
-        label: `${job.vehicle} ${job.serviceType}`,
-        type: "Workshop job",
-        tone: job.statusTone,
-        status: job.statusLabel
-      }))
-    ].filter((event) => event.date);
+    // (calendarEvents removed Dec 2026: built for every request but never read by any page.)
 
     const [historyRows] = await db.query(`
       SELECT events.*, COALESCE(v.registration_number, tr.registration_number) AS registration_number
@@ -3295,7 +3267,6 @@ exports.getMaintenancePortal = async (_req, res) => {
       maintenanceAlerts,
       analytics,
       complianceItems: allComplianceItems,
-      calendarEvents,
       history,
       costByVehicle: costByVehicleRows,
       workshopQueue: allPlannerRows

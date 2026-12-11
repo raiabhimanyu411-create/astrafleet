@@ -1,0 +1,166 @@
+/* Planning board: jobs (left) and free trucks / drivers / trailers (right). Tokens from index.css. */
+
+@media (max-width: 900px) {
+  .planning-board-shell.panel-shell { grid-template-columns: minmax(0, 1fr); }
+}
+
+.pb-page { display: grid; gap: 20px; min-width: 0; color: var(--text); font-size: var(--fs-14); }
+
+.pb-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.pb-head h1 { margin: 0; font-size: var(--fs-28); font-weight: 700; letter-spacing: -0.02em; }
+.pb-head p { margin: 6px 0 0; color: var(--text-soft); }
+.pb-hint { color: var(--muted); font-size: var(--fs-13); }
+
+.pb-days { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pb-day {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-soft);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.pb-day:hover { border-color: var(--border-strong); color: var(--text); }
+.pb-day.is-active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.pb-date { height: 36px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; }
+
+.pb-btn {
+  flex: none;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pb-btn:hover { background: var(--surface-3); }
+.pb-btn:disabled { opacity: 0.6; cursor: wait; }
+.pb-btn:focus-visible, .pb-day:focus-visible, .pb-job-code:focus-visible, .pb-done-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.pb-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border: 1px solid var(--danger-ring); border-radius: var(--radius-lg); background: var(--danger-soft); color: var(--danger); }
+
+.pb-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .pb-layout { grid-template-columns: minmax(0, 1fr); } }
+
+.pb-section { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--fs-14); font-weight: 600; }
+.pb-jobs .pb-section:not(:first-child) { margin-top: 20px; }
+.pb-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: var(--fs-12); font-weight: 600; text-align: center; }
+.pb-empty { margin: 0; padding: 14px 16px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); color: var(--muted); font-size: var(--fs-13); }
+
+/* ── Job cards ─────────────────────────────────────────────────────────── */
+.pb-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pb-list.is-done { margin-top: 8px; opacity: 0.75; }
+
+.pb-job {
+  position: relative;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  transition: border-color 0.12s, box-shadow 0.12s, background 0.12s;
+}
+.pb-job.has-problem::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; border-radius: var(--radius-lg) 0 0 var(--radius-lg); background: var(--danger); }
+.pb-job.is-target { border-style: dashed; border-color: var(--primary); }
+.pb-job.is-over { background: var(--primary-soft); box-shadow: 0 0 0 3px var(--primary-ring); }
+.pb-job.is-busy { opacity: 0.7; }
+
+.pb-job-time { display: grid; gap: 2px; }
+.pb-job-time strong { font-size: var(--fs-20); font-weight: 700; font-variant-numeric: tabular-nums; }
+.pb-job-time small { color: var(--muted); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+
+.pb-job-main { display: grid; gap: 6px; min-width: 0; }
+.pb-job-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.pb-job-code { color: var(--primary); font-weight: 600; text-decoration: none; }
+.pb-job-code:hover { text-decoration: underline; }
+.pb-job-customer { overflow: hidden; color: var(--text); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.pb-job-route { margin: 0; color: var(--muted); font-size: var(--fs-13); }
+.pb-job-problem { margin: 0; color: var(--danger); font-size: var(--fs-13); font-weight: 500; }
+
+.pb-tag { padding: 1px 8px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: var(--fs-12); font-weight: 600; }
+.pb-tag.danger { background: var(--danger-soft); color: var(--danger); }
+
+.pb-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pb-slot {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px dashed var(--warning-ring);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+}
+.pb-slot small { color: var(--muted); font-size: var(--fs-12); }
+.pb-slot span { overflow: hidden; color: var(--warning); font-size: var(--fs-13); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.pb-slot.is-filled { border-style: solid; border-color: var(--border); background: var(--surface-2); }
+.pb-slot.is-filled span { color: var(--text); font-weight: 500; }
+
+.pb-done-toggle { margin-top: 16px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: var(--fs-13); font-weight: 500; cursor: pointer; }
+
+/* ── Resource rail ─────────────────────────────────────────────────────── */
+.pb-rail {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+@media (max-width: 1100px) { .pb-rail { position: static; max-height: none; } }
+
+.pb-filter { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; }
+.pb-filter:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); outline: none; }
+
+.pb-chips { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pb-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: grab;
+  user-select: none;
+}
+.pb-chip:hover { border-color: var(--primary); }
+.pb-chip:active { cursor: grabbing; }
+.pb-chip.is-warning { border-color: var(--warning-ring); }
+.pb-chip.is-blocked { background: var(--surface-3); color: var(--muted); cursor: not-allowed; }
+.pb-chip.is-blocked:hover { border-color: var(--border); }
+.pb-grip { color: var(--subtle); font-size: var(--fs-12); letter-spacing: -2px; line-height: 20px; }
+.pb-chip-text { display: grid; gap: 1px; min-width: 0; }
+.pb-chip-text strong { font-weight: 600; }
+.pb-chip-text small { color: var(--muted); font-size: var(--fs-12); }
+.pb-chip-reason.warning { color: var(--warning); }
+.pb-chip-reason.danger { color: var(--danger); }
+
+@media (max-width: 640px) {
+  .pb-job { grid-template-columns: minmax(0, 1fr); }
+  .pb-job-time { display: flex; align-items: baseline; gap: 8px; }
+  .pb-slots { grid-template-columns: minmax(0, 1fr); }
+  .pb-job .pb-btn { justify-self: start; }
+}
+
+/* Long compliance reasons: two lines on the chip, full text in the tooltip. */
+.pb-chip-reason { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* Forward planning: bookings on the chip, and jobs that clash with the resource being dragged. */
+.pb-chip-booking { color: var(--info-text); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.pb-job.is-clash { opacity: 0.55; }
+.pb-job-clash { margin: 0; color: var(--muted); font-size: var(--fs-13); font-weight: 500; }

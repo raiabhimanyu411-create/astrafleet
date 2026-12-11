@@ -43,4 +43,34 @@ async function setTrailerStatus(conn, trailerId, status, tripId) {
   await conn.query("UPDATE trailers SET status=? WHERE id=?", [status, trailerId]);
 }
 
-module.exports = { releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus };
+// A truck / trailer was put on a job. With forward planning it may already be on another job (even on
+// the road right now), so a planned job only turns a free asset into "planned"; it never overwrites
+// in transit / in use, maintenance or stopped. Free assets also drop their old GPS position, as before.
+async function bookVehicle(conn, vehicleId, dispatchStatus, tripId) {
+  if (!vehicleId) return;
+  if (dispatchStatus === "active") {
+    await conn.query("UPDATE vehicles SET status='in_transit' WHERE id=? AND status NOT IN ('maintenance','stopped')", [vehicleId]);
+  } else if (["planned", "loading"].includes(dispatchStatus)) {
+    await conn.query(
+      `UPDATE vehicles SET status='planned', current_location=NULL, speed_kph=0,
+              gps_latitude=NULL, gps_longitude=NULL, gps_accuracy_m=NULL, last_ping_at=NULL
+       WHERE id=? AND status='available'`,
+      [vehicleId]
+    );
+  } else {
+    await releaseVehicle(conn, vehicleId, tripId);
+  }
+}
+
+async function bookTrailer(conn, trailerId, dispatchStatus, tripId) {
+  if (!trailerId) return;
+  if (["active", "loading"].includes(dispatchStatus)) {
+    await conn.query("UPDATE trailers SET status='in_use' WHERE id=? AND status <> 'maintenance'", [trailerId]);
+  } else if (dispatchStatus === "planned") {
+    await conn.query("UPDATE trailers SET status='planned' WHERE id=? AND status='available'", [trailerId]);
+  } else {
+    await releaseTrailer(conn, trailerId, tripId);
+  }
+}
+
+module.exports = { bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus };

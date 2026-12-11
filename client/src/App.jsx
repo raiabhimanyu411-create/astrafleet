@@ -1,40 +1,49 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import "./App.css";
+import { DialogHost } from "./components/AppDialog";
 import { GlobalAdminNotifier } from "./components/GlobalAdminNotifier";
-import { AdminAlertsPage } from "./pages/admin/AdminAlertsPage";
-import { AdminActivityPage } from "./pages/admin/AdminActivityPage";
-import { AdminBillingPage } from "./pages/admin/AdminBillingPage";
-import { AdminDriversPage } from "./pages/admin/AdminDriversPage";
-import { AdminFinancePage } from "./pages/admin/AdminFinancePage";
-import { AdminEmployeesPage } from "./pages/admin/AdminEmployeesPage";
-import { AdminSettingsPage } from "./pages/admin/AdminSettingsPage";
-import { AdminMaintenancePage } from "./pages/admin/AdminMaintenancePage";
-import { AdminNotificationsPage } from "./pages/admin/AdminNotificationsPage";
-import { AdminPanel } from "./pages/admin/AdminPanel";
-import { AdminTrackingPage } from "./pages/admin/AdminTrackingPage";
-import { AdminTripAssignPage } from "./pages/admin/AdminTripAssignPage";
-import { AdminTripDetailPage } from "./pages/admin/AdminTripDetailPage";
-import { AdminTripsPage } from "./pages/admin/AdminTripsPage";
-import { InvoiceDetailPage } from "./pages/admin/billing/InvoiceDetailPage";
-import { InvoiceFormPage } from "./pages/admin/billing/InvoiceFormPage";
-import { CustomerDetailPage } from "./pages/admin/customers/CustomerDetailPage";
-import { CustomerFormPage } from "./pages/admin/customers/CustomerFormPage";
-import { CustomersListPage } from "./pages/admin/customers/CustomersListPage";
-import { JobDetailPage } from "./pages/admin/jobs/JobDetailPage";
-import { JobFormPage } from "./pages/admin/jobs/JobFormPage";
-import { JobsListPage } from "./pages/admin/jobs/JobsListPage";
-import { DriverDetailPage } from "./pages/admin/drivers/DriverDetailPage";
-import { DriverFormPage } from "./pages/admin/drivers/DriverFormPage";
-import { DriversListPage } from "./pages/admin/drivers/DriversListPage";
-import { VehicleDetailPage } from "./pages/admin/vehicles/VehicleDetailPage";
-import { VehicleFormPage } from "./pages/admin/vehicles/VehicleFormPage";
-import { VehiclesListPage } from "./pages/admin/vehicles/VehiclesListPage";
-import { TrackingVehicleDetailPage } from "./pages/admin/tracking/TrackingVehicleDetailPage";
-import { DriverPanel } from "./pages/driver/DriverPanel";
 import { HomePage } from "./pages/HomePage";
 import { getAuthSession } from "./utils/authSession";
 
+// Pages load on first visit (code splitting): the login page no longer downloads the whole app.
+const page = (load, name) => lazy(() => load().then((module) => ({ default: module[name] })));
+const AdminAlertsPage = page(() => import("./pages/admin/AdminAlertsPage"), "AdminAlertsPage");
+const AdminActivityPage = page(() => import("./pages/admin/AdminActivityPage"), "AdminActivityPage");
+const AdminBillingPage = page(() => import("./pages/admin/AdminBillingPage"), "AdminBillingPage");
+const AdminDriversPage = page(() => import("./pages/admin/AdminDriversPage"), "AdminDriversPage");
+const AdminFinancePage = page(() => import("./pages/admin/AdminFinancePage"), "AdminFinancePage");
+const AdminEmployeesPage = page(() => import("./pages/admin/AdminEmployeesPage"), "AdminEmployeesPage");
+const AdminSettingsPage = page(() => import("./pages/admin/AdminSettingsPage"), "AdminSettingsPage");
+const AdminMaintenancePage = page(() => import("./pages/admin/AdminMaintenancePage"), "AdminMaintenancePage");
+const AdminNotificationsPage = page(() => import("./pages/admin/AdminNotificationsPage"), "AdminNotificationsPage");
+const AdminPanel = page(() => import("./pages/admin/AdminPanel"), "AdminPanel");
+const RoleHomePage = page(() => import("./pages/admin/RoleHomePage"), "RoleHomePage");
+const PlanningBoardPage = page(() => import("./pages/admin/PlanningBoardPage"), "PlanningBoardPage");
+const AdminTrackingPage = page(() => import("./pages/admin/AdminTrackingPage"), "AdminTrackingPage");
+const AdminTripAssignPage = page(() => import("./pages/admin/AdminTripAssignPage"), "AdminTripAssignPage");
+const AdminTripDetailPage = page(() => import("./pages/admin/AdminTripDetailPage"), "AdminTripDetailPage");
+const AdminTripsPage = page(() => import("./pages/admin/AdminTripsPage"), "AdminTripsPage");
+const InvoiceDetailPage = page(() => import("./pages/admin/billing/InvoiceDetailPage"), "InvoiceDetailPage");
+const InvoiceFormPage = page(() => import("./pages/admin/billing/InvoiceFormPage"), "InvoiceFormPage");
+const CustomerDetailPage = page(() => import("./pages/admin/customers/CustomerDetailPage"), "CustomerDetailPage");
+const CustomerFormPage = page(() => import("./pages/admin/customers/CustomerFormPage"), "CustomerFormPage");
+const CustomersListPage = page(() => import("./pages/admin/customers/CustomersListPage"), "CustomersListPage");
+const JobDetailPage = page(() => import("./pages/admin/jobs/JobDetailPage"), "JobDetailPage");
+const JobFormPage = page(() => import("./pages/admin/jobs/JobFormPage"), "JobFormPage");
+const JobsListPage = page(() => import("./pages/admin/jobs/JobsListPage"), "JobsListPage");
+const DriverDetailPage = page(() => import("./pages/admin/drivers/DriverDetailPage"), "DriverDetailPage");
+const DriverFormPage = page(() => import("./pages/admin/drivers/DriverFormPage"), "DriverFormPage");
+const DriversListPage = page(() => import("./pages/admin/drivers/DriversListPage"), "DriversListPage");
+const VehicleDetailPage = page(() => import("./pages/admin/vehicles/VehicleDetailPage"), "VehicleDetailPage");
+const VehicleFormPage = page(() => import("./pages/admin/vehicles/VehicleFormPage"), "VehicleFormPage");
+const VehiclesListPage = page(() => import("./pages/admin/vehicles/VehiclesListPage"), "VehiclesListPage");
+const TrackingVehicleDetailPage = page(() => import("./pages/admin/tracking/TrackingVehicleDetailPage"), "TrackingVehicleDetailPage");
+const DriverPanel = page(() => import("./pages/driver/DriverPanel"), "DriverPanel");
+
+
 const routeAccess = {
+  "/admin/planning": "jobs",
   "/admin/jobs": "jobs",
   "/admin/customers": "customers",
   "/admin/trips": "trips",
@@ -47,9 +56,18 @@ const routeAccess = {
   "/admin/alerts": "alerts"
 };
 
+// Employees land on their role dashboard ("My dashboard"), which links on to their pages.
 function firstEmployeePath(session) {
-  const firstModule = session?.accessModules?.[0];
-  return firstModule ? `/admin/${firstModule}` : "/";
+  return session?.role === "employee" ? "/admin/home" : "/";
+}
+
+// "My dashboard": admins and approved employees.
+function OfficeRoute({ children }) {
+  const session = getAuthSession();
+  if (!session) return <Navigate replace to="/" />;
+  if (session.role === "driver") return <Navigate replace to="/driver" />;
+  if (session.role !== "admin" && session.role !== "employee") return <Navigate replace to="/" />;
+  return children;
 }
 
 function ProtectedRoute({ role, moduleKey, children }) {
@@ -90,7 +108,9 @@ function AdminOrEmployeeRoute({ children }) {
 function App() {
   return (
     <>
+      <DialogHost />
       <GlobalAdminNotifier />
+      <Suspense fallback={<div className="app-page-loading" role="status" aria-live="polite">Loading…</div>}>
       <Routes>
       <Route path="/" element={<HomePage />} />
       <Route
@@ -99,6 +119,22 @@ function App() {
           <ProtectedRoute role="admin">
             <AdminPanel />
           </ProtectedRoute>
+        )}
+      />
+      <Route
+        path="/admin/planning"
+        element={(
+          <AdminOrEmployeeRoute>
+            <PlanningBoardPage />
+          </AdminOrEmployeeRoute>
+        )}
+      />
+      <Route
+        path="/admin/home"
+        element={(
+          <OfficeRoute>
+            <RoleHomePage />
+          </OfficeRoute>
         )}
       />
       <Route
@@ -377,6 +413,7 @@ function App() {
       />
       <Route path="*" element={<Navigate replace to="/" />} />
       </Routes>
+      </Suspense>
     </>
   );
 }

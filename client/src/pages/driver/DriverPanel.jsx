@@ -28,6 +28,7 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { clearAuthSession, firstNameOf, getAuthSession } from "../../utils/authSession";
 import { gpsErrorMessage, positionToPayload, requestDriverGpsAccess, watchDriverGps } from "../../utils/driverGps";
+import { formDialog } from "../../components/AppDialog";
 
 const WALKAROUND_CHECKS = [
   { key: "tyres",       label: "Tyres – pressure and condition" },
@@ -515,13 +516,36 @@ export function DriverPanel() {
   }
 
   // ── Handlers ────────────────────────────────────────────────
-  function handleStatus(status) {
+  async function handleStatus(status) {
     if (!selectedJob) return;
     let reason = "";
     if (status === "failed_delivery") {
-      reason = window.prompt("Reason for failed delivery?");
-      if (reason === null) return;
-      if (status === "failed_delivery") setReschedule(r => ({ ...r, visible: true }));
+      // Big tap targets instead of typing in the cab; notes only needed for "Other".
+      const values = await formDialog({
+        title: "Why could you not deliver?",
+        confirmLabel: "Report failed delivery",
+        tone: "danger",
+        fields: [
+          {
+            name: "reason", label: "Reason", type: "choice", required: true,
+            options: [
+              { value: "Nobody to receive the goods / site closed", label: "Nobody to receive / site closed" },
+              { value: "Wrong or incomplete address", label: "Wrong or incomplete address" },
+              { value: "Goods refused or damaged", label: "Goods refused or damaged" },
+              { value: "No access / missed booking slot", label: "No access / missed booking slot" },
+              { value: "Vehicle problem", label: "Vehicle problem" },
+              { value: "Other", label: "Other" }
+            ]
+          },
+          {
+            name: "notes", label: "Notes for the office", type: "textarea", placeholder: "Optional, unless you picked Other",
+            validate: (value, all) => (all.reason === "Other" && !value.trim() ? "Tell the office what happened." : "")
+          }
+        ]
+      });
+      if (!values) return;
+      reason = values.notes ? `${values.reason}: ${values.notes}` : values.reason;
+      setReschedule(r => ({ ...r, visible: true }));
     }
     runAction(status, () => updateDriverJobStatus(userId, selectedJob.id, { status, reason: reason || "" }));
   }

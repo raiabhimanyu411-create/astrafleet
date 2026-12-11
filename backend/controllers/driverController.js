@@ -624,7 +624,11 @@ exports.getMyDriverPanel = async (req, res) => {
       if (!job.schedule.plannedDate) return false;
       return job.schedule.plannedDate > todayKey;
     });
-    const activeJob = jobs.find((job) => !["delivered", "failed_delivery", "declined"].includes(job.status)) || jobs[0] || null;
+    // Forward planning: a driver can hold several jobs, so the one already in progress comes first,
+    // then the earliest one not finished yet.
+    const inProgress = ["arrived_pickup", "loaded", "in_transit", "arrived_drop"];
+    const activeJob = jobs.find((job) => inProgress.includes(job.status))
+      || jobs.find((job) => !["delivered", "failed_delivery", "declined"].includes(job.status)) || jobs[0] || null;
 
     const [[activeShift]] = await db.query(
       `SELECT * FROM driver_shifts WHERE driver_id = ? AND status='active' ORDER BY shift_start DESC LIMIT 1`,
@@ -815,6 +819,8 @@ exports.updateMyJobStatus = async (req, res) => {
     if (["loading", "active"].includes(dispatchStatus) && !["loading", "active"].includes(job.dispatch_status)) {
       const startBlock = await checkJobStartable(db, req, job.id, { allowOverride: false });
       if (startBlock) return res.status(startBlock.status).json(startBlock.body);
+      const busyNow = await require("../utils/scheduleConflicts").checkNotBusyNow(db, { ...job, driver_id: driver.id }, job.id);
+      if (busyNow) return res.status(busyNow.status).json(busyNow.body);
     }
     if (dispatchStatus) {
       updates.push("dispatch_status=?");

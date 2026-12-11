@@ -17,11 +17,6 @@ const moduleLabels = {
   alerts: "Alerts"
 };
 
-const accessPresets = [
-  { key: "operations", label: "Operations", modules: ["jobs", "customers", "trips", "drivers", "vehicles", "maintenance", "tracking", "alerts"] },
-  { key: "finance", label: "Finance desk", modules: ["finance", "billing", "alerts"] },
-  { key: "control", label: "Control room", modules: ["trips", "drivers", "vehicles", "maintenance", "tracking", "alerts"] }
-];
 
 const statusMeta = {
   pending: { label: "Pending review", tone: "warning" },
@@ -59,14 +54,26 @@ function PagesSummary({ modules, muted }) {
   );
 }
 
-function EmployeeAccessPanel({ employee, modules, onClose, onSaved }) {
+function EmployeeAccessPanel({ employee, modules, roles = [], onClose, onSaved }) {
   // Seeded once per open: a reload of the list must not wipe edits in progress.
   const [approvalStatus, setApprovalStatus] = useState(employee.approvalStatus);
   const [accessModules, setAccessModules] = useState(employee.accessModules || []);
+  const [workspaceRole, setWorkspaceRole] = useState(employee.workspaceRole || "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const dirty = approvalStatus !== employee.approvalStatus || !sameModules(accessModules, employee.accessModules);
+  const dirty = approvalStatus !== employee.approvalStatus
+    || !sameModules(accessModules, employee.accessModules)
+    || workspaceRole !== (employee.workspaceRole || "");
+  const chosenRole = roles.find((role) => role.key === workspaceRole);
+
+  // Picking a job role ticks that role's standard pages; the admin can still change them below.
+  function chooseRole(key) {
+    setError("");
+    setWorkspaceRole(key);
+    const role = roles.find((item) => item.key === key);
+    if (role) setAccessModules(role.modules.filter((module) => modules.includes(module)));
+  }
   const needsPages = approvalStatus === "active" && accessModules.length === 0;
 
   useEffect(() => {
@@ -93,7 +100,7 @@ function EmployeeAccessPanel({ employee, modules, onClose, onSaved }) {
     setError("");
     setSaving(true);
     try {
-      await updateEmployeeAccess(employee.id, { approvalStatus, accessModules });
+      await updateEmployeeAccess(employee.id, { approvalStatus, accessModules, workspaceRole: workspaceRole || null });
       await onSaved(`Access saved for ${employee.name}.`);
     } catch (err) {
       setError(err.response?.data?.message || "Could not update employee access.");
@@ -146,20 +153,51 @@ function EmployeeAccessPanel({ employee, modules, onClose, onSaved }) {
 
           <section className="emp-panel-section">
             <div className="emp-section-head">
+              <h3>Job role</h3>
+              <span className="emp-muted">Sets their home dashboard</span>
+            </div>
+            <div className="emp-role-options" role="radiogroup" aria-label="Job role">
+              {roles.map((role) => (
+                <label className={`emp-role-option${workspaceRole === role.key ? " selected" : ""}`} key={role.key}>
+                  <input type="radio" name="workspaceRole" value={role.key} checked={workspaceRole === role.key} onChange={() => chooseRole(role.key)} />
+                  <span>
+                    <strong>{role.label}</strong>
+                    <small>{role.summary}</small>
+                  </span>
+                </label>
+              ))}
+              <label className={`emp-role-option${workspaceRole === "" ? " selected" : ""}`}>
+                <input type="radio" name="workspaceRole" value="" checked={workspaceRole === ""} onChange={() => { setWorkspaceRole(""); setError(""); }} />
+                <span>
+                  <strong>No role</strong>
+                  <small>Only the pages ticked below.</small>
+                </span>
+              </label>
+            </div>
+            {chosenRole && (
+              <p className={`emp-inline-note ${chosenRole.money ? "warning" : ""}`}>
+                {chosenRole.money
+                  ? "This role sees job cost, profit and margins."
+                  : "Job cost, profit and margins are hidden from this role (the customer's price stays visible)."}
+              </p>
+            )}
+          </section>
+
+          <section className="emp-panel-section">
+            <div className="emp-section-head">
               <h3>Pages this employee can open</h3>
               <span className="emp-muted">{accessModules.length} of {modules.length}</span>
             </div>
             <div className="emp-presets">
-              {accessPresets.map((preset) => (
+              {chosenRole && (
                 <button
-                  className={`emp-chip-btn${sameModules(accessModules, preset.modules.filter((m) => modules.includes(m))) ? " selected" : ""}`}
-                  key={preset.key}
+                  className={`emp-chip-btn${sameModules(accessModules, chosenRole.modules.filter((m) => modules.includes(m))) ? " selected" : ""}`}
                   type="button"
-                  onClick={() => applyModules(preset.modules)}
+                  onClick={() => applyModules(chosenRole.modules)}
                 >
-                  {preset.label}
+                  {chosenRole.label} pages
                 </button>
-              ))}
+              )}
               <button className={`emp-chip-btn${accessModules.length === modules.length ? " selected" : ""}`} type="button" onClick={() => applyModules(modules)}>All pages</button>
               <button className="emp-chip-btn subtle" type="button" onClick={() => applyModules([])} disabled={!accessModules.length}>Clear</button>
             </div>
@@ -349,7 +387,7 @@ export function AdminEmployeesPage() {
                   </td>
                   <td>
                     <span className="emp-cell-main">{employee.jobTitle || "—"}</span>
-                    <small>{employee.department || ""}</small>
+                    <small>{[employee.workspaceRoleLabel !== employee.jobTitle && employee.workspaceRoleLabel, employee.department].filter(Boolean).join(" · ")}</small>
                   </td>
                   <td className="emp-mono">{employee.employeeCode || "—"}</td>
                   <td>{employee.createdAt}</td>
@@ -383,6 +421,7 @@ export function AdminEmployeesPage() {
           key={editingEmployee.id}
           employee={editingEmployee}
           modules={modules}
+          roles={data?.workspaceRoles || []}
           onClose={() => setEditingId(null)}
           onSaved={handleSaved}
         />

@@ -120,7 +120,8 @@ async function assetBlockers(conn, type, ids) {
 // Adds `dispatch_blockers` (array of reasons, empty when clear) to pick-list rows.
 async function annotateDispatchBlockers(conn, type, rows) {
   const blockers = await assetBlockers(conn, type, rows.map(row => row.id));
-  return rows.map(row => ({ ...row, dispatch_blockers: blockers.get(Number(row.id))?.all || [] }));
+  // dispatch_hard_blockers: the ones no override can pass (pick-lists and the planning board grey these out).
+  return rows.map(row => ({ ...row, dispatch_blockers: blockers.get(Number(row.id))?.all || [], dispatch_hard_blockers: blockers.get(Number(row.id))?.hard || [] }));
 }
 
 // Checks the truck / trailer about to be put on a job. Returns null when allowed, otherwise
@@ -276,7 +277,7 @@ async function driverBlockers(conn, ids) {
 
 async function annotateDriverBlockers(conn, rows) {
   const blockers = await driverBlockers(conn, rows.map(row => row.id));
-  return rows.map(row => ({ ...row, dispatch_blockers: blockers.get(Number(row.id))?.all || [] }));
+  return rows.map(row => ({ ...row, dispatch_blockers: blockers.get(Number(row.id))?.all || [], dispatch_hard_blockers: blockers.get(Number(row.id))?.hard || [] }));
 }
 
 // Compliance problems on jobs that already have a truck / trailer / driver. Used by the Dispatch

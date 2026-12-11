@@ -4,6 +4,8 @@ import api from "../api/axios";
 import { StateNotice } from "./StateNotice";
 import { SeverityIcon } from "./SeverityIcon";
 import { StatusPill } from "./StatusPill";
+import { confirmDialog } from "./AppDialog";
+import { refreshNotifications, subscribeNotifications } from "../utils/notificationsFeed";
 
 // "Urgent", not "Critical": Critical is an alert severity on the Alerts page, a different count.
 const toneLabel = { danger: "Urgent", warning: "Warning", info: "Info" };
@@ -40,35 +42,21 @@ export function NotificationCenter({
   const [selected, setSelected] = useState(null);
   const [busyId, setBusyId] = useState("");
 
-  const load = useCallback((isInitial = false) => {
-    if (isInitial) setLoading(true);
-    const params = paramKey && paramValue ? { [paramKey]: paramValue } : {};
-    return api.get(fetchUrl, { params })
-      .then((res) => {
-        setData({
-          count: res.data.count || 0,
-          notifications: res.data.notifications || []
-        });
-        setError("");
-      })
-      .catch(() => {
-        if (isInitial) setError("Notifications could not be loaded.");
-      })
-      .finally(() => {
-        if (isInitial) setLoading(false);
-      });
-  }, [fetchUrl, paramKey, paramValue]);
+  // Read again now (after an action); every view of this list updates through the shared poller.
+  const load = useCallback(() => refreshNotifications(fetchUrl), [fetchUrl]);
 
   useEffect(() => {
-    load(true);
-    const timer = setInterval(() => load(false), 15000);
-    const refresh = () => load(false);
-    window.addEventListener("admin-notification:refresh", refresh);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("admin-notification:refresh", refresh);
-    };
-  }, [load]);
+    const params = paramKey && paramValue ? { [paramKey]: paramValue } : {};
+    return subscribeNotifications(fetchUrl, params, ({ data: body, error: loadError }) => {
+      if (body) {
+        setData({ count: body.count || 0, notifications: body.notifications || [] });
+        setError("");
+      } else if (loadError) {
+        setError("Notifications could not be loaded.");
+      }
+      setLoading(false);
+    });
+  }, [fetchUrl, paramKey, paramValue]);
 
   const counts = useMemo(() => ({
     all: data.notifications.length,
@@ -125,8 +113,8 @@ export function NotificationCenter({
     ));
   }
 
-  function removeNotification(item) {
-    if (!window.confirm(`Delete notification "${item.title}" from your inbox?`)) return;
+  async function removeNotification(item) {
+    if (!(await confirmDialog({ title: "Delete this notification?", message: `"${item.title}" will be removed from your inbox.`, confirmLabel: "Delete", tone: "danger" }))) return;
     return runAction(item, "delete", () => api.delete(`${fetchUrl}/${encodeURIComponent(item.id)}`));
   }
 

@@ -1,5 +1,5 @@
 const db = require("../db/connection");
-const { releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus } = require("../utils/assetStatus");
+const { bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus } = require("../utils/assetStatus");
 const { validateSchedule, normalisePlan, mergeJobUpdate } = require('../utils/jobPlanning');
 const { emitDriverChatMessage, emitDriverJobAssigned, emitJobUpdate } = require("../realtime");
 const { getActor, logActivity, requireDeleteReason } = require("../utils/auditLogger");
@@ -8,6 +8,27 @@ const { actualDurationMins, assessPunctuality, buildJobPoints } = require("../ut
 const { currentCostSettings, resolveCostSettings, snapshotCostSettings } = require("../utils/jobCostSettings");
 const { getSettingsMap, settingNumber } = require("./settingsController");
 const { ensureComplianceSchema } = require("../utils/complianceSchema");
+const { canSeeMoney } = require("../utils/workspaceRoles");
+const { checkNotBusyNow, checkScheduleClashes, openWindows } = require("../utils/scheduleConflicts");
+
+// Job cost / profit / margin keys. Removed from responses for office roles that must not see the
+// company's margins (utils/workspaceRoles.js); freight (the customer's price) stays visible.
+const MONEY_KEYS = new Set(["economics", "profitLossValue", "profitLoss", "isProfitable", "costSettings"]);
+function withoutMoney(value) {
+  if (Array.isArray(value)) return value.map(withoutMoney);
+  if (!value || typeof value !== "object" || value instanceof Date) return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !MONEY_KEYS.has(key)).map(([key, item]) => [key, withoutMoney(item)]));
+}
+// Adds booked_windows (open jobs with their times) to driver / truck / trailer pick-list rows.
+async function bookedWindows(conn, kind, rows) {
+  const windows = await openWindows(conn, kind, rows.map((row) => row.id));
+  return rows.map((row) => ({ ...row, booked_windows: windows.get(Number(row.id)) || [] }));
+}
+function guardMoney(req, res) {
+  if (canSeeMoney(req.sessionUser)) return;
+  const send = res.json.bind(res);
+  res.json = (body) => send(withoutMoney(body));
+}
 const maintenanceController = require("./maintenanceController");
 const { annotateDispatchBlockers, annotateDriverBlockers, checkAssetsDispatchable, checkJobStartable, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const {
@@ -681,20 +702,12 @@ exports.getFormData = async (req, res) => {
       `SELECT id, full_name, employee_code, phone, shift_status, compliance_status
        FROM drivers
        WHERE compliance_status != 'blocked' AND archived_at IS NULL
-         AND NOT EXISTS (
-           SELECT 1 FROM trips t WHERE t.driver_id = drivers.id
-             AND t.deleted_at IS NULL AND t.dispatch_status IN ('planned','loading','active')
-         )
        ORDER BY shift_status='ready' DESC, full_name ASC`
     );
     const [vehicles] = await db.query(
       `SELECT id, registration_number, fleet_code, model_name, truck_type, status, capacity_tonnes, fuel_mpg
        FROM vehicles
-       WHERE status IN ('available','planned')
-         AND NOT EXISTS (
-           SELECT 1 FROM trips t WHERE t.vehicle_id = vehicles.id
-             AND t.deleted_at IS NULL AND t.dispatch_status IN ('planned','loading','active')
-         )
+       WHERE status IN ('available','planned','in_transit')
        ORDER BY status='available' DESC, registration_number ASC`
     );
     const [routes] = await db.query(
@@ -704,19 +717,18 @@ exports.getFormData = async (req, res) => {
     const [trailers] = await db.query(
       `SELECT id, trailer_code, registration_number, trailer_type, capacity_tonnes, status
        FROM trailers
-       WHERE status IN ('available','planned')
-         AND NOT EXISTS (
-           SELECT 1 FROM trips t WHERE t.trailer_id = trailers.id
-             AND t.deleted_at IS NULL AND t.dispatch_status IN ('planned','loading','active')
-         )
+       WHERE status IN ('available','planned','in_use')
        ORDER BY status='available' DESC, trailer_code ASC`
     );
 
+    // Forward planning: busy drivers / trucks / trailers are listed too, with the times they are booked
+    // (booked_windows), so the form and the planning board can show and avoid clashes. The server still
+    // refuses an overlapping assignment (utils/scheduleConflicts.js).
     res.json({
       customers,
-      drivers: await annotateDriverBlockers(db, drivers),
-      vehicles: await annotateDispatchBlockers(db, "vehicle", vehicles),
-      trailers: await annotateDispatchBlockers(db, "trailer", trailers),
+      drivers: await bookedWindows(db, "driver", await annotateDriverBlockers(db, drivers)),
+      vehicles: await bookedWindows(db, "vehicle", await annotateDispatchBlockers(db, "vehicle", vehicles)),
+      trailers: await bookedWindows(db, "trailer", await annotateDispatchBlockers(db, "trailer", trailers)),
       routes
     });
   } catch (err) {
@@ -774,6 +786,7 @@ exports.estimateRouteFromAddresses = async (req, res) => {
 
 // GET /api/jobs
 exports.listJobs = async (req, res) => {
+  guardMoney(req, res);
   try {
     await ensureDriverOpsSchema();
     await ensureJobCostSchema();
@@ -1100,9 +1113,10 @@ exports.listJobs = async (req, res) => {
         { label: "Running late", value: etaRiskCount, description: "Open jobs past a planned arrival or departure.", change: "Ops review", tone: etaRiskCount ? "danger" : "success" },
         { label: "Critical jobs", value: counts.critical, description: "Critical priority bookings.", change: "Priority desk", tone: counts.critical ? "danger" : "neutral" }
       ],
-      drivers: await annotateDriverBlockers(db, drivers),
-      vehicles: await annotateDispatchBlockers(db, "vehicle", vehicles),
-      trailers: await annotateDispatchBlockers(db, "trailer", trailers),
+      // booked_windows: forward planning; the quick-dispatch lists only disable a clash (utils/scheduleConflicts.js).
+      drivers: await bookedWindows(db, "driver", await annotateDriverBlockers(db, drivers)),
+      vehicles: await bookedWindows(db, "vehicle", await annotateDispatchBlockers(db, "vehicle", vehicles)),
+      trailers: await bookedWindows(db, "trailer", await annotateDispatchBlockers(db, "trailer", trailers)),
       jobs
     });
 
@@ -1127,7 +1141,8 @@ exports.updateJobAssignment = async (req, res) => {
     const priorityLevel = req.body.priority_level || req.body.priorityLevel || null;
 
     const [[job]] = await db.query(
-      `SELECT id, trip_code, driver_id, vehicle_id, trailer_id, freight_amount_gbp, priority_level, dispatch_status
+      `SELECT id, trip_code, driver_id, vehicle_id, trailer_id, freight_amount_gbp, priority_level, dispatch_status,
+              planned_departure, calculated_unload_end, eta, total_job_duration_mins
        FROM trips WHERE id = ? AND deleted_at IS NULL`,
       [id]
     );
@@ -1146,30 +1161,18 @@ exports.updateJobAssignment = async (req, res) => {
         [driverId]
       );
       if (!driver) return res.status(400).json({ message: "Selected driver is not available for assignment." });
-      const [[busyDriver]] = await db.query(
-        `SELECT trip_code FROM trips WHERE driver_id = ? AND id != ? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`,
-        [driverId, id]
-      );
-      if (busyDriver) return res.status(400).json({ message: `Driver is already assigned to job ${busyDriver.trip_code} and won't be free until that job is finished.` });
     }
     if (vehicleId) {
       const [[vehicle]] = await db.query(`SELECT id FROM vehicles WHERE id = ? AND status != 'stopped'`, [vehicleId]);
       if (!vehicle) return res.status(400).json({ message: "Selected truck is not available for assignment." });
-      const [[busyVehicle]] = await db.query(
-        `SELECT trip_code FROM trips WHERE vehicle_id = ? AND id != ? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`,
-        [vehicleId, id]
-      );
-      if (busyVehicle) return res.status(400).json({ message: `Truck is already assigned to job ${busyVehicle.trip_code} and won't be free until that job is finished.` });
     }
     if (trailerId) {
       const [[trailer]] = await db.query(`SELECT id FROM trailers WHERE id = ? AND status != 'maintenance'`, [trailerId]);
       if (!trailer) return res.status(400).json({ message: "Selected trailer is not available for assignment." });
-      const [[busyTrailer]] = await db.query(
-        `SELECT trip_code FROM trips WHERE trailer_id = ? AND id != ? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`,
-        [trailerId, id]
-      );
-      if (busyTrailer) return res.status(400).json({ message: `Trailer is already assigned to job ${busyTrailer.trip_code} and won't be free until that job is finished.` });
     }
+    // Forward planning: the chosen driver / truck / trailer may have other jobs, just not at the same time.
+    const scheduleClash = await checkScheduleClashes(db, { driver: driverId, vehicle: vehicleId, trailer: trailerId }, job, id);
+    if (scheduleClash) return res.status(scheduleClash.status).json(scheduleClash.body);
     const complianceBlock = await checkAssetsDispatchable(db, req, {
       vehicleId: vehicleId && String(vehicleId) !== String(job.vehicle_id || "") ? vehicleId : null,
       trailerId: trailerId && String(trailerId) !== String(job.trailer_id || "") ? trailerId : null,
@@ -1220,11 +1223,11 @@ exports.updateJobAssignment = async (req, res) => {
     );
     if (Object.hasOwn(req.body, 'vehicle_id') || Object.hasOwn(req.body, 'vehicleId')) {
       if (job.vehicle_id && String(job.vehicle_id) !== String(vehicleId || '')) await releaseVehicle(db, job.vehicle_id, id);
-      if (vehicleId) await db.query('UPDATE vehicles SET status=? WHERE id=?', [job.dispatch_status === 'active' ? 'in_transit' : ['planned','loading'].includes(job.dispatch_status) ? 'planned' : 'available', vehicleId]);
+      if (vehicleId) await bookVehicle(db, vehicleId, job.dispatch_status, id);
     }
     if (Object.hasOwn(req.body, 'trailer_id') || Object.hasOwn(req.body, 'trailerId')) {
       if (job.trailer_id && String(job.trailer_id) !== String(trailerId || '')) await releaseTrailer(db, job.trailer_id, id);
-      if (trailerId) await db.query('UPDATE trailers SET status=? WHERE id=?', [trailerStatusForJob(job.dispatch_status), trailerId]);
+      if (trailerId) await bookTrailer(db, trailerId, job.dispatch_status, id);
     }
 
     if (driverChanged && driverId) {
@@ -1342,6 +1345,7 @@ exports.getRouteMap = async (req, res) => {
 
 // GET /api/jobs/:id
 exports.getJobById = async (req, res) => {
+  guardMoney(req, res);
   try {
     await ensureDriverOpsSchema();
     await ensureSoftDeleteSchema();
@@ -1646,35 +1650,12 @@ exports.createJob = async (req, res) => {
       return res.status(400).json({ message: "Select a customer or enter a client name." });
     }
 
-    if (driver_id) {
-      const [[busyDriver]] = await conn.query(
-        `SELECT trip_code FROM trips WHERE driver_id = ? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`,
-        [driver_id]
-      );
-      if (busyDriver) {
-        await conn.rollback();
-        return res.status(400).json({ message: `Driver is already assigned to job ${busyDriver.trip_code} and won't be free until that job is finished.` });
-      }
-    }
-    if (vehicle_id) {
-      const [[busyVehicle]] = await conn.query(
-        `SELECT trip_code FROM trips WHERE vehicle_id = ? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`,
-        [vehicle_id]
-      );
-      if (busyVehicle) {
-        await conn.rollback();
-        return res.status(400).json({ message: `Truck is already assigned to job ${busyVehicle.trip_code} and won't be free until that job is finished.` });
-      }
-    }
-    if (trailer_id) {
-      const [[busyTrailer]] = await conn.query(
-        `SELECT trip_code FROM trips WHERE trailer_id = ? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`,
-        [trailer_id]
-      );
-      if (busyTrailer) {
-        await conn.rollback();
-        return res.status(400).json({ message: `Trailer is already assigned to job ${busyTrailer.trip_code} and won't be free until that job is finished.` });
-      }
+    // Forward planning: a driver / truck / trailer may hold several jobs as long as the times do not overlap.
+    const scheduleClash = await checkScheduleClashes(conn, { driver: driver_id, vehicle: vehicle_id, trailer: trailer_id },
+      { planned_departure, calculated_unload_end, total_job_duration_mins }, 0);
+    if (scheduleClash) {
+      await conn.rollback();
+      return res.status(scheduleClash.status).json(scheduleClash.body);
     }
     const complianceBlock = await checkAssetsDispatchable(conn, req, { vehicleId: vehicle_id, trailerId: trailer_id, driverId: driver_id });
     if (complianceBlock) {
@@ -1759,18 +1740,8 @@ exports.createJob = async (req, res) => {
       await recordOverride(conn, jobId, String(req.body.compliance_override_reason).trim());
     }
 
-    if (vehicle_id) {
-      await conn.query(
-        `UPDATE vehicles
-         SET status='planned', current_location=NULL, speed_kph=0,
-             gps_latitude=NULL, gps_longitude=NULL, gps_accuracy_m=NULL, last_ping_at=NULL
-         WHERE id=?`,
-        [vehicle_id]
-      );
-    }
-    if (trailer_id) {
-      await conn.query(`UPDATE trailers SET status='planned' WHERE id=?`, [trailer_id]);
-    }
+    await bookVehicle(conn, vehicle_id, "planned", null);
+    await bookTrailer(conn, trailer_id, "planned", null);
 
     // Insert stops
     for (let i = 0; i < stops.length; i++) {
@@ -1873,35 +1844,12 @@ exports.updateJob = async (req, res) => {
       return res.status(400).json({ message: "Select a customer or enter a client name." });
     }
 
-    if (driver_id) {
-      const [[busyDriver]] = await conn.query(
-        `SELECT trip_code FROM trips WHERE driver_id = ? AND id != ? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`,
-        [driver_id, id]
-      );
-      if (busyDriver) {
-        await conn.rollback();
-        return res.status(400).json({ message: `Driver is already assigned to job ${busyDriver.trip_code} and won't be free until that job is finished.` });
-      }
-    }
-    if (vehicle_id) {
-      const [[busyVehicle]] = await conn.query(
-        `SELECT trip_code FROM trips WHERE vehicle_id = ? AND id != ? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`,
-        [vehicle_id, id]
-      );
-      if (busyVehicle) {
-        await conn.rollback();
-        return res.status(400).json({ message: `Truck is already assigned to job ${busyVehicle.trip_code} and won't be free until that job is finished.` });
-      }
-    }
-    if (trailer_id) {
-      const [[busyTrailer]] = await conn.query(
-        `SELECT trip_code FROM trips WHERE trailer_id = ? AND id != ? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`,
-        [trailer_id, id]
-      );
-      if (busyTrailer) {
-        await conn.rollback();
-        return res.status(400).json({ message: `Trailer is already assigned to job ${busyTrailer.trip_code} and won't be free until that job is finished.` });
-      }
+    // Forward planning: a driver / truck / trailer may hold several jobs as long as the times do not overlap.
+    const scheduleClash = await checkScheduleClashes(conn, { driver: driver_id, vehicle: vehicle_id, trailer: trailer_id },
+      { planned_departure, calculated_unload_end, total_job_duration_mins }, id);
+    if (scheduleClash) {
+      await conn.rollback();
+      return res.status(scheduleClash.status).json(scheduleClash.body);
     }
     // Only a newly chosen truck / trailer is checked, so other edits to an existing job still save.
     const complianceBlock = await checkAssetsDispatchable(conn, req, {
@@ -1933,24 +1881,8 @@ exports.updateJob = async (req, res) => {
     if (existing.trailer_id && String(existing.trailer_id) !== String(trailer_id || "")) {
       await releaseTrailer(conn, existing.trailer_id, id);
     }
-    if (vehicle_id) {
-      const vehicleChanged = String(existing.vehicle_id || "") !== String(vehicle_id || "") ? 1 : 0;
-      await conn.query(
-        `UPDATE vehicles
-         SET status=?,
-             current_location=IF(? = 1, NULL, current_location),
-             speed_kph=IF(? = 1, 0, speed_kph),
-             gps_latitude=IF(? = 1, NULL, gps_latitude),
-             gps_longitude=IF(? = 1, NULL, gps_longitude),
-             gps_accuracy_m=IF(? = 1, NULL, gps_accuracy_m),
-             last_ping_at=IF(? = 1, NULL, last_ping_at)
-         WHERE id=?`,
-        [existing.dispatch_status === 'active' ? 'in_transit' : ['planned','loading'].includes(existing.dispatch_status) ? 'planned' : 'available', vehicleChanged, vehicleChanged, vehicleChanged, vehicleChanged, vehicleChanged, vehicleChanged, vehicle_id]
-      );
-    }
-    if (trailer_id) {
-      await conn.query(`UPDATE trailers SET status=? WHERE id=?`, [trailerStatusForJob(existing.dispatch_status), trailer_id]);
-    }
+    await bookVehicle(conn, vehicle_id, existing.dispatch_status, id);
+    await bookTrailer(conn, trailer_id, existing.dispatch_status, id);
 
     const valueOrExisting = (key, currentValue, fallback = null) =>
       Object.prototype.hasOwnProperty.call(req.body, key) ? (req.body[key] ?? fallback) : currentValue;
@@ -2128,6 +2060,9 @@ exports.updateJobStatus = async (req, res) => {
     if (['loading','active'].includes(status) && !['loading','active'].includes(job.dispatch_status)) {
       const startBlock = await checkJobStartable(db, req, job.id);
       if (startBlock) return res.status(startBlock.status).json(startBlock.body);
+      // With forward planning the truck / driver may hold later jobs; they cannot run two at once.
+      const busyNow = await checkNotBusyNow(db, job, job.id);
+      if (busyNow) return res.status(busyNow.status).json(busyNow.body);
     }
     if (status === 'completed' && (!job.driver_id || !job.vehicle_id)) return res.status(409).json({ message: 'Assign a driver and a truck before completing the job.' });
     if (status === 'completed' && (!effectiveDeparture || !effectiveArrival)) return res.status(409).json({ message: 'Actual departure and delivery arrival are required before completion.' });
@@ -2624,7 +2559,8 @@ exports.replaceJobVehicle = async (req, res) => {
     await conn.beginTransaction();
 
     const [[job]] = await conn.query(
-      `SELECT id, trip_code, vehicle_id, driver_id, dispatch_status FROM trips WHERE id = ? AND deleted_at IS NULL`,
+      `SELECT id, trip_code, vehicle_id, driver_id, dispatch_status, planned_departure, calculated_unload_end, eta, total_job_duration_mins
+       FROM trips WHERE id = ? AND deleted_at IS NULL`,
       [id]
     );
     if (!job) {
@@ -2658,20 +2594,18 @@ exports.replaceJobVehicle = async (req, res) => {
     }
 
     const [[newVehicle]] = await conn.query(
-      `SELECT id, registration_number FROM vehicles WHERE id = ? AND status = 'available'`,
+      `SELECT id, registration_number FROM vehicles WHERE id = ? AND status IN ('available','planned')`,
       [newVehicleId]
     );
     if (!newVehicle) {
       await conn.rollback();
       return res.status(400).json({ message: "Selected truck is not available for assignment." });
     }
-    const [[busyVehicle]] = await conn.query(
-      `SELECT trip_code FROM trips WHERE vehicle_id = ? AND id != ? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`,
-      [newVehicleId, id]
-    );
-    if (busyVehicle) {
+    // The replacement truck is needed from now until this job ends; later jobs it already has are fine.
+    const scheduleClash = await checkScheduleClashes(conn, { vehicle: newVehicleId }, job, id);
+    if (scheduleClash) {
       await conn.rollback();
-      return res.status(400).json({ message: `Truck is already assigned to job ${busyVehicle.trip_code} and won't be free until that job is finished.` });
+      return res.status(scheduleClash.status).json(scheduleClash.body);
     }
 
     const [[oldVehicle]] = await conn.query(`SELECT registration_number FROM vehicles WHERE id = ?`, [job.vehicle_id]);

@@ -85,6 +85,7 @@ app.use("/api/drivers",   driverRoutes);
 app.use("/api/vehicles",  vehicleRoutes);
 app.use("/api/maintenance", maintenanceRoutes);
 app.use("/api/settings",   settingsRoutes);
+app.use("/api/home",       require("./routes/homeRoutes"));
 
 // Unknown API paths get a JSON 404, not the web app's HTML page.
 app.use("/api", (_req, res) => {

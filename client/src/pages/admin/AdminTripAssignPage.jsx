@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { createAdminTrip, getAdminTripById, getTripFormData, updateAdminTrip } from "../../api/adminApi";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { dispatchBlockLabel, withComplianceOverride } from "../../utils/complianceOverride";
+import { clashFor, describeBooking } from "../../utils/schedule";
 
 const PRIORITY_OPTIONS = [
   { value: "standard", label: "Standard" },
@@ -78,11 +79,14 @@ export function AdminTripAssignPage() {
 
   const selectedRoute = formData.routes.find(r => String(r.id) === fields.route_id);
   // Only suggest a driver who can legally be dispatched (same rules as the server); never fall back to anyone.
-  const suggestedDriver = formData.drivers.find(d => d.shift_status === "ready" && d.compliance_status !== "blocked" && !(d.dispatch_blockers || []).length);
+  // Forward planning: what is already booked at this trip's time is greyed out (8-hour window from departure,
+  // the server's default; the server makes the final check with the real end time).
+  const tripTiming = { id: id ? Number(id) : 0, departureRaw: fields.planned_departure };
+  const suggestedDriver = formData.drivers.find(d => d.shift_status === "ready" && d.compliance_status !== "blocked" && !(d.dispatch_blockers || []).length && !clashFor(d, tripTiming));
   // Jobs from the Jobs page carry their own addresses instead of a saved route.
   const usesAddresses = !fields.route_id;
   const hasSavedAddresses = isEdit && Boolean(fields.pickup_address || fields.drop_address);
-  const suggestedVehicle = formData.vehicles.find(v => v.status === "available" && !(v.dispatch_blockers || []).length);
+  const suggestedVehicle = formData.vehicles.find(v => ["available", "planned"].includes(v.status) && !(v.dispatch_blockers || []).length && !clashFor(v, tripTiming));
 
   function set(key, val) {
     setFields(prev => ({ ...prev, [key]: val }));
@@ -235,11 +239,14 @@ export function AdminTripAssignPage() {
                     required
                   >
                     <option value="">— Select driver —</option>
-                    {formData.drivers.map(d => (
-                      <option key={d.id} value={d.id}>
-                        {d.full_name} ({d.employee_code}) · {d.shift_status}{dispatchBlockLabel(d)}
-                      </option>
-                    ))}
+                    {formData.drivers.map(d => {
+                      const clash = clashFor(d, tripTiming);
+                      return (
+                        <option key={d.id} value={d.id} disabled={Boolean(clash) && String(d.id) !== String(fields.driver_id)}>
+                          {d.full_name} ({d.employee_code}) · {clash ? `booked ${describeBooking(clash)}` : d.shift_status}{dispatchBlockLabel(d)}
+                        </option>
+                      );
+                    })}
                   </select>
                 </Field>
 
@@ -251,11 +258,14 @@ export function AdminTripAssignPage() {
                     required
                   >
                     <option value="">— Select vehicle —</option>
-                    {formData.vehicles.map(v => (
-                      <option key={v.id} value={v.id}>
-                        {v.registration_number} · {v.model_name} ({v.truck_type}) · {v.status}{dispatchBlockLabel(v)}
-                      </option>
-                    ))}
+                    {formData.vehicles.map(v => {
+                      const clash = clashFor(v, tripTiming);
+                      return (
+                        <option key={v.id} value={v.id} disabled={Boolean(clash) && String(v.id) !== String(fields.vehicle_id)}>
+                          {v.registration_number} · {v.model_name} ({v.truck_type}) · {clash ? `booked ${describeBooking(clash)}` : v.status}{dispatchBlockLabel(v)}
+                        </option>
+                      );
+                    })}
                   </select>
                 </Field>
 
@@ -267,11 +277,14 @@ export function AdminTripAssignPage() {
                     required
                   >
                     <option value="">— Select trailer —</option>
-                    {formData.trailers.map(t => (
-                      <option key={t.id} value={t.id}>
-                        {t.registration_number} · {t.trailer_type} ({t.trailer_code}) · {t.status}{dispatchBlockLabel(t)}
-                      </option>
-                    ))}
+                    {formData.trailers.map(t => {
+                      const clash = clashFor(t, tripTiming);
+                      return (
+                        <option key={t.id} value={t.id} disabled={Boolean(clash) && String(t.id) !== String(fields.trailer_id)}>
+                          {t.registration_number} · {t.trailer_type} ({t.trailer_code}) · {clash ? `booked ${describeBooking(clash)}` : t.status}{dispatchBlockLabel(t)}
+                        </option>
+                      );
+                    })}
                   </select>
                 </Field>
               </div>

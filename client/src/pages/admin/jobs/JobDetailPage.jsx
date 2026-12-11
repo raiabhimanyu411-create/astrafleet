@@ -9,6 +9,7 @@ import { StateNotice } from "../../../components/StateNotice";
 import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { DelayTag, PointWarnings, PunctualityPill } from "./punctuality";
+import { toast } from "../../../components/AppDialog";
 
 function DetailField({ label, value }) {
   return (
@@ -191,8 +192,8 @@ export function JobDetailPage() {
     try {
       await withComplianceOverride(extra => updateJobStatus(id, { status: nextStatus, ...extra }));
       load();
-    } catch {
-      alert("Could not update status. Please try again.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not update status. Please try again.", "danger");
     } finally {
       setUpdating(false);
     }
@@ -205,8 +206,8 @@ export function JobDetailPage() {
       setShowBlockInput(false);
       setBlockReason("");
       load();
-    } catch {
-      alert("Could not block job.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not block job.", "danger");
     } finally {
       setUpdating(false);
     }
@@ -218,8 +219,8 @@ export function JobDetailPage() {
       await cancelJob(id, payload);
       setShowCancelModal(false);
       load();
-    } catch {
-      alert("Could not cancel job.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not cancel job.", "danger");
     } finally {
       setUpdating(false);
     }
@@ -233,7 +234,7 @@ export function JobDetailPage() {
       navigate("/admin/jobs");
     } catch (err) {
       setShowDeleteModal(false);
-      alert(err?.response?.data?.message || "Could not delete job.");
+      toast(err?.response?.data?.message || "Could not delete job.", "danger");
     } finally {
       setUpdating(false);
     }
@@ -248,8 +249,8 @@ export function JobDetailPage() {
       setNewStop({ address: "", stop_type: "delivery", contact_name: "", contact_phone: "", planned_arrival: "", notes: "" });
       setShowAddStop(false);
       load();
-    } catch {
-      alert("Could not add stop. Please try again.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not add stop. Please try again.", "danger");
     } finally {
       setStopSaving(false);
     }
@@ -260,8 +261,8 @@ export function JobDetailPage() {
     try {
       await deleteJobStop(id, stopId);
       load();
-    } catch {
-      alert("Could not remove stop. Please try again.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not remove stop. Please try again.", "danger");
     } finally {
       setStopRemoving(null);
     }

@@ -435,7 +435,8 @@ exports.listVehicles = async (req, res) => {
       `SELECT tr.*,
               (SELECT COUNT(*) FROM trips t WHERE t.trailer_id = tr.id AND t.deleted_at IS NULL) AS total_trips,
               (SELECT t.trip_code FROM trips t WHERE t.trailer_id = tr.id AND t.deleted_at IS NULL
-                 AND t.dispatch_status IN ('planned','loading','active') ORDER BY t.id DESC LIMIT 1) AS current_job
+                 AND t.dispatch_status IN ('planned','loading','active')
+                 ORDER BY t.dispatch_status IN ('loading','active') DESC, t.planned_departure ASC LIMIT 1) AS current_job
        FROM trailers tr ORDER BY tr.created_at DESC`
     );
     // "Can it go out?" comes from the shared dispatch rules (utils/dispatchCompliance.js), so this page,

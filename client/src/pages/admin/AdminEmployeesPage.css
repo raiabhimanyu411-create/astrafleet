@@ -495,3 +495,20 @@
   .emp-table th,
   .emp-table td { padding-inline: 8px; }
 }
+
+/* Job role: same card radios as login status, two columns where there is room. */
+.emp-role-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px; }
+.emp-role-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--mx-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.emp-role-option:hover { background: var(--mx-surface-2); }
+.emp-role-option.selected { border-color: var(--mx-brand); background: var(--mx-brand-tint); }
+.emp-role-option input { margin-top: 3px; accent-color: var(--mx-brand); }
+.emp-role-option strong { display: block; font-size: 12px; font-weight: 600; }
+.emp-role-option small { display: block; color: var(--mx-text-3); font-size: 12px; }

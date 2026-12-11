@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DelayTag, PointWarnings, PunctualityPill, delayTone, punctualityPoint } from "./punctuality";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { getDriverChats } from "../../../api/adminApi";
 import { getRealtimeSocket, joinAdminChatRoom, leaveAdminChatRoom, subscribeJobUpdates } from "../../../api/realtime";
 import { addJobNote, cancelJob, deleteJob, getJobNotes, getJobs, replaceJobVehicle, updateJobAssignment, updateJobStatus } from "../../../api/jobApi";
@@ -17,6 +17,8 @@ import JobRouteMapModal from "./JobRouteMapModal";
 import "./JobsListPage.css";
 import { ImportJobsModal } from "./ImportJobsModal";
 import { JobStopsEditor } from "./JobStopsEditor";
+import { confirmDialog, promptDialog } from "../../../components/AppDialog";
+import { clashFor, describeBooking } from "../../../utils/schedule";
 
 const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
@@ -464,7 +466,9 @@ export function JobsListPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
+  const [searchParams] = useSearchParams();
+  // "Find a load" on the dashboard opens this page with ?q=<text>.
+  const [search, setSearch] = useState(() => searchParams.get("q") || "");
   const [tab, setTab] = useState("upcoming");
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDate, setSelectedDate] = useState("");
@@ -631,7 +635,11 @@ export function JobsListPage() {
   async function updatePlannerField(job, payload, busyKey, fallbackMessage = "Job could not be updated.") {
     const collectionPassed = job.departureRaw && job.departureRaw < ukNow();
     if (payload.driver_id && ["planned", "loading"].includes(job.status) && collectionPassed &&
-      !window.confirm(`Collection for ${job.code} was planned for ${fmtTimeFull(job.departureRaw)}, which has already passed. Assign anyway?`)) return;
+      !(await confirmDialog({
+        title: `Collection time for ${job.code} has passed`,
+        message: `It was planned for ${fmtTimeFull(job.departureRaw)}. Assign the driver anyway? You may want to agree a new time with the customer first.`,
+        confirmLabel: "Assign anyway"
+      }))) return;
     setError("");
     setBusyId(`${busyKey}-${job.id}`);
     try {
@@ -648,7 +656,17 @@ export function JobsListPage() {
     setError("");
     let reason = status === "blocked" ? "Blocked from dispatch board" : undefined;
     if (["failed", "cancelled"].includes(status)) {
-      reason = (window.prompt(`Why is job ${job.code || ""} ${status}?`) || "").trim();
+      reason = await promptDialog({
+        title: `Mark ${job.code || "this job"} as ${status}?`,
+        message: status === "failed"
+          ? "The job is closed as not delivered. Record why, so customer service and finance know."
+          : "The job is cancelled and its driver, truck and trailer are released.",
+        label: "Reason",
+        placeholder: status === "failed" ? "e.g. Site closed on arrival, customer rebooking for Monday" : "e.g. Customer cancelled the order",
+        minLength: 3,
+        confirmLabel: status === "failed" ? "Mark failed" : "Cancel job",
+        tone: "danger"
+      });
       if (!reason) return;
     }
     setBusyId(job.id);
@@ -1047,12 +1065,15 @@ export function JobsListPage() {
 
                   <div className="jb-cell jb-money">
                     <span>{job.freight}</span>
-                    {job.profitLoss && (
+                    {["failed", "cancelled"].includes(job.status) ? (
+                      // A job that did not deliver has no contribution to show; a green "+£" here misleads.
+                      <small className="jb-muted">Not delivered</small>
+                    ) : job.profitLoss && (
                       <small className={job.isProfitable ? "profit" : "loss"}>
                         {job.isProfitable ? "+" : "−"}{job.profitLoss.replace(/^[-−]/, "")} {job.economics?.basis === "actual" ? "" : "est."}
                       </small>
                     )}
-                    {!job.profitLoss && job.economics && <small className="jb-muted">P&amp;L unavailable</small>}
+                    {!["failed", "cancelled"].includes(job.status) && !job.profitLoss && job.economics && <small className="jb-muted">P&amp;L unavailable</small>}
                   </div>
 
                   <div className="jb-row-actions">
@@ -1549,10 +1570,10 @@ export function JobsListPage() {
                           >
                             <option value="">Assign Driver</option>
                             {(data?.drivers || []).map(driver => {
-                              const busyElsewhere = driver.busy_trip_id && Number(driver.busy_trip_id) !== Number(job.id);
+                              const busyElsewhere = clashFor(driver, job);
                               return (
                                 <option key={driver.id} value={driver.id} disabled={busyElsewhere}>
-                                  {driver.full_name} · {busyElsewhere ? `busy on ${driver.busy_trip_code}` : driver.shift_status}{dispatchBlockLabel(driver)}
+                                  {driver.full_name} · {busyElsewhere ? `booked ${describeBooking(busyElsewhere)}` : driver.shift_status}{dispatchBlockLabel(driver)}
                                 </option>
                               );
                             })}
@@ -1568,10 +1589,10 @@ export function JobsListPage() {
                           >
                             <option value="">Assign Truck</option>
                             {(data?.vehicles || []).map(vehicle => {
-                              const busyElsewhere = vehicle.busy_trip_id && Number(vehicle.busy_trip_id) !== Number(job.id);
+                              const busyElsewhere = clashFor(vehicle, job);
                               return (
                                 <option key={vehicle.id} value={vehicle.id} disabled={busyElsewhere}>
-                                  {vehicle.registration_number} · {vehicle.truck_type || vehicle.model_name || "Truck"} · {busyElsewhere ? `busy on ${vehicle.busy_trip_code}` : vehicle.status}{dispatchBlockLabel(vehicle)}
+                                  {vehicle.registration_number} · {vehicle.truck_type || vehicle.model_name || "Truck"} · {busyElsewhere ? `booked ${describeBooking(busyElsewhere)}` : vehicle.status}{dispatchBlockLabel(vehicle)}
                                 </option>
                               );
                             })}
@@ -1587,10 +1608,10 @@ export function JobsListPage() {
                           >
                             <option value="">Assign Trailer</option>
                             {(data?.trailers || []).map(trailer => {
-                              const busyElsewhere = trailer.busy_trip_id && Number(trailer.busy_trip_id) !== Number(job.id);
+                              const busyElsewhere = clashFor(trailer, job);
                               return (
                                 <option key={trailer.id} value={trailer.id} disabled={busyElsewhere}>
-                                  {trailer.trailer_code || trailer.registration_number} · {trailer.trailer_type || "Trailer"} · {busyElsewhere ? `busy on ${trailer.busy_trip_code}` : trailer.status}{dispatchBlockLabel(trailer)}
+                                  {trailer.trailer_code || trailer.registration_number} · {trailer.trailer_type || "Trailer"} · {busyElsewhere ? `booked ${describeBooking(busyElsewhere)}` : trailer.status}{dispatchBlockLabel(trailer)}
                                 </option>
                               );
                             })}

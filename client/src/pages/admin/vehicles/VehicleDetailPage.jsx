@@ -8,6 +8,7 @@ import {
 import { StateNotice } from "../../../components/StateNotice";
 import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
+import { confirmDialog, toast } from "../../../components/AppDialog";
 
 function DetailField({ label, value, tone }) {
   return (
@@ -89,8 +90,8 @@ export function VehicleDetailPage() {
     try {
       await updateVehicleStatus(id, { status: newStatus });
       load();
-    } catch {
-      alert("Could not update status.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not update status.", "danger");
     }
   }
 
@@ -105,20 +106,20 @@ export function VehicleDetailPage() {
       }
       setShowDocForm(false);
       load();
-    } catch {
-      alert("Could not save document.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not save document.", "danger");
     } finally {
       setSavingDoc(false);
     }
   }
 
   async function handleDeleteDoc(docId) {
-    if (!window.confirm("Remove this document?")) return;
+    if (!(await confirmDialog({ title: "Remove this document?", confirmLabel: "Remove", tone: "danger" }))) return;
     try {
       await deleteVehicleDocument(id, docId);
       load();
-    } catch {
-      alert("Could not remove document.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not remove document.", "danger");
     }
   }
 
@@ -130,20 +131,20 @@ export function VehicleDetailPage() {
       setShowMaintForm(false);
       setMaintForm(emptyMaint);
       load();
-    } catch {
-      alert("Could not save maintenance record.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not save maintenance record.", "danger");
     } finally {
       setSavingMaint(false);
     }
   }
 
   async function handleDeleteMaint(recId) {
-    if (!window.confirm("Remove this maintenance record?")) return;
+    if (!(await confirmDialog({ title: "Remove this maintenance record?", message: "The service history entry is deleted.", confirmLabel: "Remove", tone: "danger" }))) return;
     try {
       await deleteMaintenance(id, recId);
       load();
-    } catch {
-      alert("Could not remove record.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not remove record.", "danger");
     }
   }
 
@@ -155,8 +156,8 @@ export function VehicleDetailPage() {
       setShowInspForm(false);
       setInspForm(emptyInsp);
       load();
-    } catch {
-      alert("Could not save inspection.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not save inspection.", "danger");
     } finally {
       setSavingInsp(false);
     }
@@ -170,8 +171,8 @@ export function VehicleDetailPage() {
       setShowDefectForm(false);
       setDefectForm(emptyDefect);
       load();
-    } catch {
-      alert("Could not report defect.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not report defect.", "danger");
     } finally {
       setSavingDefect(false);
     }
@@ -181,8 +182,8 @@ export function VehicleDetailPage() {
     try {
       await updateDefectStatus(id, defId, { status });
       load();
-    } catch {
-      alert("Could not update defect.");
+    } catch (err) {
+      toast(err?.response?.data?.message || "Could not update defect.", "danger");
     }
   }
 

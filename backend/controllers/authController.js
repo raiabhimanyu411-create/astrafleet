@@ -26,6 +26,8 @@ async function ensureEmployeeAuthSchema() {
   await addColumnIfMissing("users", "job_title", "VARCHAR(120) DEFAULT NULL");
   await addColumnIfMissing("users", "access_modules", "JSON DEFAULT NULL");
   await addColumnIfMissing("users", "approval_status", "ENUM('pending','active','rejected') NOT NULL DEFAULT 'active'");
+  // Job role in the office (utils/workspaceRoles.js). NULL = no role: the employee keeps their pages.
+  await addColumnIfMissing("users", "workspace_role", "VARCHAR(40) DEFAULT NULL");
 }
 
 function parseAccessModules(value) {
@@ -110,7 +112,8 @@ async function verifyActiveSession(token) {
 }
 
 async function login(req, res) {
-  const { email, password } = req.body;
+  const { password } = req.body;
+  const email = String(req.body.email || "").trim().toLowerCase();
   if (!email || !password) {
     return res.status(400).json({ error: "Email and password are required." });
   }
@@ -119,7 +122,7 @@ async function login(req, res) {
     await ensureEmployeeAuthSchema();
 
     const [rows] = await pool.execute(
-      `SELECT id, name, email, password, role, approval_status, access_modules
+      `SELECT id, name, email, password, role, approval_status, access_modules, workspace_role
        FROM users WHERE email = ?`,
       [email]
     );
@@ -169,7 +172,8 @@ async function login(req, res) {
       id: user.id,
       sessionToken,
       approvalStatus: user.approval_status,
-      accessModules: parseAccessModules(user.access_modules)
+      accessModules: parseAccessModules(user.access_modules),
+      workspaceRole: user.workspace_role || null
     });
   } catch (err) {
     console.error("Login error:", err);
@@ -200,7 +204,7 @@ async function getMySession(req, res) {
     if (!payload) return res.status(401).json({ code: "SESSION_EXPIRED", message: "Login session has expired." });
 
     const [[user]] = await pool.execute(
-      `SELECT id, name, role, approval_status, access_modules FROM users WHERE id = ?`,
+      `SELECT * FROM users WHERE id = ?`,
       [payload.id]
     );
     if (!user) return res.status(401).json({ code: "SESSION_EXPIRED", message: "Login session has expired." });
@@ -210,7 +214,8 @@ async function getMySession(req, res) {
       name: user.name,
       role: user.role,
       approvalStatus: user.approval_status,
-      accessModules: parseAccessModules(user.access_modules)
+      accessModules: parseAccessModules(user.access_modules),
+      workspaceRole: user.workspace_role || null
     });
   } catch (err) {
     res.status(500).json({ message: "Session check error", error: err.message });
