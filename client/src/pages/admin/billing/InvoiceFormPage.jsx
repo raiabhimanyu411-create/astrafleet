@@ -187,7 +187,7 @@ export function InvoiceFormPage() {
       description={isEdit ? "Update invoice amount, due date, POD verification, and payment status." : "Raise a freight invoice and optionally link it to a dispatch trip."}
       highlights={[]}
     >
-      <div className="af-page" style={{ maxWidth: 920 }}>
+      <div className="af-page">
         <div className="af-back-row">
           <button className="af-back-btn" type="button" onClick={() => navigate(isEdit ? `/admin/billing/${id}` : "/admin/billing")}>
             ← Back

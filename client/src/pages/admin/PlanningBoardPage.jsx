@@ -181,6 +181,14 @@ export function PlanningBoardPage() {
   const [busyId, setBusyId] = useState(null);
   const [filter, setFilter] = useState("");
   const [showDone, setShowDone] = useState(false);
+  const [railKind, setRailKind] = useState("all");
+  const [guideHidden, setGuideHidden] = useState(() => {
+    try { return window.localStorage.getItem("af-pb-guide-hidden") === "1"; } catch { return false; }
+  });
+  const hideGuide = () => {
+    setGuideHidden(true);
+    try { window.localStorage.setItem("af-pb-guide-hidden", "1"); } catch { /* private mode */ }
+  };
   const loadRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -223,6 +231,13 @@ export function PlanningBoardPage() {
       done: onDay.filter((job) => !OPEN.includes(job.status)).sort(byTime)
     };
   }, [jobs, day, today]);
+
+  const totalOnDay = groups.needs.length + groups.ready.length + groups.moving.length + groups.done.length;
+  // When the chosen day is empty, point to the next day that has open jobs.
+  const nextBusyDay = useMemo(() => jobs
+    .filter((job) => OPEN.includes(job.status) && dayKey(job.departureRaw) > day)
+    .map((job) => dayKey(job.departureRaw))
+    .sort()[0] || "", [jobs, day]);
 
   const match = (text) => !filter.trim() || String(text || "").toLowerCase().includes(filter.trim().toLowerCase());
   const visible = {
@@ -323,10 +338,34 @@ export function PlanningBoardPage() {
           </nav>
         </header>
 
+        {!guideHidden && (
+          <ol className="pb-guide" aria-label="How the planning board works">
+            <li><b>1</b><span><strong>Pick the day</strong> you are planning.</span></li>
+            <li><b>2</b><span><strong>Look at "Needs assigning".</strong> These jobs are missing a driver or a truck.</span></li>
+            <li><b>3</b><span><strong>Drag</strong> a truck, driver or trailer from the right onto the job, or press <strong>Assign</strong> on the job.</span></li>
+            <li className="pb-guide-note">Grey ones cannot be used (MOT, insurance or tax expired, or off road). Booked ones show when they are busy.</li>
+            <button className="pb-guide-close" type="button" onClick={hideGuide} aria-label="Hide these tips">Got it</button>
+          </ol>
+        )}
+
         {error && <div className="pb-error" role="alert">{error} <button className="pb-btn" type="button" onClick={load}>Try again</button></div>}
 
         <div className="pb-layout">
           <section className="pb-jobs" aria-label={`Jobs for ${describeDay(day, today)}`}>
+            {!loading && !error && totalOnDay === 0 ? (
+              <div className="pb-noday">
+                <strong>No jobs on {describeDay(day, today) === "Today" || describeDay(day, today) === "Tomorrow" ? describeDay(day, today).toLowerCase() : dayLabel.format(new Date(`${day}T12:00:00Z`))}.</strong>
+                <p>There is nothing to plan for this day. Pick another day, or add a job.</p>
+                <div className="pb-noday-actions">
+                  {nextBusyDay && (
+                    <button className="pb-btn is-primary" type="button" onClick={() => setDay(nextBusyDay)}>
+                      Go to next day with jobs ({dayLabel.format(new Date(`${nextBusyDay}T12:00:00Z`))})
+                    </button>
+                  )}
+                  <Link className="pb-btn" to="/admin/jobs/new">New job</Link>
+                </div>
+              </div>
+            ) : (<>
             <h2 className="pb-section">Needs assigning <span className="pb-count">{counts.needs}</span></h2>
             {groups.needs.length ? (
               <ul className="pb-list">
@@ -354,11 +393,19 @@ export function PlanningBoardPage() {
               </button>
             )}
             {showDone && <ul className="pb-list is-done">{groups.done.map((job) => <JobCard key={job.id} job={job} locked {...cardProps} />)}</ul>}
+            </>)}
           </section>
 
           <aside className="pb-rail" aria-label="Trucks, drivers and trailers">
-            <input className="pb-filter" type="search" placeholder="Filter trucks, drivers, trailers" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter resources" />
-            {[["vehicle", "Trucks", visible.vehicles], ["driver", "Drivers", visible.drivers], ["trailer", "Trailers", visible.trailers]].map(([kind, title, rows]) => (
+            <div className="pb-tabs" role="group" aria-label="Show">
+              {[["all", "All"], ["vehicle", "Trucks"], ["driver", "Drivers"], ["trailer", "Trailers"]].map(([key, label]) => (
+                <button key={key} type="button" className={`pb-tab${railKind === key ? " is-active" : ""}`} aria-pressed={railKind === key} onClick={() => setRailKind(key)}>{label}</button>
+              ))}
+            </div>
+            <input className="pb-filter" type="search" placeholder="Search by name or registration" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Search trucks, drivers and trailers" />
+            {[["vehicle", "Trucks", visible.vehicles, resources.vehicles], ["driver", "Drivers", visible.drivers, resources.drivers], ["trailer", "Trailers", visible.trailers, resources.trailers]]
+              .filter(([kind]) => railKind === "all" || railKind === kind)
+              .map(([kind, title, rows, all]) => (
               <section className="pb-rail-group" key={kind}>
                 <h2 className="pb-section">{title} <span className="pb-count" title="Free and dispatchable on this day">{rows.filter((row) => !(row.dispatch_hard_blockers || []).length && !bookedOnDay(row)).length} free</span></h2>
                 {rows.length ? (
@@ -369,7 +416,13 @@ export function PlanningBoardPage() {
                         || (a.dispatch_blockers?.length || 0) - (b.dispatch_blockers?.length || 0))
                       .map((row) => <ResourceChip key={row.id} kind={kind} row={row} day={day} onDragStart={setDragging} onDragEnd={() => setDragging(null)} />)}
                   </ul>
-                ) : <p className="pb-empty">None free.</p>}
+                ) : (
+                  <p className="pb-empty">
+                    {loading ? "Loading…" : filter.trim() && all.length
+                      ? <>No {title.toLowerCase()} match “{filter.trim()}”. <button className="pb-link" type="button" onClick={() => setFilter("")}>Clear search</button></>
+                      : `No ${title.toLowerCase()} added yet.`}
+                  </p>
+                )}
               </section>
             ))}
           </aside>

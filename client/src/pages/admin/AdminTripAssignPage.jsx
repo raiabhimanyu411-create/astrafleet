@@ -146,7 +146,7 @@ export function AdminTripAssignPage() {
       <div className="af-page">
         <div className="af-back-row">
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/trips")}>
-            ← Back to trips dashboard
+            ← Back to dispatch
           </button>
         </div>
 

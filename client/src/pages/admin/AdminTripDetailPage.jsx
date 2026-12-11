@@ -72,11 +72,18 @@ export function AdminTripDetailPage() {
       }
       highlights={[]}
     >
-      <div style={{ maxWidth: 900 }}>
-        <div className="af-back-row">
+      <div className="af-page">
+        <div className="af-back-row af-back-row--actions">
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/trips")}>
-            ← Back to trips dashboard
+            ← Back to dispatch
           </button>
+          {trip && (
+            <div className="af-head-actions">
+              <button className="header-action-button" type="button" onClick={() => navigate("/admin/trips/assign")}>+ Assign new trip</button>
+              <button className="af-submit-btn" type="button" onClick={() => navigate(`/admin/trips/${id}/edit`)}>Edit trip</button>
+              <button className="header-action-button danger" type="button" onClick={() => setShowDeleteModal(true)}>Delete trip</button>
+            </div>
+          )}
         </div>
 
         {loading && (
@@ -101,6 +108,7 @@ export function AdminTripDetailPage() {
                 <div>
                   <span className="card-label">Trip code</span>
                   <h2 style={{ fontSize: "1.4rem", margin: "4px 0 0" }}>{trip.tripCode}</h2>
+                  {trip.clientName && <p className="af-sub">Client: <strong>{trip.clientName}</strong></p>}
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8 }}>
                   <StatusPill tone={trip.tone}>{trip.status}</StatusPill>
@@ -131,11 +139,6 @@ export function AdminTripDetailPage() {
                   <span className="state-dot error" />
                   <div><strong>Action error</strong><p>{actionError}</p></div>
                 </div>
-              )}
-              {trip.clientName && (
-                <p style={{ margin: 0, fontSize: "0.85rem", color: "#424650" }}>
-                  Client: <strong>{trip.clientName}</strong>
-                </p>
               )}
             </div>
 
@@ -257,32 +260,12 @@ export function AdminTripDetailPage() {
                   Print trip sheet
                 </button>
               </div>
-              <DetailBlock label="Dispatcher notes" value={trip.dispatcherNotes} />
+              <div className="fl-field">
+                <span className="fl-field-label">Dispatcher notes</span>
+                <strong className="fl-field-value">{trip.dispatcherNotes || "—"}</strong>
+              </div>
             </div>
 
-            <div className="af-actions">
-              <button
-                className="header-action-button"
-                type="button"
-                onClick={() => navigate(`/admin/trips/${id}/edit`)}
-              >
-                Edit trip
-              </button>
-              <button
-                className="af-submit-btn"
-                type="button"
-                onClick={() => navigate("/admin/trips/assign")}
-              >
-                + Assign new trip
-              </button>
-              <button
-                className="header-action-button danger"
-                type="button"
-                onClick={() => setShowDeleteModal(true)}
-              >
-                Delete trip
-              </button>
-            </div>
           </>
         )}
       </div>

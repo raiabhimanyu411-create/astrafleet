@@ -579,3 +579,65 @@
 /* Small inline text button (e.g. "Use this" next to a suggested amount) */
 .af-link-btn { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
 .af-link-btn:hover { text-decoration: underline; }
+
+/* ── Inner pages (detail / edit / new) ───────────────────────────────────────
+   Content uses the full width like the list pages, cards in a row line up,
+   and a lone last card takes the whole row instead of leaving a hole. */
+.panel-shell .af-page { width: 100%; max-width: none; }
+.panel-shell .af-page .content-grid { align-items: stretch; }
+.panel-shell .af-page .content-grid > .content-card { height: 100%; margin-bottom: 0 !important; }
+.panel-shell .af-page .content-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* Two-up card rows used inside detail pages. */
+.panel-shell .af-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.panel-shell .af-card-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* Field rows inside forms: 2/3/4 columns on desktop, fewer on smaller screens. */
+.panel-shell .af-cols { display: grid; gap: 16px; }
+.panel-shell .af-cols.tight { gap: 10px; }
+.panel-shell .af-cols > * { min-width: 0; }
+.panel-shell .af-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.panel-shell .af-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.panel-shell .af-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .panel-shell .af-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .panel-shell .af-cols-3, .panel-shell .af-cols-4 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) { .panel-shell .af-cols-2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* Back link on the left, page actions on the right, one row. */
+.panel-shell .af-back-row--actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.panel-shell .af-head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.panel-shell .af-sub { margin: 4px 0 0; color: var(--text-soft); font-size: 13px; }
+
+/* A field that wraps a .fl-field draws one divider, not two. */
+.panel-shell .detail-grid > div:has(> .fl-field) { padding: 0; border-bottom: 0; }
+
+/* History rows: the middle and right columns size to their content instead of wrapping. */
+.panel-shell .af-page .data-row { grid-template-columns: minmax(0, 1fr) minmax(140px, max-content) minmax(80px, max-content); }
+.panel-shell .af-page .data-row > :last-child { justify-self: end; text-align: right; }
+.panel-shell .af-page .data-row .status-pill { width: auto; justify-self: start; }
+
+@media (max-width: 900px) {
+  .panel-shell .af-page .content-grid,
+  .panel-shell .af-card-grid { grid-template-columns: minmax(0, 1fr); }
+  .panel-shell .af-page .content-grid > .content-card { height: auto; }
+}
+@media (max-width: 640px) {
+  .panel-shell .af-page .data-row { grid-template-columns: minmax(0, 1fr) max-content; }
+  .panel-shell .af-page .data-row > :nth-child(2) { grid-column: 1; grid-row: 2; }
+  .panel-shell .af-page .data-row > :last-child { grid-column: 2; grid-row: 1 / span 2; }
+  .panel-shell .af-head-actions { justify-content: flex-start; }
+}
+
+/* Phones and tablets: the page column can never grow wider than the screen
+   (a plain 1fr track lets one wide table or stepper widen the whole page). */
+@media (max-width: 900px) {
+  .panel-shell.panel-shell { grid-template-columns: minmax(0, 1fr); }
+  .panel-shell .panel-main { min-width: 0; }
+}
+
+/* Phones and tablets: the bell lives in the top bar, so the page header does not repeat it. */
+@media (max-width: 900px) {
+  .panel-shell .panel-header .header-actions:has(.notif-wrap) { display: none; }
+}

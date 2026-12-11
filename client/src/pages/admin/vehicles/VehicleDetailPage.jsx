@@ -31,7 +31,7 @@ function ExpiryField({ label, expiry, tone, daysLeft, lastDone, source }) {
     : "";
   return (
     <div className={`vehicle-detail-expiry ${tone || "neutral"}`}>
-      <span style={{ display: "block", fontSize: "0.7rem", fontWeight: 700, color: "#5F6B7A", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>{label}</span>
+      <span className="fl-field-label">{label}</span>
       {lastDone && lastDone !== "—" && <small className="vehicle-detail-last-done">Done {lastDone}</small>}
       <strong>
         {expiry}{suffix}
@@ -198,7 +198,7 @@ export function VehicleDetailPage() {
       highlights={[]}
       className="vehicles-page-shell"
     >
-      <div style={{ maxWidth: 980 }}>
+      <div className="af-page">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/vehicles")}>
             ← Back to vehicles
@@ -273,7 +273,7 @@ export function VehicleDetailPage() {
                 </StatusPill>
               </div>
               <div className="detail-grid">
-                <ExpiryField label="MOT Expiry"       expiry={data.mot.expiry}       tone={data.mot.tone}       daysLeft={data.mot.daysLeft} lastDone={data.mot.lastDone} source={data.mot.source} />
+                <ExpiryField label="MOT expiry"       expiry={data.mot.expiry}       tone={data.mot.tone}       daysLeft={data.mot.daysLeft} lastDone={data.mot.lastDone} source={data.mot.source} />
                 <ExpiryField label="Fitness expiry"   expiry={data.fitness?.expiry}  tone={data.fitness?.tone}  daysLeft={data.fitness?.daysLeft} />
                 <ExpiryField label="Insurance expiry" expiry={data.insurance.expiry} tone={data.insurance.tone} daysLeft={data.insurance.daysLeft} lastDone={data.insurance.lastDone} source={data.insurance.source} />
                 <ExpiryField label="Permit expiry"    expiry={data.permit?.expiry}   tone={data.permit?.tone}   daysLeft={data.permit?.daysLeft} />

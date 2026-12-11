@@ -8190,7 +8190,7 @@ p.lp-success {
    TRIP ASSIGNMENT FORM  (af-*)
 ════════════════════════════════════════════════════════════ */
 
-.af-page { max-width: 860px; }
+.af-page { width: 100%; max-width: none; }
 .af-back-row { margin-bottom: 20px; }
 
 .af-back-btn {

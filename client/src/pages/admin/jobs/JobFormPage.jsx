@@ -450,7 +450,7 @@ export function JobFormPage() {
       description="Simple job booking with automatic ETA when a saved route is selected."
       highlights={[]}
     >
-      <div className="af-page" style={{ maxWidth: 920 }}>
+      <div className="af-page">
         <div className="af-back-row">
           <button className="af-back-btn" type="button" onClick={() => navigate(isEdit ? `/admin/jobs/${id}` : "/admin/jobs")}>
             ← Back
@@ -496,7 +496,7 @@ export function JobFormPage() {
 
             <div className="af-section">
               <p className="af-section-title">Route</p>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 16, marginBottom: 16, paddingBottom: 16, borderBottom: "1px solid #E9EBED" }}>
+              <div className="af-cols af-cols-4" style={{ marginBottom: 16, paddingBottom: 16, borderBottom: "1px solid #E9EBED" }}>
                 <Field label="Reference">
                   <input className="af-input" type="text" placeholder="e.g. DE_1056839_1" value={fields.reference} onChange={e => set("reference", e.target.value)} />
                 </Field>
@@ -519,7 +519,7 @@ export function JobFormPage() {
                   <textarea className="af-input" style={{ minHeight: 38, maxHeight: 38, resize: "none", overflow: "hidden" }} placeholder="e.g. 20 pallets of retail goods" value={fields.load_description} onChange={e => set("load_description", e.target.value)} aria-invalid={Boolean(fieldErrors.load_description)} />
                 </Field>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
+              <div className="af-cols af-cols-3">
                 <Field label="Collection address" required error={fieldErrors.pickup_address}>
                   <textarea className="af-input" style={{ minHeight: 72, resize: "vertical" }} placeholder="Full collection address" value={fields.pickup_address} onChange={e => set("pickup_address", e.target.value)} aria-invalid={Boolean(fieldErrors.pickup_address)} />
                 </Field>
@@ -583,7 +583,7 @@ export function JobFormPage() {
                         Remove
                       </button>
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
+                    <div className="af-cols af-cols-3">
                       <Field label="Delivery address" required>
                         <textarea className="af-input" style={{ minHeight: 60, resize: "vertical" }} placeholder="Full address for this stop" value={stop.address} onChange={e => updateStop(i, { address: e.target.value }, true)} />
                       </Field>
@@ -604,7 +604,7 @@ export function JobFormPage() {
               </div>
 
               <div style={{ marginTop: 16, padding: 16, border: "1px solid #dbeafe", background: "#eff6ff", borderRadius: 8 }}>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 12 }}>
+                <div className="af-cols af-cols-3 tight">
                   <div>
                     <span className="card-label">Distance</span>
                     <strong style={{ display: "block", color: "#1e3a8a" }}>
