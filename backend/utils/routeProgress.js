@@ -39,7 +39,7 @@ async function buildRouteProgress(trip, stops, statusEvents = [], punctuality = 
         : point.key === "drop-1" ? trip.drop_address || trip.destination_hub || "—"
         : stops.find(stop => String(stop.id) === point.key)?.address || "—",
       status: point.status,
-      statusLabel: STATUS_LABEL[point.status] || point.status,
+      statusLabel: point.kind === "drop" && point.status === "skipped" ? "Not delivered" : STATUS_LABEL[point.status] || point.status,
       tone: STOP_TONE[point.status] || "neutral",
       plannedArrival: fmtUkDateTime(point.plannedArrival),
       plannedDeparture: fmtUkDateTime(point.plannedDeparture),

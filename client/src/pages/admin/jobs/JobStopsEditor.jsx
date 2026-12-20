@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { updateJob } from "../../../api/jobApi";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { getJobDropPod, updateJob } from "../../../api/jobApi";
+import { toast } from "../../../components/AppDialog";
 import { formatUkWall } from '../../../utils/ukJobTime';
 import { DelayTag, PointWarnings, punctualityPoint } from "./punctuality";
 
@@ -19,8 +21,42 @@ function fmt(value) {
 function ScheduleTime({ planned, actual, eta, point, which, graceMins }) {
   const delayMins = which === "arrival" ? point?.arrivalDelayMins : point?.departureDelayMins;
   const overdue = point?.overdue?.type === which ? point.overdue : null;
-  if (which === "departure" && point?.status === "skipped") return <><strong>Skipped</strong><small>No departure recorded</small></>;
+  if (which === "departure" && point?.status === "skipped" && !actual) return <><strong>—</strong><small>No departure recorded</small></>;
   return <><strong>{fmt(actual || planned)}</strong><small>{actual ? 'Actual · UK' : 'Scheduled · UK'}</small>{actual && planned && <small>Scheduled: {fmt(planned)}</small>}{eta && <small>Driver ETA: {fmt(eta)}</small>}<DelayTag mins={delayMins} overdue={overdue} graceMins={graceMins} />{which === "arrival" && <PointWarnings point={point} />}</>;
+}
+
+// Where the driver is with this stop, why it was not delivered, and its own proof of delivery.
+function StopStatus({ stop, children }) {
+  return <div className="job-sheet-progress">
+    <span className={`status-pill ${stop?.tone || "neutral"}`}>{stop?.statusLabel || "Pending"}</span>
+    {stop?.reason && <span className="job-sheet-reason">{stop.reason}</span>}
+    {children}
+  </div>;
+}
+
+function PodLinks({ label, pod, busy, onOpen }) {
+  if (!pod?.hasSignature && !pod?.hasPhoto) return null;
+  return <span className="job-sheet-pod">{label}
+    {pod.hasSignature && <button type="button" disabled={busy} onClick={() => onOpen("signature")}>Signature</button>}
+    {pod.hasPhoto && <button type="button" disabled={busy} onClick={() => onOpen("photo")}>Photo</button>}
+  </span>;
+}
+
+function ProofPreview({ title, src, onClose }) {
+  useEffect(() => {
+    const onKey = event => { if (event.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="pod-lightbox" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <div className="pod-lightbox-panel" onClick={event => event.stopPropagation()}>
+        <div className="pod-lightbox-head"><strong>{title}</strong><div><button className="header-action-button" type="button" autoFocus onClick={onClose}>Close</button></div></div>
+        <img alt={title} src={src} />
+      </div>
+    </div>,
+    document.body
+  );
 }
 
 const capitalise = value => String(value || "").replace(/^./, c => c.toUpperCase());
@@ -38,6 +74,8 @@ function AssetSelect({ value, onChange, items, label }) {
 export function JobStopsEditor({ job, drivers = [], vehicles = [], trailers = [], onSaved }) {
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState(() => toDraft(job));
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
+  const [proof, setProof] = useState(null), [podBusy, setPodBusy] = useState(false);
+  const closeProof = useCallback(() => setProof(null), []);
   const locked = job.status !== "planned";
   const pickupPoint = punctualityPoint(job, "pickup");
   const drop1Point = punctualityPoint(job, "drop-1");
@@ -56,6 +94,31 @@ export function JobStopsEditor({ job, drivers = [], vehicles = [], trailers = []
   const trailerOptions = useMemo(() => trailers.map(item => ({ id: item.id, label: item.trailer_code || item.registration_number })), [trailers]);
   const set = (field, value) => { setError(""); setDraft(current => ({ ...current, [field]: value })); };
   const setStop = (index, field, value) => { setError(""); setDraft(current => ({ ...current, stops: current.stops.map((stop, i) => i === index ? { ...stop, [field]: value } : stop) })); };
+
+  const progressOf = key => job.stopProgress?.find(stop => stop.key === String(key));
+  const hasJobPod = Boolean(job.jobPod?.hasSignature || job.jobPod?.hasPhoto);
+
+  async function openProof(dropKey, label, kind) {
+    setPodBusy(true);
+    try {
+      const { data } = await getJobDropPod(job.id, dropKey);
+      const src = kind === "signature" ? data.signatureData : data.photoData;
+      if (src) setProof({ title: `${job.code} · ${label} ${kind}`, src });
+      else toast(`No ${kind} is saved for this drop.`, "danger");
+    } catch (err) { toast(err?.response?.data?.message || "Could not load the proof of delivery.", "danger"); }
+    finally { setPodBusy(false); }
+  }
+
+  // Delivery drops show their own POD; the pickup, waypoints and the return point have none of their own.
+  function stopStatus(key, extra = null) {
+    const stop = progressOf(key);
+    const hasPod = stop?.hasSignature || stop?.hasPhoto;
+    return <StopStatus stop={stop}>
+      <PodLinks label="POD" pod={stop} busy={podBusy} onOpen={kind => openProof(key, stop.label, kind)} />
+      {stop?.kind === "drop" && stop.status === "completed" && !hasPod && !hasJobPod && <small>No POD saved</small>}
+      {extra}
+    </StopStatus>;
+  }
 
   function beginEdit() { setDraft(toDraft(job)); setError(""); setEditing(true); }
   function cancel() { setDraft(toDraft(job)); setError(""); setEditing(false); }
@@ -98,11 +161,12 @@ export function JobStopsEditor({ job, drivers = [], vehicles = [], trailers = []
       {!editing && <button className="header-action-button" type="button" disabled={locked} title={locked ? "Active and completed jobs are locked" : "Edit this schedule"} onClick={beginEdit}>✎ Edit grid</button>}
       {editing && <><button className="header-action-button" type="button" disabled={saving} onClick={cancel}>Cancel</button><button className="af-submit-btn" type="button" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save changes"}</button></>}
     </div></div>
-    <div className="job-sheet-scroll"><div className="job-sheet-grid job-sheet-head"><span>#</span><span>Stop & address</span><span>Equipment</span><span>Arrival</span><span>Departure</span><span>Contact / notes</span></div>
-      <div className="job-sheet-grid job-sheet-row"><span className="job-sheet-index collection">C</span><div>{editing ? <SheetInput ariaLabel="Collection address" value={draft.pickupAddress} onChange={value => set("pickupAddress", value)} /> : <><strong>Collection</strong><small>{job.pickupAddress}</small></>}</div><div className="job-sheet-equipment">{equipment}</div><div>{editing ? <SheetInput ariaLabel="Collection arrival" type="datetime-local" value={draft.pickupArrival} onChange={value => set("pickupArrival", value)} /> : <ScheduleTime planned={job.departureRaw} actual={job.collectionArrivedAtRaw} point={pickupPoint} which="arrival" graceMins={graceMins} />}</div><div>{editing ? <SheetInput ariaLabel="Collection departure" type="datetime-local" value={draft.pickupDeparture} onChange={value => set("pickupDeparture", value)} /> : <ScheduleTime planned={job.loadingDoneTime} actual={job.actualDepartureRaw} point={pickupPoint} which="departure" graceMins={graceMins} />}</div><div><small>{clean(job.specialInstructions) || "No pickup instructions"}</small></div></div>
-      <div className="job-sheet-grid job-sheet-row"><span className="job-sheet-index">1</span><div>{editing ? <SheetInput ariaLabel="Delivery address" value={draft.dropAddress} onChange={value => set("dropAddress", value)} /> : <><strong>Delivery</strong><small>{job.dropAddress}</small></>}</div><div className="job-sheet-equipment">{equipment}</div><div>{editing ? <SheetInput ariaLabel="Delivery arrival" type="datetime-local" value={draft.dropArrival} onChange={value => set("dropArrival", value)} /> : <ScheduleTime planned={job.calculatedArrival} actual={job.primaryDropArrivedAtRaw} eta={job.hasDriverEtaUpdate ? job.etaRaw : null} point={drop1Point} which="arrival" graceMins={graceMins} />}</div><div>{editing ? <SheetInput ariaLabel="Delivery departure" type="datetime-local" value={draft.dropDeparture} onChange={value => set("dropDeparture", value)} /> : <ScheduleTime planned={job.calculatedUnloadEnd} actual={job.primaryDropDepartedAtRaw} point={drop1Point} which="departure" graceMins={graceMins} />}</div><div><small>{clean(job.dispatcherNotes) || "No delivery instructions"}</small><span className="job-sheet-status">POD: {job.podStatus}</span></div></div>
-      {draft.stops.map((stop, index) => <div className="job-sheet-grid job-sheet-row" key={stop.id || index}><span className={`job-sheet-index${punctualityPoint(job, stop.id)?.kind === "return" ? " collection" : ""}`}>{stopIndexLabel(stop, index)}</span><div>{editing ? <><SheetInput ariaLabel={`Stop ${index + 2} address`} value={stop.address} onChange={value => setStop(index, "address", value)} /><select className="job-sheet-mini-select" value={stop.stop_type} onChange={event => setStop(index, "stop_type", event.target.value)}><option value="delivery">Delivery</option><option value="pickup">Pickup</option><option value="waypoint">Waypoint</option></select></> : <><strong>{punctualityPoint(job, stop.id)?.kind === "return" ? "Return point" : capitalise(stop.stop_type)}</strong><small>{stop.address}</small></>}</div><div className="job-sheet-equipment"><small>Intermediate stop</small></div><div>{editing ? <SheetInput type="datetime-local" value={stop.planned_arrival} onChange={value => setStop(index, "planned_arrival", value)} /> : <ScheduleTime planned={stop.planned_arrival} actual={job.stops?.find(s => s.id === stop.id)?.actualArrivalRaw} point={punctualityPoint(job, stop.id)} which="arrival" graceMins={graceMins} />}</div><div>{editing ? <SheetInput type="datetime-local" value={stop.planned_departure} onChange={value => setStop(index, "planned_departure", value)} /> : <ScheduleTime planned={stop.planned_departure} actual={job.stops?.find(s => s.id === stop.id)?.actualDepartureRaw} point={punctualityPoint(job, stop.id)} which="departure" graceMins={graceMins} />}</div><div>{editing ? <><SheetInput value={stop.contact_name} onChange={value => setStop(index, "contact_name", value)} ariaLabel="Contact name" /><SheetInput value={stop.notes} onChange={value => setStop(index, "notes", value)} ariaLabel="Stop notes" /></> : <><strong>{stop.contact_name || "—"}</strong><small>{stop.notes || "No instructions"}</small></>}</div></div>)}
+    <div className="job-sheet-scroll"><div className="job-sheet-grid job-sheet-head"><span>#</span><span>Stop & address</span><span>Status & POD</span><span>Equipment</span><span>Arrival</span><span>Departure</span><span>Contact / notes</span></div>
+      <div className="job-sheet-grid job-sheet-row"><span className="job-sheet-index collection">C</span><div>{editing ? <SheetInput ariaLabel="Collection address" value={draft.pickupAddress} onChange={value => set("pickupAddress", value)} /> : <><strong>Collection</strong><small>{job.pickupAddress}</small></>}</div>{stopStatus("pickup")}<div className="job-sheet-equipment">{equipment}</div><div>{editing ? <SheetInput ariaLabel="Collection arrival" type="datetime-local" value={draft.pickupArrival} onChange={value => set("pickupArrival", value)} /> : <ScheduleTime planned={job.departureRaw} actual={job.collectionArrivedAtRaw} point={pickupPoint} which="arrival" graceMins={graceMins} />}</div><div>{editing ? <SheetInput ariaLabel="Collection departure" type="datetime-local" value={draft.pickupDeparture} onChange={value => set("pickupDeparture", value)} /> : <ScheduleTime planned={job.loadingDoneTime} actual={job.actualDepartureRaw} point={pickupPoint} which="departure" graceMins={graceMins} />}</div><div><small>{clean(job.specialInstructions) || "No pickup instructions"}</small></div></div>
+      <div className="job-sheet-grid job-sheet-row"><span className="job-sheet-index">1</span><div>{editing ? <SheetInput ariaLabel="Delivery address" value={draft.dropAddress} onChange={value => set("dropAddress", value)} /> : <><strong>Delivery</strong><small>{job.dropAddress}</small></>}</div>{stopStatus("drop-1", <PodLinks label="Job POD" pod={job.jobPod} busy={podBusy} onOpen={kind => openProof("job", "job", kind)} />)}<div className="job-sheet-equipment">{equipment}</div><div>{editing ? <SheetInput ariaLabel="Delivery arrival" type="datetime-local" value={draft.dropArrival} onChange={value => set("dropArrival", value)} /> : <ScheduleTime planned={job.calculatedArrival} actual={job.primaryDropArrivedAtRaw} eta={job.hasDriverEtaUpdate ? job.etaRaw : null} point={drop1Point} which="arrival" graceMins={graceMins} />}</div><div>{editing ? <SheetInput ariaLabel="Delivery departure" type="datetime-local" value={draft.dropDeparture} onChange={value => set("dropDeparture", value)} /> : <ScheduleTime planned={job.calculatedUnloadEnd} actual={job.primaryDropDepartedAtRaw} point={drop1Point} which="departure" graceMins={graceMins} />}</div><div><small>{clean(job.dispatcherNotes) || "No delivery instructions"}</small><span className="job-sheet-status">Job POD: {job.podStatus}</span></div></div>
+      {draft.stops.map((stop, index) => <div className="job-sheet-grid job-sheet-row" key={stop.id || index}><span className={`job-sheet-index${punctualityPoint(job, stop.id)?.kind === "return" ? " collection" : ""}`}>{stopIndexLabel(stop, index)}</span><div>{editing ? <><SheetInput ariaLabel={`Stop ${index + 2} address`} value={stop.address} onChange={value => setStop(index, "address", value)} /><select className="job-sheet-mini-select" value={stop.stop_type} onChange={event => setStop(index, "stop_type", event.target.value)}><option value="delivery">Delivery</option><option value="pickup">Pickup</option><option value="waypoint">Waypoint</option></select></> : <><strong>{punctualityPoint(job, stop.id)?.kind === "return" ? "Return point" : capitalise(stop.stop_type)}</strong><small>{stop.address}</small></>}</div>{stopStatus(stop.id)}<div className="job-sheet-equipment"><small>Intermediate stop</small></div><div>{editing ? <SheetInput type="datetime-local" value={stop.planned_arrival} onChange={value => setStop(index, "planned_arrival", value)} /> : <ScheduleTime planned={stop.planned_arrival} actual={job.stops?.find(s => s.id === stop.id)?.actualArrivalRaw} point={punctualityPoint(job, stop.id)} which="arrival" graceMins={graceMins} />}</div><div>{editing ? <SheetInput type="datetime-local" value={stop.planned_departure} onChange={value => setStop(index, "planned_departure", value)} /> : <ScheduleTime planned={stop.planned_departure} actual={job.stops?.find(s => s.id === stop.id)?.actualDepartureRaw} point={punctualityPoint(job, stop.id)} which="departure" graceMins={graceMins} />}</div><div>{editing ? <><SheetInput value={stop.contact_name} onChange={value => setStop(index, "contact_name", value)} ariaLabel="Contact name" /><SheetInput value={stop.notes} onChange={value => setStop(index, "notes", value)} ariaLabel="Stop notes" /></> : <><strong>{stop.contact_name || "—"}</strong><small>{stop.notes || "No instructions"}</small></>}</div></div>)}
     </div>
     {locked && <div className="job-sheet-lock">This job is {job.status}; operational schedule is read-only.</div>}
+    {proof && <ProofPreview title={proof.title} src={proof.src} onClose={closeProof} />}
   </div>;
 }

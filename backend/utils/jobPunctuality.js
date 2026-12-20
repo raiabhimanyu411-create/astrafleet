@@ -116,7 +116,8 @@ function assessPunctuality(points, { dispatchStatus, now = ukNowDateTimeKey() } 
         warnings.push(`Arrived ${actualLeg} min after leaving ${previous.label}; planned ${plannedLeg} min.`);
       }
     }
-    if (point.status === "skipped") warnings.push("Stop was skipped.");
+    // A drop already shows "Not delivered" as its status.
+    if (point.status === "skipped" && point.kind !== "drop") warnings.push("Stop was skipped.");
 
     const lateMins = Math.max(
       arrivalDelayMins ?? -Infinity,
