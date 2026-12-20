@@ -24,6 +24,7 @@ function pickupStatus(trip) {
 }
 
 function drop1Status(trip) {
+  if (trip.primary_drop_status === "skipped") return "skipped";
   if (trip.primary_drop_status === "completed" || trip.driver_job_status === "delivered") return "completed";
   if (trip.primary_drop_status === "arrived" || trip.driver_job_status === "arrived_drop") return "arrived";
   return "pending";

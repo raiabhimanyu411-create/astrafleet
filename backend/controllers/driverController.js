@@ -9,6 +9,7 @@ const { attachJobCoordinates } = require("../utils/postcodeGeo");
 const { snapshotCostSettings } = require("../utils/jobCostSettings");
 const { driverBlockers, checkJobStartable } = require("../utils/dispatchCompliance");
 const { ensureComplianceSchema } = require("../utils/complianceSchema");
+const { jobEventTime, tapTimeKey } = require("../utils/driverEventTime");
 const { normalizePhone, normalizePersonName } = require("../utils/ukContact");
 
 // Valid phone numbers only (saved as "07911 123456"); "amrik singh" / "TADEUSZ NOWAK" are tidied.
@@ -437,7 +438,8 @@ function mapDriverJob(row, stops = []) {
   const lastStopId = stops.length ? stops[stops.length - 1].id : null;
   const jobIsPastPickup = ["loaded", "in_transit", "arrived_drop", "delivered"].includes(status);
   const jobIsAtDrop = ["arrived_drop", "delivered"].includes(status);
-  const primaryDropDone = primaryDropStatus === "completed" || status === "delivered";
+  const primaryDropSkipped = primaryDropStatus === "skipped";
+  const primaryDropDone = primaryDropSkipped || primaryDropStatus === "completed" || status === "delivered";
   const nextDeliveryStopIndex = stops.findIndex(stop => !isReturnStop(stop, pickupPostcode, lastStopId) && !["completed", "skipped"].includes(stop.status));
   const displayStatusLabel = status === "arrived_drop" && primaryDropDone && nextDeliveryStopIndex >= 0
     ? `Going to Drop ${nextDeliveryStopIndex + 2}`
@@ -463,8 +465,8 @@ function mapDriverJob(row, stops = []) {
       address: drop,
       arrival: fmtDateTime(row.primary_drop_arrived_at || row.calculated_arrival || row.eta),
       departure: fmtDateTime(row.primary_drop_departed_at || (primaryDropDone ? row.primary_drop_completed_at || row.calculated_unload_end : row.calculated_unload_end)),
-      status: primaryDropDone ? "completed" : jobIsAtDrop ? "arrived" : "pending",
-      statusLabel: primaryDropDone ? "Completed" : jobIsAtDrop ? "At drop" : "Pending",
+      status: primaryDropSkipped ? "skipped" : primaryDropDone ? "completed" : jobIsAtDrop ? "arrived" : "pending",
+      statusLabel: primaryDropSkipped ? "Not delivered" : primaryDropDone ? "Completed" : jobIsAtDrop ? "At drop" : "Pending",
       isPrimaryDrop: true,
       contactName: row.cust_contact || "—",
       contactPhone: customerPhone,
@@ -526,6 +528,8 @@ function mapDriverJob(row, stops = []) {
       description: row.load_description || "—"
     },
     podStatus: row.pod_status,
+    // Tells the driver app it can send a POD, or a failure, for each drop separately.
+    perDropPod: true,
     deliveryNotes: row.delivery_notes || "",
     routePoints,
     stops: stops.map((stop, index) => ({
@@ -802,6 +806,7 @@ exports.updateMyJobStatus = async (req, res) => {
     if (!["accepted", "declined", currentStatus].includes(status) && !(await hasActiveShift(driver.id))) {
       return res.status(400).json({ message: "Start your shift before updating job progress." });
     }
+    const at = await jobEventTime(db, req, job.id);
     const changedStatus = status !== currentStatus;
     const updates = ["driver_job_status=?"];
     const values = [status];
@@ -829,15 +834,15 @@ exports.updateMyJobStatus = async (req, res) => {
     }
     if (status === "in_transit") {
       updates.push("actual_departure=COALESCE(actual_departure, ?)");
-      values.push(ukNowDateTimeKey());
+      values.push(at);
     }
     if (status === "arrived_drop") {
-      updates.push("primary_drop_arrived_at=COALESCE(primary_drop_arrived_at, ?)", "primary_drop_status=IF(primary_drop_status='completed','completed','arrived')");
-      values.push(ukNowDateTimeKey());
+      updates.push("primary_drop_arrived_at=COALESCE(primary_drop_arrived_at, ?)", "primary_drop_status=IF(primary_drop_status IN ('completed','skipped'),primary_drop_status,'arrived')");
+      values.push(at);
     }
     if (status === "delivered") {
       updates.push("actual_arrival=COALESCE(actual_arrival, ?)", "pod_status='uploaded'");
-      values.push(ukNowDateTimeKey());
+      values.push(at);
     }
     if (status === "failed_delivery") {
       updates.push("failed_delivery_reason=?");
@@ -855,7 +860,7 @@ exports.updateMyJobStatus = async (req, res) => {
       await db.query(
         `INSERT INTO driver_job_status_events (trip_id, driver_id, status, reason, source, created_at)
          VALUES (?, ?, ?, ?, 'driver', ?)`,
-        [jobId, driver.id, status, reason || null, ukNowDateTimeKey()]
+        [jobId, driver.id, status, reason || null, at]
       );
     }
 
@@ -924,16 +929,16 @@ exports.submitMyProofOfDelivery = async (req, res) => {
     if (incompleteDeliveryStops.length > 0) {
       return res.status(400).json({ message: `Complete ${incompleteDeliveryStops.length} delivery stop(s) before submitting POD.` });
     }
-    if (!['arrived','completed'].includes(job.primary_drop_status)) return res.status(409).json({ message: 'Record arrival at Drop 1 before submitting POD.' });
+    if (!['arrived','completed','skipped'].includes(job.primary_drop_status)) return res.status(409).json({ message: 'Record arrival at Drop 1 before submitting POD.' });
     if (!(await hasActiveShift(driver.id))) return res.status(409).json({ message: 'Start your shift before submitting POD.' });
-    if ((job.primary_drop_status || "pending") !== "completed") {
-      const completedAt = ukNowDateTimeKey();
+    const at = await jobEventTime(db, req, job.id);
+    if (!["completed", "skipped"].includes(job.primary_drop_status)) {
       await db.query(
         `UPDATE trips
          SET primary_drop_status='completed',
              primary_drop_completed_at=COALESCE(primary_drop_completed_at, ?)
          WHERE id=? AND driver_id=?`,
-        [completedAt, jobId, driver.id]
+        [at, jobId, driver.id]
       );
     }
     // Older app versions could reach Drop 1 without stamping its arrival; recover it from the status event.
@@ -955,7 +960,7 @@ exports.submitMyProofOfDelivery = async (req, res) => {
       await db.query(
         `INSERT INTO driver_job_status_events (trip_id, driver_id, status, reason, source, created_at)
          VALUES (?, ?, 'delivered', ?, 'driver', ?)`,
-        [jobId, driver.id, deliveryNotes || null, ukNowDateTimeKey()]
+        [jobId, driver.id, deliveryNotes || null, at]
       );
     }
     if (job.vehicle_id) {
@@ -983,9 +988,15 @@ exports.startMyShift = async (req, res) => {
     const [[active]] = await db.query(`SELECT id FROM driver_shifts WHERE driver_id=? AND status='active' LIMIT 1`, [driver.id]);
     if (active) return res.json({ message: "Shift already active.", id: active.id });
 
+    // A start tapped without signal keeps its own time, but never overlaps the previous shift.
+    const [[previous]] = await db.query(`SELECT MAX(shift_end) AS last_end FROM driver_shifts WHERE driver_id=?`, [driver.id]);
+    const tappedAt = tapTimeKey(req.body.occurredAt) || ukNowDateTimeKey();
+    const lastEnd = dateTimeKey(previous?.last_end);
+    const startedAt = lastEnd > tappedAt && lastEnd <= ukNowDateTimeKey() ? lastEnd : tappedAt;
+
     const [result] = await db.query(
       `INSERT INTO driver_shifts (driver_id, shift_start, status, start_note) VALUES (?, ?, 'active', ?)`,
-      [driver.id, ukNowDateTimeKey(), req.body.note || null]
+      [driver.id, startedAt, req.body.note || null]
     );
     await db.query(`UPDATE drivers SET shift_status='ready' WHERE id=?`, [driver.id]);
     res.status(201).json({ message: "Shift started.", id: result.insertId });
@@ -1005,7 +1016,8 @@ exports.endMyShift = async (req, res) => {
     if (!active) return res.status(400).json({ message: "No active shift found." });
 
     // Shift times are UK wall-clock values, like every other operational timestamp.
-    const shiftEnd = ukNowDateTimeKey();
+    const tappedAt = tapTimeKey(req.body.occurredAt);
+    const shiftEnd = tappedAt && tappedAt >= dateTimeKey(active.shift_start) ? tappedAt : ukNowDateTimeKey();
     const shiftMins = Math.max(0, wallMinutesBetween(active.shift_start, shiftEnd) ?? 0);
     await db.query(
       `UPDATE driver_shifts
@@ -1291,6 +1303,7 @@ exports.updatePrimaryDropStatus = async (req, res) => {
 
     if (!['in_transit','arrived_drop'].includes(job.driver_job_status) || job.dispatch_status !== 'active') return res.status(409).json({ message: 'Start transit before updating a drop; closed jobs cannot be changed.' });
     if (!(await hasActiveShift(driver.id))) return res.status(409).json({ message: 'Start your shift before updating a drop.' });
+    if (job.primary_drop_status === 'skipped') return res.status(409).json({ message: 'Drop 1 is already closed as not delivered.' });
     if (job.primary_drop_status === 'completed' && status !== 'completed') return res.status(409).json({ message: 'A completed drop cannot return to arrived.' });
     if (status === 'completed' && !['arrived','completed'].includes(job.primary_drop_status)) return res.status(409).json({ message: 'Record arrival before completing the drop.' });
     const pickupPostcode = extractPostcode(job.pickup_address || job.origin_hub);
@@ -1307,7 +1320,7 @@ exports.updatePrimaryDropStatus = async (req, res) => {
     const remainingDeliveryStops = openStops.filter(stop => !isReturnStop(stop, pickupPostcode, lastStop?.id || null));
     const nextDriverStatus = status === "completed" && remainingDeliveryStops.length > 0 ? "in_transit" : "arrived_drop";
 
-    const statusAt = ukNowDateTimeKey();
+    const statusAt = await jobEventTime(db, req, job.id);
     await db.query(
       `UPDATE trips
        SET primary_drop_status=?,
@@ -1323,7 +1336,7 @@ exports.updatePrimaryDropStatus = async (req, res) => {
       await db.query(
         `INSERT INTO driver_job_status_events (trip_id, driver_id, status, reason, source, created_at)
          VALUES (?, ?, ?, ?, 'driver', ?)`,
-        [jobId, driver.id, nextDriverStatus, status === "completed" ? "Drop 1 completed; moving to next drop." : "Driver arrived at Drop 1.", ukNowDateTimeKey()]
+        [jobId, driver.id, nextDriverStatus, status === "completed" ? "Drop 1 completed; moving to next drop." : "Driver arrived at Drop 1.", statusAt]
       );
     }
 
@@ -1371,9 +1384,9 @@ exports.updateJobStopStatus = async (req, res) => {
     if (status === 'pending' && stop.status !== 'pending') return res.status(409).json({ message: 'Stop progress cannot move backwards.' });
     if (status === 'completed' && !['arrived','completed'].includes(stop.status)) return res.status(409).json({ message: 'Record arrival before completing a stop.' });
     const [[earlier]] = await db.query(`SELECT id FROM job_stops WHERE trip_id=? AND stop_order<? AND status NOT IN ('completed','skipped') LIMIT 1`, [jobId, stop.stop_order]);
-    if (stop.primary_drop_status !== 'completed' || earlier) return res.status(409).json({ message: 'Complete the preceding drop before updating this stop.' });
+    if (!['completed','skipped'].includes(stop.primary_drop_status) || earlier) return res.status(409).json({ message: 'Complete the preceding drop before updating this stop.' });
 
-    const statusAt = ukNowDateTimeKey();
+    const statusAt = await jobEventTime(db, req, stop.trip_id);
     await db.query(
       `UPDATE job_stops
        SET status=?,
@@ -1403,7 +1416,7 @@ exports.updateJobStopStatus = async (req, res) => {
         [jobId]
       );
       const remainingDeliveryStops = openStops.filter(row => !isReturnStop(row, pickupPostcode, lastStop?.id || null));
-      if ((trip?.primary_drop_status || "pending") === "completed") {
+      if (["completed", "skipped"].includes(trip?.primary_drop_status)) {
         await db.query(
           `UPDATE trips SET driver_job_status=? WHERE id=? AND driver_id=?`,
           [remainingDeliveryStops.length > 0 ? "in_transit" : "arrived_drop", jobId, driver.id]
@@ -2499,6 +2512,8 @@ exports.deleteDocument = async (req, res) => {
 
 // Shared with driverPushController so push-token routes resolve the driver exactly like every other /me route.
 exports.getDriverFromSession = getDriverFromSession;
+// Shared with driverDropController so a drop follows the same shift, alert and return-stop rules as the whole job.
+exports.dropHelpers = { createControlRoomAlert, ensureDriverOpsSchema, extractPostcode, hasActiveShift, isReturnStop };
 
 // GET /api/drivers/me/messages/unread-count — read-only, unlike GET /me/messages which marks everything read.
 exports.getMyUnreadMessageCount = async (req, res) => {

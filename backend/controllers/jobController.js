@@ -4,6 +4,7 @@ const { validateSchedule, normalisePlan, mergeJobUpdate } = require('../utils/jo
 const { emitDriverChatMessage, emitDriverJobAssigned, emitJobUpdate } = require("../realtime");
 const { getActor, logActivity, requireDeleteReason } = require("../utils/auditLogger");
 const { buildRouteProgress } = require("../utils/routeProgress");
+const { loadDropOutcomes } = require("../utils/dropOutcomes");
 const { actualDurationMins, assessPunctuality, buildJobPoints } = require("../utils/jobPunctuality");
 const { currentCostSettings, resolveCostSettings, snapshotCostSettings } = require("../utils/jobCostSettings");
 const { getSettingsMap, settingNumber } = require("./settingsController");
@@ -1412,6 +1413,7 @@ exports.getJobById = async (req, res) => {
     // No driver → no driver status ("Unassigned"), never a default "Accepted".
     const driverStatus = hydratedJob.driver_id ? hydratedJob.driver_job_status || "accepted" : "unassigned";
     const progress = await buildRouteProgress(j, stops, statusEvents, punctuality);
+    const dropOutcomes = await loadDropOutcomes(j.id, punctuality.points);
 
     res.json({
       id: hydratedJob.id,
@@ -1446,7 +1448,8 @@ exports.getJobById = async (req, res) => {
         status: j.pod_status,
         signatureData: j.pod_signature_data || "",
         photoData: j.pod_photo_data || "",
-        deliveryNotes: j.delivery_notes || ""
+        deliveryNotes: j.delivery_notes || "",
+        drops: dropOutcomes
       },
 
       customer: j.company_name ? {
@@ -2205,6 +2208,7 @@ async function collectJobDeleteImpact(conn, id) {
 
   const hidden = [
     ["Stops", await countRows(conn, `SELECT COUNT(*) AS n FROM job_stops WHERE trip_id = ?`, [id])],
+    ["Drop PODs", await countRows(conn, `SELECT COUNT(*) AS n FROM job_drop_outcomes WHERE trip_id = ?`, [id])],
     ["Job notes", await countRows(conn, `SELECT COUNT(*) AS n FROM job_notes WHERE job_id = ?`, [id])],
     ["Driver messages", await countRows(conn, `SELECT COUNT(*) AS n FROM driver_messages WHERE trip_id = ?`, [id])],
     ["Driver status history", await countRows(conn, `SELECT COUNT(*) AS n FROM driver_job_status_events WHERE trip_id = ?`, [id])],

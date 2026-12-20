@@ -566,6 +566,28 @@ export function JobDetailPage() {
                     )}
                   </div>
                 </div>
+                {(data.proofOfDelivery?.drops || []).length > 0 && (
+                  <div className="data-rows" style={{ marginTop: 14 }}>
+                    {data.proofOfDelivery.drops.map(drop => (
+                      <div className="data-row" key={drop.key}>
+                        <div>
+                          <strong>{drop.label}</strong>
+                          <p>{drop.at}</p>
+                          {drop.notes && <p style={{ whiteSpace: "pre-line" }}>{drop.notes}</p>}
+                        </div>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          {drop.signatureData && (
+                            <button className="header-action-button" type="button" onClick={() => setProofPreview({ title: `${drop.label} signature`, src: drop.signatureData })}>Signature</button>
+                          )}
+                          {drop.photoData && (
+                            <button className="header-action-button" type="button" onClick={() => setProofPreview({ title: `${drop.label} photo`, src: drop.photoData })}>Photo</button>
+                          )}
+                        </div>
+                        <StatusPill tone={drop.outcome === "delivered" ? "success" : "danger"}>{drop.outcome === "delivered" ? "Delivered" : "Not delivered"}</StatusPill>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </SectionCard>
             </div>
 
