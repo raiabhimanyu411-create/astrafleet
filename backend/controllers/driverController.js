@@ -1595,6 +1595,7 @@ exports.updateMyLocation = async (req, res) => {
     const [[trackingJob]] = await db.query(
       `SELECT id, vehicle_id FROM trips
        WHERE driver_id=? AND vehicle_id IS NOT NULL AND deleted_at IS NULL
+         AND COALESCE(dispatch_status, 'planned') IN ('planned','loading','active')
          AND COALESCE(driver_job_status, 'accepted') IN ('accepted','arrived_pickup','loaded','in_transit','arrived_drop')
        ORDER BY
          CASE COALESCE(driver_job_status, 'accepted')
