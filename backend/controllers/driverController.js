@@ -179,6 +179,7 @@ async function addColumnIfMissing(table, column, definition) {
 async function ensureDriverOpsSchema() {
   if (driverOpsSchemaReady) return;
   await ensureComplianceSchema();
+  await addColumnIfMissing("trips", "deleted_at", "DATETIME DEFAULT NULL");
   await addColumnIfMissing("drivers", "assigned_vehicle_id", "INT DEFAULT NULL");
   await addColumnIfMissing("drivers", "address", "TEXT DEFAULT NULL");
   await addColumnIfMissing("drivers", "postcode", "VARCHAR(20) DEFAULT NULL");
@@ -586,7 +587,7 @@ async function getDriverJobs(driverId) {
      LEFT JOIN routes r ON t.route_id = r.id
      LEFT JOIN vehicles v ON t.vehicle_id = v.id
      LEFT JOIN trailers tr ON t.trailer_id = tr.id
-     WHERE t.driver_id = ?
+     WHERE t.driver_id = ? AND t.deleted_at IS NULL
      ORDER BY COALESCE(t.planned_departure, t.created_at) ASC`,
     [driverId]
   );
@@ -1593,7 +1594,7 @@ exports.updateMyLocation = async (req, res) => {
 
     const [[trackingJob]] = await db.query(
       `SELECT id, vehicle_id FROM trips
-       WHERE driver_id=? AND vehicle_id IS NOT NULL
+       WHERE driver_id=? AND vehicle_id IS NOT NULL AND deleted_at IS NULL
          AND COALESCE(driver_job_status, 'accepted') IN ('accepted','arrived_pickup','loaded','in_transit','arrived_drop')
        ORDER BY
          CASE COALESCE(driver_job_status, 'accepted')
@@ -1664,13 +1665,13 @@ exports.getMyNotifications = async (req, res) => {
       `SELECT t.id, t.trip_code, r.origin_hub, r.destination_hub
        FROM trips t
        LEFT JOIN routes r ON t.route_id = r.id
-       WHERE t.driver_id = ? AND DATE(t.planned_departure) = ? AND t.driver_job_status IN ('offered', 'accepted')
+       WHERE t.driver_id = ? AND t.deleted_at IS NULL AND DATE(t.planned_departure) = ? AND t.driver_job_status IN ('offered', 'accepted')
        ORDER BY t.planned_departure ASC LIMIT 5`,
       [driver.id, todayKey]
     );
     const [podPending] = await db.query(
       `SELECT id, trip_code FROM trips
-       WHERE driver_id = ? AND driver_job_status = 'delivered' AND pod_status != 'verified'
+       WHERE driver_id = ? AND deleted_at IS NULL AND driver_job_status = 'delivered' AND pod_status != 'verified'
        LIMIT 5`,
       [driver.id]
     );
@@ -1680,7 +1681,7 @@ exports.getMyNotifications = async (req, res) => {
     );
     const [[todayJobCount]] = await db.query(
       `SELECT COUNT(*) AS total FROM trips
-       WHERE driver_id = ? AND DATE(planned_departure) = ?`,
+       WHERE driver_id = ? AND deleted_at IS NULL AND DATE(planned_departure) = ?`,
       [driver.id, todayKey]
     );
 
