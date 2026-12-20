@@ -78,7 +78,7 @@ async function planUpdate(trip, pointKey, eventType, at) {
 
   if (pointKey === "drop-1") {
     if (eventType === "enter") {
-      if (!["loaded", "in_transit", "arrived_drop"].includes(status) || trip.primary_drop_status === "completed") return { note: "Drop 1 not next" };
+      if (!["loaded", "in_transit", "arrived_drop"].includes(status) || ["completed", "skipped"].includes(trip.primary_drop_status)) return { note: "Drop 1 not next" };
       return { sql: `UPDATE trips SET primary_drop_arrived_at=COALESCE(primary_drop_arrived_at, ?) WHERE id=?`, params: [at, trip.id], note: "Drop 1 arrival" };
     }
     if (!trip.primary_drop_arrived_at || !notBefore(at, trip.primary_drop_arrived_at)) return { note: "Drop 1 not arrived" };
@@ -94,7 +94,7 @@ async function planUpdate(trip, pointKey, eventType, at) {
   if (eventType === "enter") {
     // The driver must have finished the previous point; passing near a later drop while still unloading
     // at an earlier one must not stamp it.
-    const drop1Done = trip.primary_drop_status === "completed";
+    const drop1Done = ["completed", "skipped"].includes(trip.primary_drop_status);
     const earlierOpen = stops.some(row => row.stop_order < stop.stop_order && !["completed", "skipped"].includes(row.status));
     if (stop.status !== "pending" || !drop1Done || earlierOpen) return { note: "Stop not next" };
     return { sql: `UPDATE job_stops SET actual_arrival=COALESCE(actual_arrival, ?) WHERE id=? AND trip_id=?`, params: [at, stopId, trip.id], note: "Stop arrival" };
