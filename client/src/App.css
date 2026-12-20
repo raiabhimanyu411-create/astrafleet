@@ -3549,7 +3549,7 @@ p.lp-success {
 .job-sheet-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .job-sheet-error { max-width: 390px; color: var(--danger-text) !important; font-weight: 700; }
 .job-sheet-scroll { overflow-x: auto; }
-.job-sheet-grid { display: grid; grid-template-columns: 48px minmax(270px, 2fr) minmax(230px, 1.4fr) minmax(190px, 1fr) minmax(190px, 1fr) minmax(220px, 1.2fr); min-width: 1160px; }
+.job-sheet-grid { display: grid; grid-template-columns: 40px minmax(190px, 1.6fr) minmax(160px, 1.2fr) minmax(165px, 1.1fr) minmax(150px, 1fr) minmax(150px, 1fr) minmax(145px, 1fr); min-width: 1000px; }
 .job-sheet-head { position: sticky; top: 0; z-index: 2; background: #eef2f7; border-bottom: 1px solid #C6C6CD; }
 .job-sheet-head > span { padding: 8px 10px; border-right: 1px solid #dbe2ea; color: #5F6B7A; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .job-sheet-row { border-bottom: 1px solid #dbe2ea; }
@@ -3574,6 +3574,11 @@ p.lp-success {
 .job-sheet.editing .job-sheet-row { background: #fefefc; }
 .job-sheet.editing .job-sheet-row:hover { background: #f8fbff; }
 .job-sheet-status { align-self: flex-start; margin-top: 3px; padding: 2px 6px; border-radius: 999px; background: #fef3c7; color: #92400e !important; font-weight: 700; }
+.job-sheet-progress { align-items: flex-start; }
+.job-sheet-reason { color: var(--danger-text); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.job-sheet-pod { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; color: #5F6B7A; }
+.job-sheet-pod button { min-height: 24px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.job-sheet-pod button:disabled { opacity: 0.6; cursor: progress; }
 .job-sheet-lock { padding: 7px 12px; border-top: 1px solid #E9EBED; background: #FAFAFA; color: #5F6B7A; font-size: 12px; }
 
 @media (max-width: 760px) {

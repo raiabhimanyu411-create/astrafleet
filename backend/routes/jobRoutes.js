@@ -12,6 +12,7 @@ router.post("/estimate-route", j.estimateRouteFromAddresses);
 router.get("/",           j.listJobs);
 router.get("/:id",        j.getJobById);
 router.get("/:id/route-map", j.getRouteMap);
+router.get("/:id/drops/:dropKey/pod", j.getJobDropPod);
 router.post("/",          j.createJob);
 router.put("/:id",        j.updateJob);
 router.patch("/:id/assignment", j.updateJobAssignment);

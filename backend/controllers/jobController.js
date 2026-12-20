@@ -5,6 +5,7 @@ const { emitDriverChatMessage, emitDriverJobAssigned, emitJobUpdate } = require(
 const { getActor, logActivity, requireDeleteReason } = require("../utils/auditLogger");
 const { buildRouteProgress } = require("../utils/routeProgress");
 const { loadDropOutcomes } = require("../utils/dropOutcomes");
+const { buildDriverTimeline, describeStops, loadDropOutcomesByTrip } = require("../utils/dropProgress");
 const { actualDurationMins, assessPunctuality, buildJobPoints } = require("../utils/jobPunctuality");
 const { currentCostSettings, resolveCostSettings, snapshotCostSettings } = require("../utils/jobCostSettings");
 const { getSettingsMap, settingNumber } = require("./settingsController");
@@ -834,6 +835,7 @@ exports.listJobs = async (req, res) => {
               t.loading_done_time, t.loading_duration_mins, t.unloading_duration_mins, t.calculated_arrival,
               t.calculated_unload_end, t.total_job_duration_mins, t.reference, t.load_id,
               t.pickup_arrived_at, t.primary_drop_departed_at, t.cost_settings_json, t.planned_charges_gbp,
+              t.failed_delivery_reason, t.pod_signature_data IS NOT NULL AS has_pod_signature, t.pod_photo_data IS NOT NULL AS has_pod_photo,
               c.company_name as customer_name, c.contact_name as customer_contact, c.phone as customer_phone,
               r.route_code, r.origin_hub, r.destination_hub,
               COALESCE(t.estimated_distance_km, r.distance_km) AS distance_km,
@@ -933,6 +935,8 @@ exports.listJobs = async (req, res) => {
       }
     }
 
+    const dropOutcomesByTrip = await loadDropOutcomesByTrip(jobIds);
+
     const jobs = hydratedRows.map(r => {
     const stopsForTrip = stopsByTrip.get(r.id) || [];
     r = { ...r, ...normalisePlan({ ...r, stops: stopsForTrip }) };
@@ -948,7 +952,9 @@ exports.listJobs = async (req, res) => {
       otherExpenses: r.other_expenses_gbp
     });
     const totalJobDurationMins = r.total_job_duration_mins || econ?.plannedMins || null;
-    const driverTimeline = statusEventsForTrip.map(event => ({
+    const stopProgress = describeStops(r, punctuality.points, stopsForTrip, dropOutcomesByTrip.get(r.id));
+    const hasDropPod = stopProgress.some(stop => stop.hasSignature || stop.hasPhoto);
+    const driverTimeline = buildDriverTimeline(statusEventsForTrip.map(event => ({
       id: event.id,
       status: event.status,
       label: driverStatusLabel[event.status] || event.status,
@@ -958,7 +964,7 @@ exports.listJobs = async (req, res) => {
       driverName: event.driver_name || r.driver_name || "Driver",
       at: fmtDateTime(event.created_at),
       atRaw: rawDateTime(event.created_at)
-    }));
+    })), stopProgress, r.driver_name || "Driver");
     if (driverTimeline.length === 0 && r.driver_job_status && r.driver_id) {
       driverTimeline.push({
         id: `current-${r.id}`,
@@ -997,6 +1003,9 @@ exports.listJobs = async (req, res) => {
       driverAssigned: Boolean(r.driver_name),
       driverJobStatus: r.driver_id ? r.driver_job_status || "—" : "unassigned",
       driverStatusTimeline: driverTimeline,
+      stopProgress,
+      // One POD for the whole job (older app versions). Not repeated when the drops have their own.
+      jobPod: { hasSignature: !hasDropPod && Boolean(Number(r.has_pod_signature)), hasPhoto: !hasDropPod && Boolean(Number(r.has_pod_photo)) },
       vehicle: r.registration_number || "Unassigned",
       vehicleFleetCode: r.fleet_code || "—",
       vehicleModel: r.model_name || "—",
@@ -1240,18 +1249,16 @@ exports.updateJobAssignment = async (req, res) => {
 
       const [[assignedJob]] = await db.query(
         `SELECT t.trip_code, t.planned_departure,
-                COALESCE(c.company_name, t.client_name, 'Customer TBD') AS customer_name,
                 COALESCE(r.origin_hub, t.pickup_address, 'Pickup TBD') AS pickup_label,
                 COALESCE(r.destination_hub, t.drop_address, 'Drop TBD') AS drop_label,
                 d.full_name AS driver_name
          FROM trips t
-         LEFT JOIN customers c ON c.id = t.customer_id
          LEFT JOIN routes r ON r.id = t.route_id
          LEFT JOIN drivers d ON d.id = t.driver_id
          WHERE t.id = ?`,
         [id]
       );
-      const body = `New job assigned: ${assignedJob?.trip_code || job.trip_code}. ${assignedJob?.customer_name || "Customer TBD"} · ${assignedJob?.pickup_label || "Pickup TBD"} to ${assignedJob?.drop_label || "Drop TBD"}. Please open the driver app to start the job.`;
+      const body = `New job assigned: ${assignedJob?.trip_code || job.trip_code}. ${assignedJob?.pickup_label || "Pickup TBD"} to ${assignedJob?.drop_label || "Drop TBD"}. Please open the driver app to start the job.`;
       const [messageResult] = await db.query(
         `INSERT INTO driver_messages (driver_id, sender_role, sender_name, body, trip_id)
          VALUES (?, 'dispatch', 'Dispatch', ?, ?)`,
@@ -1304,6 +1311,26 @@ exports.updateJobAssignment = async (req, res) => {
 };
 
 // Read-only route preview. Keep every stop in order, including unresolved stops.
+// GET /api/jobs/:id/drops/:dropKey/pod — signature and photo of one drop, loaded when someone opens them.
+// dropKey "job" is the single POD older app versions submit for the whole job.
+exports.getJobDropPod = async (req, res) => {
+  try {
+    const { id, dropKey } = req.params;
+    const [[pod]] = dropKey === "job"
+      ? await db.query(`SELECT pod_signature_data AS signature_data, pod_photo_data AS photo_data FROM trips WHERE id=? AND deleted_at IS NULL`, [id])
+      : await db.query(
+          `SELECT o.signature_data, o.photo_data FROM job_drop_outcomes o INNER JOIN trips t ON t.id = o.trip_id
+           WHERE o.trip_id=? AND o.drop_key=? AND o.outcome='delivered' AND t.deleted_at IS NULL`,
+          [id, dropKey]
+        );
+    if (!pod?.signature_data && !pod?.photo_data) return res.status(404).json({ message: "No proof of delivery is saved for this drop." });
+    res.json({ signatureData: pod.signature_data || "", photoData: pod.photo_data || "" });
+  } catch (err) {
+    if (err.code === "ER_NO_SUCH_TABLE") return res.status(404).json({ message: "No proof of delivery is saved for this drop." });
+    res.status(500).json({ message: "Proof of delivery error", error: err.message });
+  }
+};
+
 exports.getRouteMap = async (req, res) => {
   try {
     await ensureDriverOpsSchema();

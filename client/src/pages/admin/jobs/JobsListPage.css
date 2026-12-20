@@ -762,3 +762,8 @@
   .jb-week span { flex: 1; min-width: 0; }
   .jb-search { flex-basis: 100%; }
 }
+
+/* Every driver step stays in view: the timeline wraps instead of scrolling sideways. */
+.jobs-page-shell .relay-driver-progress-track { flex-wrap: wrap; overflow-x: visible; }
+.jobs-page-shell .relay-driver-progress-item small { overflow-wrap: anywhere; }
+.jobs-page-shell .relay-driver-progress-item.danger small { color: var(--mx-danger); }
