@@ -11,7 +11,7 @@ process.env.DRIVER_PUSH_ENABLED = "false";
 let lite;
 const TRIP_COLUMNS = `id INTEGER PRIMARY KEY, trip_code, driver_id, vehicle_id, trailer_id, route_id, customer_id, dispatch_status, driver_job_status, primary_drop_status DEFAULT 'pending',
   primary_drop_arrived_at, primary_drop_completed_at, primary_drop_departed_at, pickup_arrived_at, pickup_address, drop_address, planned_departure, created_at, actual_departure, actual_arrival, pod_status DEFAULT 'pending',
-  pod_signature_data, pod_photo_data, delivery_notes, failed_delivery_reason, deleted_at`;
+  pod_signature_data, pod_photo_data, delivery_notes, failed_delivery_reason, deleted_at, loading_done_time, calculated_arrival, calculated_unload_end, eta`;
 const USED = /\b(trips|job_stops|job_drop_outcomes|driver_job_status_events|driver_shifts|control_room_alerts|drivers|users|routes|customers|vehicles|trailers)\b/;
 
 async function query(sql, params = []) {
@@ -47,7 +47,7 @@ const drop = require("../controllers/driverDropController");
 const { planUpdate } = require("../controllers/driverGeofenceController").__test;
 const { loadDropOutcomes } = require("../utils/dropOutcomes");
 const { buildJobPoints } = require("../utils/jobPunctuality");
-const { ukNowDateTimeKey } = require("../utils/jobDateTimes");
+const { fmtUkDateTime, ukNowDateTimeKey } = require("../utils/jobDateTimes");
 const token = require("../controllers/authController").signSessionToken({ id: 3, role: "driver" });
 
 const call = (handler, body = {}, params = {}) => new Promise(resolve => {
@@ -102,6 +102,24 @@ test("three drops: each keeps its own POD and the last one completes the job", a
   const stops = lite.prepare("SELECT * FROM job_stops ORDER BY stop_order").all();
   const saved = await loadDropOutcomes(9, buildJobPoints(row, stops));
   assert.deepEqual(saved.map(d => [d.label, d.outcome, d.signatureData, d.photoData]), [["Drop 1", "delivered", "sig-drop-1", "photo-drop-1"], ["Drop 2", "delivered", "sig-71", "photo-71"], ["Drop 3", "delivered", "sig-72", "photo-72"]]);
+});
+
+test("route points keep planned and actual times apart; old fields stay", async () => {
+  // iPhone test: pickup showed "Arrive 15:45 · Leave 15:19" (planned arrival next to an actual departure).
+  lite.exec(`UPDATE trips SET planned_departure='2026-12-20 15:45:00', loading_done_time='2026-12-20 16:30:00', actual_departure='2026-12-20 15:19:00',
+    calculated_arrival='2026-12-20 18:00:00', calculated_unload_end='2026-12-20 18:45:00' WHERE id=9;
+    UPDATE job_stops SET planned_arrival='2026-12-20 19:30:00', planned_departure='2026-12-20 20:00:00' WHERE id=71;`);
+  let [pickup, drop1, drop2] = (await panelJob()).routePoints;
+  assert.deepEqual([pickup.plannedArrival, pickup.actualArrival, pickup.plannedDeparture, pickup.actualDeparture], ["20 Dec 2026, 15:45", null, "20 Dec 2026, 16:30", "20 Dec 2026, 15:19"]);
+  assert.deepEqual([pickup.arrival, pickup.departure], ["20 Dec 2026, 15:45", "20 Dec 2026, 15:19"], "old fields unchanged for the current app");
+  assert.deepEqual([drop1.plannedArrival, drop1.actualArrival, drop1.plannedDeparture, drop1.actualDeparture], ["20 Dec 2026, 18:00", null, "20 Dec 2026, 18:45", null]);
+  assert.deepEqual([drop2.plannedArrival, drop2.actualArrival], ["20 Dec 2026, 19:30", null]);
+  ok(await arrive("drop-1", { occurredAt: ago(20) })); ok(await pod("drop-1"));
+  [, drop1] = (await panelJob()).routePoints;
+  const row = trip();
+  assert.ok(row.primary_drop_arrived_at && row.primary_drop_completed_at);
+  assert.deepEqual([drop1.plannedArrival, drop1.actualArrival, drop1.plannedDeparture, drop1.actualDeparture],
+    ["20 Dec 2026, 18:00", fmtUkDateTime(row.primary_drop_arrived_at), "20 Dec 2026, 18:45", fmtUkDateTime(row.primary_drop_completed_at)]);
 });
 
 test("Drop 1 fails: the job carries on and still completes", async () => {

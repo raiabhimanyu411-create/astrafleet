@@ -19,6 +19,7 @@ const maintenanceController = require("./controllers/maintenanceController");
 const settingsRoutes    = require("./routes/settingsRoutes");
 const { chatRoom, setRealtimeServer } = require("./realtime");
 const { runLegacyUkTimeMigration } = require("./utils/legacyUkTimeMigration");
+const { mapTileConfig, mapTileOrigins } = require("./utils/mapTiles");
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -29,7 +30,7 @@ const corsOptions = process.env.CORS_ORIGIN
   : { origin: true };
 
 // Security headers: HSTS, nosniff, frame-ancestors / X-Frame-Options, referrer policy, and no
-// "X-Powered-By: Express". The CSP lists only what the web app really loads (Google Fonts, OpenStreetMap
+// "X-Powered-By: Express". The CSP lists only what the web app really loads (Google Fonts, map
 // tiles, blob: document previews, the PDF worker, socket.io).
 app.disable("x-powered-by");
 // Behind nginx: trust the one proxy hop in front of Node so req.ip is the real client address
@@ -43,7 +44,7 @@ app.use(helmet({
       "script-src": ["'self'"],
       "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
-      "img-src": ["'self'", "data:", "blob:", "https://*.openstreetmap.org"],
+      "img-src": ["'self'", "data:", "blob:", ...mapTileOrigins()],
       "connect-src": ["'self'", "ws:", "wss:"],
       "worker-src": ["'self'", "blob:"],
       "frame-src": ["'self'", "blob:", "data:"],
@@ -74,6 +75,13 @@ app.get("/api/health", (_req, res) => {
     scope: "Admin-controlled employee access + Driver operations",
     timestamp: new Date().toISOString()
   });
+});
+
+// Map tiles for the web pages and the driver app. Public: a map can load before login, and a tile
+// key is a browser key that every map client sees anyway.
+app.get("/api/map/config", (_req, res) => {
+  const { configured, tileUrl, attribution, maxZoom } = mapTileConfig();
+  res.set("Cache-Control", "public, max-age=300").json({ configured, tileUrl, attribution, maxZoom });
 });
 
 app.use("/api/auth", authRoutes);

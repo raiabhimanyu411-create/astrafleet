@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { addBaseTiles } from "../../../utils/mapTiles";
 import { getJobRouteMap } from "../../../api/jobApi";
 import "./JobRouteMapModal.css";
 
@@ -38,9 +39,7 @@ export default function JobRouteMapModal({ job, onClose }) {
 
   useEffect(() => {
     const map = L.map(container.current).setView([54, -2], 6); mapRef.current = map;
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
-    }).on("tileerror", () => setTileError(true)).addTo(map);
+    addBaseTiles(map, () => setTileError(true));
     const observer = new ResizeObserver(() => map.invalidateSize()); observer.observe(container.current);
     return () => { observer.disconnect(); map.remove(); mapRef.current = null; };
   }, []);

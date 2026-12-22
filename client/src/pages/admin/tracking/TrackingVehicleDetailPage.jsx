@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { useNavigate, useParams } from "react-router-dom";
 import { getTrackingVehicleById, updateTrackingVehicle } from "../../../api/adminApi";
 import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
+import { addBaseTiles } from "../../../utils/mapTiles";
 
 function DetailBlock({ label, value }) {
   return (
@@ -13,13 +16,31 @@ function DetailBlock({ label, value }) {
   );
 }
 
-function buildVehicleMapUrl(vehicle) {
-  if (vehicle?.latitude == null || vehicle?.longitude == null) return "";
-  const lat = Number(vehicle.latitude);
-  const lon = Number(vehicle.longitude);
-  const delta = 0.018;
-  const bbox = [lon - delta, lat - delta, lon + delta, lat + delta].join(",");
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lon}`;
+// One truck's last GPS position on the shared base map.
+function VehiclePositionMap({ latitude, longitude, label }) {
+  const elRef = useRef(null);
+  const mapRef = useRef(null);
+  const markerRef = useRef(null);
+
+  useEffect(() => {
+    const map = L.map(elRef.current, { scrollWheelZoom: false });
+    addBaseTiles(map);
+    mapRef.current = map;
+    return () => { map.remove(); mapRef.current = null; markerRef.current = null; };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const point = [Number(latitude), Number(longitude)];
+    markerRef.current?.remove();
+    markerRef.current = L.circleMarker(point, { radius: 9, color: "#ffffff", weight: 2, fillColor: "#0F6CBD", fillOpacity: 1 })
+      .bindTooltip(label || "Vehicle")
+      .addTo(map);
+    map.setView(point, 15);
+  }, [latitude, longitude, label]);
+
+  return <div ref={elRef} className="tracking-map-canvas" role="img" aria-label={`Map showing ${label || "the vehicle"}`} />;
 }
 
 function openVehicleMapUrl(vehicle) {
@@ -207,11 +228,7 @@ export function TrackingVehicleDetailPage() {
               {vehicle.latitude != null && vehicle.longitude != null ? (
                 <>
                   <div className="tracking-map-shell">
-                    <iframe
-                      title={`Map for ${vehicle.registrationNumber}`}
-                      src={buildVehicleMapUrl(vehicle)}
-                      loading="lazy"
-                    />
+                    <VehiclePositionMap latitude={vehicle.latitude} longitude={vehicle.longitude} label={vehicle.registrationNumber} />
                     <div className="tracking-map-overlay">
                       <strong>{vehicle.registrationNumber}</strong>
                       <span>{vehicle.currentLocation || "Location unknown"}</span>

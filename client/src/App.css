@@ -6888,7 +6888,8 @@ p.lp-success {
   background: var(--surface-3);
 }
 
-.tracking-map-shell iframe {
+.tracking-map-shell iframe,
+.tracking-map-canvas {
   width: 100%;
   height: 360px;
   display: block;
@@ -6906,6 +6907,7 @@ p.lp-success {
   background: rgba(255, 255, 255, 0.95);
   box-shadow: var(--shadow);
   backdrop-filter: blur(4px);
+  z-index: 500; /* above the Leaflet map panes */
 }
 
 .tracking-map-overlay strong,
@@ -8414,7 +8416,8 @@ p.lp-success {
   .driver-status-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
   .tracking-map-shell,
-  .tracking-map-shell iframe { height: 340px; min-height: 340px; }
+  .tracking-map-shell iframe,
+  .tracking-map-canvas { height: 340px; min-height: 340px; }
 
   .finance-filter-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .billing-workflow-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

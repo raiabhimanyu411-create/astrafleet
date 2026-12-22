@@ -11,6 +11,7 @@ const { driverBlockers, checkJobStartable } = require("../utils/dispatchComplian
 const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const { jobEventTime, tapTimeKey } = require("../utils/driverEventTime");
 const { normalizePhone, normalizePersonName } = require("../utils/ukContact");
+const { buildJobPoints } = require("../utils/jobPunctuality");
 
 // Valid phone numbers only (saved as "07911 123456"); "amrik singh" / "TADEUSZ NOWAK" are tidied.
 function tidyDriverContact(body, keys) {
@@ -444,6 +445,14 @@ function mapDriverJob(row, stops = []) {
   const displayStatusLabel = status === "arrived_drop" && primaryDropDone && nextDeliveryStopIndex >= 0
     ? `Going to Drop ${nextDeliveryStopIndex + 2}`
     : driverStatusLabel[status] || status;
+  // "arrival" / "departure" show the actual time, or the planned one when there is none yet; older apps read them.
+  // The planned* / actual* fields keep the two apart (null when not known), so the app can show both.
+  const pointTimes = buildJobPoints(row, stops).map(point => ({
+    plannedArrival: point.plannedArrival ? fmtDateTime(point.plannedArrival) : null,
+    plannedDeparture: point.plannedDeparture ? fmtDateTime(point.plannedDeparture) : null,
+    actualArrival: point.actualArrival ? fmtDateTime(point.actualArrival) : null,
+    actualDeparture: point.actualDeparture ? fmtDateTime(point.actualDeparture) : null
+  }));
   const routePoints = [
     {
       id: "pickup",
@@ -487,7 +496,7 @@ function mapDriverJob(row, stops = []) {
       contactPhone: stop.contact_phone || "—",
       notes: stop.notes || "—"
     }))
-  ];
+  ].map((point, index) => ({ ...point, ...pointTimes[index] }));
 
   return {
     id: row.id,

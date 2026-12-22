@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { addBaseTiles } from "../../utils/mapTiles";
 
 // Status tokens (same values as index.css). Charts, chips and map pins all use these.
 export const STATUS_COLORS = {
@@ -158,10 +159,7 @@ export function FleetMap({ points }) {
   useEffect(() => {
     if (!elRef.current || mapRef.current) return undefined;
     const map = L.map(elRef.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false }).setView([54, -2], 5);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>'
-    }).addTo(map);
+    addBaseTiles(map);
     mapRef.current = map;
     layerRef.current = L.layerGroup().addTo(map);
     return () => { map.remove(); mapRef.current = null; };

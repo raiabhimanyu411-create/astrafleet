@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { addBaseTiles } from "../../../utils/mapTiles";
 
 // Movement state → marker colour. Status colours from the shared palette; never colour alone —
 // every marker carries a tooltip with the state written out.
@@ -32,10 +33,7 @@ export function TrackingMap({ trucks, selectedId, onSelect }) {
   useEffect(() => {
     if (!elRef.current || mapRef.current) return undefined;
     const map = L.map(elRef.current, { scrollWheelZoom: true }).setView([54, -2], 6);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>'
-    }).addTo(map);
+    addBaseTiles(map);
     mapRef.current = map;
     layerRef.current = L.layerGroup().addTo(map);
     return () => { map.remove(); mapRef.current = null; };
