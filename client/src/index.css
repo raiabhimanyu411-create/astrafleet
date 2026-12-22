@@ -23,7 +23,7 @@
   --text:           #1F2328;
   --text-soft:      #3D444D;
   --muted:          #59636E;
-  --subtle:         #8C959F;
+  --subtle:         #656D76; /* 5.2:1 on white (WCAG AA) */
 
   /* Border */
   --border:         #E6E9EE;

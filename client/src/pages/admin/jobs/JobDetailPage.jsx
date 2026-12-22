@@ -41,21 +41,24 @@ const STATUS_FLOW = [
   { from: "active",    action: "Mark delivered",  next: "completed", tone: "success" }
 ];
 
+// "in_transit" → "In transit": status words from the API shown in sentence case.
+const sentence = value => (value ? String(value).charAt(0).toUpperCase() + String(value).slice(1).replace(/_/g, " ") : value);
+const STEP_LABELS = { planned: "Planned", loading: "Loading", active: "In transit", completed: "Completed" };
 const LOAD_ICONS = { general: "📦", hazardous: "⚠️", refrigerated: "❄️", oversized: "🔩", fragile: "🫙" };
 const STOP_TYPE_ICON = { pickup: "↑", delivery: "↓", waypoint: "●" };
 
-const progressCell = { padding: "9px 10px", borderBottom: "1px solid #E9EBED", fontSize: "0.84rem", color: "#414D5C", verticalAlign: "top", whiteSpace: "nowrap" };
-const progressHead = { ...progressCell, fontSize: "0.7rem", fontWeight: 800, color: "#5F6B7A", textTransform: "uppercase", textAlign: "left", background: "#FAFAFA" };
+const progressCell = { padding: "9px 10px", borderBottom: "1px solid #E9EBED", fontSize: "var(--fs-12)", color: "#414D5C", verticalAlign: "top", whiteSpace: "nowrap" };
+const progressHead = { ...progressCell, fontSize: "var(--fs-12)", fontWeight: 800, color: "#5F6B7A", textTransform: "uppercase", textAlign: "left", background: "#FAFAFA" };
 
 function TimeWithSource({ value, source }) {
-  if (!value || value === "—") return <span style={{ color: "#8C8C94" }}>—</span>;
+  if (!value || value === "—") return <span style={{ color: "var(--subtle)" }}>—</span>;
   const gps = source === "GPS";
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
       <strong style={{ color: "#0F141A" }}>{value}</strong>
       <span
         title={gps ? "Recorded automatically by the driver app geofence" : "Recorded when the driver tapped the status in the app"}
-        style={{ fontSize: "0.62rem", fontWeight: 800, padding: "2px 6px", borderRadius: 6, background: gps ? "#dcfce7" : "#e0f2fe", color: gps ? "#15803d" : "#0369a1" }}
+        style={{ fontSize: "var(--fs-12)", fontWeight: 800, padding: "2px 6px", borderRadius: 6, background: gps ? "#dcfce7" : "#e0f2fe", color: gps ? "#15803d" : "#0369a1" }}
       >
         {gps ? "GPS" : "DRIVER"}
       </span>
@@ -96,7 +99,7 @@ function RouteProgressCard({ points, events }) {
                 <td style={progressCell}><strong>{point.kind === "pickup" ? "C" : point.kind === "return" ? "R" : point.kind === "waypoint" ? "W" : point.label.replace("Drop ", "")}</strong></td>
                 <td style={{ ...progressCell, whiteSpace: "normal", minWidth: 200 }}>
                   <strong style={{ color: "#0F141A" }}>{point.label}</strong>
-                  <div style={{ color: "#5F6B7A", fontSize: "0.78rem", marginTop: 2 }}>{point.address}</div>
+                  <div style={{ color: "#5F6B7A", fontSize: "var(--fs-12)", marginTop: 2 }}>{point.address}</div>
                   <PointWarnings point={point} />
                 </td>
                 <td style={progressCell}><StatusPill tone={point.tone}>{point.statusLabel}</StatusPill></td>
@@ -109,7 +112,7 @@ function RouteProgressCard({ points, events }) {
           </tbody>
         </table>
       </div>
-      <p style={{ color: "#5F6B7A", fontSize: "0.78rem", margin: "10px 0 0" }}>
+      <p style={{ color: "#5F6B7A", fontSize: "var(--fs-12)", margin: "10px 0 0" }}>
         All times UK (GMT/BST). <strong>GPS</strong> = recorded automatically when the vehicle entered or left the stop area; <strong>DRIVER</strong> = recorded when the driver confirmed in the app.
       </p>
       {events?.length > 0 && (
@@ -318,9 +321,9 @@ export function JobDetailPage() {
                 <div>
                   <span className="fl-field-label">Job status</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <StatusPill tone={data.statusTone}>{data.status}</StatusPill>
-                    <StatusPill tone={data.priorityTone}>{data.priority} priority</StatusPill>
-                    <StatusPill tone="neutral">POD: {data.podStatus}</StatusPill>
+                    <StatusPill tone={data.statusTone}>{STEP_LABELS[data.status] || sentence(data.status)}</StatusPill>
+                    <StatusPill tone={data.priorityTone}>{sentence(data.priority)} priority</StatusPill>
+                    <StatusPill tone="neutral">POD: {String(data.podStatus || "").replace(/_/g, " ")}</StatusPill>
                     <PunctualityPill summary={data.punctuality} />
                     {data.driverExecution?.statusLabel && data.driverExecution.statusLabel !== "—" && (
                       <StatusPill tone={data.driverExecution?.statusTone || "neutral"}>
@@ -343,14 +346,14 @@ export function JobDetailPage() {
                         <div style={{
                           width: 28, height: 28, borderRadius: "50%",
                           background: done ? "#1A7F37" : current ? "#0F6CBD" : "#E9EBED",
-                          color: done || current ? "#fff" : "#8C8C94",
+                          color: done || current ? "#fff" : "var(--subtle)",
                           display: "flex", alignItems: "center", justifyContent: "center",
-                          fontSize: "0.7rem", fontWeight: 700
+                          fontSize: "var(--fs-12)", fontWeight: 700
                         }}>
                           {done ? "✓" : stepIdx + 1}
                         </div>
-                        <span style={{ fontSize: "0.72rem", color: current ? "#0F6CBD" : done ? "#1A7F37" : "#8C8C94", fontWeight: current || done ? 700 : 400, textTransform: "capitalize" }}>
-                          {s}
+                        <span style={{ fontSize: "var(--fs-12)", color: current ? "#0F6CBD" : done ? "#1A7F37" : "var(--subtle)", fontWeight: current || done ? 700 : 400 }}>
+                          {STEP_LABELS[s]}
                         </span>
                         {i < arr.length - 1 && <div style={{ width: 20, height: 2, background: done ? "#1A7F37" : "#E9EBED", borderRadius: 2, marginLeft: 2 }} />}
                       </div>
@@ -366,7 +369,7 @@ export function JobDetailPage() {
                     className="af-submit-btn"
                     type="button"
                     disabled={updating}
-                    style={{ background: nextStep.tone === "success" ? "#1A7F37" : "#E8A300" }}
+                    style={nextStep.tone === "success" ? { background: "#1A7F37" } : { background: "#E8A300", borderColor: "#E8A300", color: "#1F2328" }}
                     onClick={() => handleStatusChange(nextStep.next)}
                   >
                     {updating ? "Updating..." : nextStep.action + " →"}
@@ -406,10 +409,10 @@ export function JobDetailPage() {
             {/* Cancellation / block reason notice */}
             {(data.cancellationReason || data.delayReason || data.failedDeliveryReason) && (
               <div style={{ background: "#fff8f8", border: "1px solid rgba(217, 21, 21,0.2)", borderRadius: 12, padding: "14px 18px", marginBottom: 14 }}>
-                <strong style={{ fontSize: "0.84rem", color: "#C62828" }}>
+                <strong style={{ fontSize: "var(--fs-12)", color: "#C62828" }}>
                   {data.failedDeliveryReason ? "Failed delivery reason" : data.cancellationReason ? "Cancellation reason" : "Delay reason"}:
                 </strong>
-                <span style={{ fontSize: "0.84rem", color: "#414D5C", marginLeft: 8 }}>
+                <span style={{ fontSize: "var(--fs-12)", color: "#414D5C", marginLeft: 8 }}>
                   {data.failedDeliveryReason || data.cancellationReason || data.delayReason}
                 </span>
               </div>
@@ -426,7 +429,7 @@ export function JobDetailPage() {
               </SectionCard>
 
               {/* Load */}
-              <SectionCard label="Load details" title={`${LOAD_ICONS[data.load.type] || "📦"} ${data.load.type} load`}>
+              <SectionCard label="Load details" title={`${LOAD_ICONS[data.load.type] || "📦"} ${sentence(data.load.type)} load`}>
                 <div className="detail-grid">
                   <DetailField label="Reference" value={data.load.reference} />
                   <DetailField label="Load ID" value={data.load.loadId} />
@@ -475,7 +478,7 @@ export function JobDetailPage() {
                     <DetailField label="Compliance"    value={data.driver.compliance} />
                   </div>
                 ) : (
-                  <p style={{ color: "#8C8C94", fontSize: "0.86rem", marginBottom: data.vehicle ? 12 : 0 }}>No driver assigned yet.</p>
+                  <p style={{ color: "var(--subtle)", fontSize: "0.86rem", marginBottom: data.vehicle ? 12 : 0 }}>No driver assigned yet.</p>
                 )}
                 {data.vehicle && (
                   <>
@@ -623,7 +626,7 @@ export function JobDetailPage() {
                     </div>
                   ))}
                   {(!data.driverExpenses || data.driverExpenses.length === 0) && (
-                    <p style={{ color: "#8C8C94", fontSize: "0.86rem", margin: 0 }}>No expenses submitted for this job.</p>
+                    <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No expenses submitted for this job.</p>
                   )}
                 </div>
               </SectionCard>
@@ -640,7 +643,7 @@ export function JobDetailPage() {
                     </div>
                   ))}
                   {(!data.vehicleDefects || data.vehicleDefects.length === 0) && (
-                    <p style={{ color: "#8C8C94", fontSize: "0.86rem", margin: 0 }}>No driver defect reports for this vehicle.</p>
+                    <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No driver defect reports for this vehicle.</p>
                   )}
                 </div>
               </SectionCard>
@@ -671,7 +674,7 @@ export function JobDetailPage() {
               {/* Inline add-stop form */}
               {showAddStop && (
                 <form onSubmit={handleAddStop} style={{ background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: 10, padding: "14px 16px", marginBottom: 14 }}>
-                  <p style={{ margin: "0 0 10px", fontSize: "0.84rem", fontWeight: 700, color: "#0369a1" }}>New stop details</p>
+                  <p style={{ margin: "0 0 10px", fontSize: "var(--fs-12)", fontWeight: 700, color: "#0369a1" }}>New stop details</p>
                   <div className="af-cols af-cols-2 tight">
                     <div>
                       <label className="fl-field-label">Stop type</label>
@@ -709,7 +712,7 @@ export function JobDetailPage() {
                     </button>
                   </div>
                   {data.driver && (
-                    <p style={{ margin: "8px 0 0", fontSize: "0.78rem", color: "#0369a1" }}>
+                    <p style={{ margin: "8px 0 0", fontSize: "var(--fs-12)", color: "#0369a1" }}>
                       Driver {data.driver.name} will be notified automatically when this stop is saved.
                     </p>
                   )}
@@ -717,7 +720,7 @@ export function JobDetailPage() {
               )}
 
               {data.stops.length === 0 && !showAddStop && (
-                <p style={{ color: "#8C8C94", fontSize: "0.86rem", margin: 0 }}>No intermediate stops on this job. Click "+ Add stop" to add waypoints, extra pickups, or delivery stops.</p>
+                <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No intermediate stops on this job. Click "+ Add stop" to add waypoints, extra pickups, or delivery stops.</p>
               )}
 
               {data.stops.length > 0 && (
@@ -725,7 +728,7 @@ export function JobDetailPage() {
                   {data.stops.map(stop => (
                     <div className="timeline-item" key={stop.id}>
                       <div>
-                        <div className={`timeline-node ${stop.tone}`} style={{ display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.65rem", fontWeight: 800, color: "#fff" }}>
+                        <div className={`timeline-node ${stop.tone}`} style={{ display: "flex", alignItems: "center", justifyContent: "center", fontSize: "var(--fs-12)", fontWeight: 800, color: "#fff" }}>
                           {STOP_TYPE_ICON[stop.type] || "●"}
                         </div>
                       </div>
@@ -737,7 +740,7 @@ export function JobDetailPage() {
                             <button
                               className="header-action-button danger"
                               type="button"
-                              style={{ padding: "3px 8px", fontSize: "0.72rem" }}
+                              style={{ padding: "3px 8px", fontSize: "var(--fs-12)" }}
                               disabled={stopRemoving === stop.id}
                               onClick={() => handleRemoveStop(stop.id)}
                             >
@@ -748,32 +751,32 @@ export function JobDetailPage() {
                         <div className="af-cols af-cols-2 tight">
                           <div>
                             <span className="fl-field-label">Address</span>
-                            <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.address}</p>
+                            <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.address}</p>
                           </div>
                           <div>
                             <span className="fl-field-label">Contact</span>
-                            <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.contactName} {stop.contactPhone !== "—" ? `· ${stop.contactPhone}` : ""}</p>
+                            <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.contactName} {stop.contactPhone !== "—" ? `· ${stop.contactPhone}` : ""}</p>
                           </div>
                           <div>
                             <span className="fl-field-label">Planned arrival</span>
-                            <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.plannedArrival}</p>
+                            <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.plannedArrival}</p>
                           </div>
                           <div>
                             <span className="fl-field-label">Planned departure</span>
-                            <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.plannedDeparture}</p>
+                            <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.plannedDeparture}</p>
                           </div>
                           <div>
                             <span className="fl-field-label">Actual arrival</span>
-                            <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.actualArrival}</p>
+                            <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.actualArrival}</p>
                           </div>
                           <div>
                             <span className="fl-field-label">Actual departure</span>
-                            <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.actualDeparture}</p>
+                            <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.actualDeparture}</p>
                           </div>
                           {stop.notes !== "—" && (
                             <div>
                               <span className="fl-field-label">Notes</span>
-                              <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "#414D5C" }}>{stop.notes}</p>
+                              <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.notes}</p>
                             </div>
                           )}
                         </div>

@@ -115,7 +115,7 @@ async function unreadDriverMessages() {
 async function invoiceSnapshot(today) {
   const [rows] = await db.query(
     `SELECT i.id, i.invoice_no, i.trip_id, i.client_name, i.payment_status, i.due_date, i.issued_at,
-            COALESCE(i.total_gbp, i.amount_gbp, 0) AS total,
+            COALESCE(i.amount_gbp, 0) AS total,
             COALESCE((SELECT SUM(p.amount_gbp) FROM invoice_payments p WHERE p.invoice_id = i.id), 0) AS paid
      FROM invoices i WHERE i.deleted_at IS NULL`
   );

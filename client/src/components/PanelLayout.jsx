@@ -215,12 +215,15 @@ export function PanelLayout({
           >
             {(!hideHeaderIntro || badge) && (
               <div>
-                {badge && <span className="section-chip">{badge}</span>}
-                {!hideHeaderIntro && (
+                {!hideHeaderIntro && badge && <span className="section-chip">{badge}</span>}
+                {!hideHeaderIntro ? (
                   <>
                     <h1>{title}</h1>
                     {description && <p>{description}</p>}
                   </>
+                ) : (
+                  // Pages with their own toolbar still get one page title, the same size as everywhere else.
+                  <h1 className="panel-title-compact">{title}</h1>
                 )}
               </div>
             )}

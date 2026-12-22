@@ -154,20 +154,20 @@ export function AdminAlertsPage() {
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
-        <select className="af-select" value={severity} onChange={e => setSeverity(e.target.value)}>
+        <select aria-label="Severity" className="af-select" value={severity} onChange={e => setSeverity(e.target.value)}>
           <option value="">All severities</option>
           <option value="critical">Critical</option>
           <option value="high">High</option>
           <option value="medium">Medium</option>
           <option value="low">Low</option>
         </select>
-        <select className="af-select" value={status} onChange={e => setStatus(e.target.value)}>
+        <select aria-label="Status" className="af-select" value={status} onChange={e => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           <option value="open">Open</option>
           <option value="watch">Watch</option>
           <option value="resolved">Resolved</option>
         </select>
-        <select className="af-select" value={module} onChange={e => setModule(e.target.value)}>
+        <select aria-label="Module" className="af-select" value={module} onChange={e => setModule(e.target.value)}>
           <option value="">All modules</option>
           <option value="drivers">Drivers</option>
           <option value="vehicles">Vehicles</option>

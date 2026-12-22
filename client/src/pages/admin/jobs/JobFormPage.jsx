@@ -6,17 +6,9 @@ import { getSettings } from "../../../api/settingsApi";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { ukAddMinutes, ukInstant, ukMinutes, ukNow, formatUkWall } from '../../../utils/ukJobTime';
 import { estimateJobCost } from "../../../utils/jobCost";
+import { FormField } from "../../../components/FormField";
 
-function Field({ label, hint, required, error, children }) {
-  return (
-    <div className="af-field">
-      <label className="af-label">{label}{required && <span style={{ color: "#C62828" }}> *</span>}</label>
-      {children}
-      {error && <p className="af-field-error">{error}</p>}
-      {hint && <p className="af-hint">{hint}</p>}
-    </div>
-  );
-}
+const Field = FormField;
 
 const emptyFields = {
   customer_id: "",
@@ -529,7 +521,7 @@ export function JobFormPage() {
                 <Field label="Collection departure (UK time)" hint="Same date as collection arrival. Used for ETA and estimated cost." required error={fieldErrors.loading_done_time}>
                   <input className="af-input" type="datetime-local" value={fields.loading_done_time} onChange={e => set("loading_done_time", e.target.value)} />
                 </Field>
-                <Field label={<>Delivery address <span style={{ fontWeight: 700, fontSize: "0.72rem", color: "#0F6CBD", background: "#F0FBFF", border: "1px solid #A8D2F4", borderRadius: 20, padding: "1px 8px", marginLeft: 6, verticalAlign: "middle" }}>Stop 1</span></>} required error={fieldErrors.drop_address}>
+                <Field label={<>Delivery address <span style={{ fontWeight: 700, fontSize: "var(--fs-12)", color: "#0F6CBD", background: "#F0FBFF", border: "1px solid #A8D2F4", borderRadius: 20, padding: "1px 8px", marginLeft: 6, verticalAlign: "middle" }}>Stop 1</span></>} required error={fieldErrors.drop_address}>
                   {dropOptions.length > 0 && (
                     <select className="af-select" style={{ marginBottom: 8 }} value="" onChange={e => e.target.value && set("drop_address", e.target.value)}>
                       <option value="">Choose saved delivery address</option>
@@ -551,7 +543,7 @@ export function JobFormPage() {
                   <p className="af-section-title" style={{ margin: 0 }}>
                     Intermediate stops
                     {validStops.length > 0 && (
-                      <span style={{ marginLeft: 8, fontSize: "0.75rem", fontWeight: 600, color: "#0F6CBD", background: "#F0FBFF", borderRadius: 20, padding: "2px 8px" }}>
+                      <span style={{ marginLeft: 8, fontSize: "var(--fs-12)", fontWeight: 600, color: "#0F6CBD", background: "#F0FBFF", borderRadius: 20, padding: "2px 8px" }}>
                         {validStops.length} stop{validStops.length > 1 ? "s" : ""} · calculate route for exact miles
                       </span>
                     )}
@@ -565,7 +557,7 @@ export function JobFormPage() {
                   </button>
                 </div>
                 {stops.length === 0 && (
-                  <p style={{ color: "#8C8C94", fontSize: "0.84rem", margin: 0 }}>
+                  <p style={{ color: "var(--subtle)", fontSize: "var(--fs-12)", margin: 0 }}>
                     No intermediate stops. Click "Add stop" to include waypoints, additional pickups, or delivery stops.
                   </p>
                 )}
@@ -573,11 +565,11 @@ export function JobFormPage() {
                 {stops.map((stop, i) => (
                   <div key={i} style={{ border: "1px solid #E9EBED", borderRadius: 10, padding: "14px 16px", marginBottom: 10, background: "#FAFAFA", position: "relative" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-                      <strong style={{ fontSize: "0.84rem", color: "#0F141A" }}>Stop {i + 2}</strong>
+                      <strong style={{ fontSize: "var(--fs-12)", color: "#0F141A" }}>Stop {i + 2}</strong>
                       <button
                         type="button"
                         className="header-action-button danger"
-                        style={{ padding: "4px 10px", fontSize: "0.75rem" }}
+                        style={{ padding: "4px 10px", fontSize: "var(--fs-12)" }}
                         onClick={() => { clearRouteEstimate(); setStops(prev => prev.filter((_, idx) => idx !== i)); }}
                       >
                         Remove
@@ -597,7 +589,7 @@ export function JobFormPage() {
                   </div>
                 ))}
                 {validStops.length > 0 && (selectedRoute || routeEstimate) && (
-                  <div style={{ marginTop: 8, padding: "10px 14px", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, fontSize: "0.84rem", color: "#1e40af" }}>
+                  <div style={{ marginTop: 8, padding: "10px 14px", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, fontSize: "var(--fs-12)", color: "#1e40af" }}>
                     <strong>Route with stops:</strong> {routeEstimate ? `${routeEstimate.distanceMiles} mi, ${fmtMins(routeEstimate.durationMins)} total driving` : "Calculate the route to avoid an assumed stop buffer."}
                   </div>
                 )}
@@ -636,13 +628,13 @@ export function JobFormPage() {
                       {estimateBusy ? "Calculating..." : validStops.length > 0 ? "Calculate with stops" : "Calculate distance"}
                     </button>
                     {routeEstimate && (
-                      <span style={{ color: "#1e40af", fontSize: "0.84rem", fontWeight: 700 }}>
+                      <span style={{ color: "#1e40af", fontSize: "var(--fs-12)", fontWeight: 700 }}>
                         {routeEstimate.pickupPostcode} → {routeEstimate.stopPostcodes?.length ? `${routeEstimate.stopPostcodes.join(" → ")} → ` : ""}{routeEstimate.dropPostcode}
                       </span>
                     )}
-                    {estimateErr && <span style={{ color: "#C62828", fontSize: "0.84rem", fontWeight: 700 }}>{estimateErr}</span>}
+                    {estimateErr && <span style={{ color: "#C62828", fontSize: "var(--fs-12)", fontWeight: 700 }}>{estimateErr}</span>}
                     {routeEstimate?.overDailyDrivingLimit && (
-                      <span style={{ color: "#C62828", fontSize: "0.84rem", fontWeight: 700 }}>
+                      <span style={{ color: "#C62828", fontSize: "var(--fs-12)", fontWeight: 700 }}>
                         More than 9 hours of driving: plan a second driver or an overnight rest.
                       </span>
                     )}
@@ -722,7 +714,7 @@ export function JobFormPage() {
                   </div>
                 </div>
               ) : (
-                <p style={{ color: "#8C8C94", fontSize: "0.84rem", marginTop: 12 }}>
+                <p style={{ color: "var(--subtle)", fontSize: "var(--fs-12)", marginTop: 12 }}>
                   Select a route or calculate distance from postcodes, then enter loading done time to auto-calculate travel time and arrival.
                 </p>
               )}

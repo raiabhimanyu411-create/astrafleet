@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getEmployees, updateEmployeeAccess } from "../../api/adminApi";
+import { getEmployees, resetEmployeePassword, updateEmployeeAccess } from "../../api/adminApi";
 import { StateNotice } from "../../components/StateNotice";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import "./AdminEmployeesPage.css";
@@ -51,6 +51,52 @@ function PagesSummary({ modules, muted }) {
       {shown.map((module) => <span key={module}>{moduleLabels[module] || module}</span>)}
       {modules.length > shown.length && <span className="more">+{modules.length - shown.length}</span>}
     </div>
+  );
+}
+
+function PasswordReset({ employee, disabled }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(null);
+
+  async function handleReset() {
+    setBusy(true);
+    setNote(null);
+    try {
+      const { data } = await resetEmployeePassword(employee.id, password);
+      setPassword("");
+      setNote({ tone: "success", text: data.message || "Password reset." });
+    } catch (err) {
+      setNote({ tone: "danger", text: err.response?.data?.message || "Could not reset the password." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="emp-panel-section">
+      <div className="emp-section-head">
+        <h3>Reset password</h3>
+        <span className="emp-muted">For a forgotten password</span>
+      </div>
+      <div className="emp-password-row">
+        <input
+          aria-label={`New password for ${employee.name}`}
+          className="emp-input"
+          type="text"
+          autoComplete="new-password"
+          placeholder="New password (8+ characters)"
+          value={password}
+          onChange={(e) => { setPassword(e.target.value); setNote(null); }}
+          disabled={busy || disabled}
+        />
+        <button className="emp-btn" type="button" onClick={handleReset} disabled={busy || disabled || password.length < 8}>
+          {busy ? "Resetting…" : "Reset password"}
+        </button>
+      </div>
+      <p className="emp-muted emp-password-hint">Tell the employee the new password in person or by phone. They are signed out everywhere.</p>
+      {note && <p className={`emp-inline-note ${note.tone}`} role="status">{note.text}</p>}
+    </section>
   );
 }
 
@@ -211,6 +257,8 @@ function EmployeeAccessPanel({ employee, modules, roles = [], onClose, onSaved }
             </div>
             {needsPages && <p className="emp-inline-note warning">Select at least one page to make this employee active.</p>}
           </section>
+
+          <PasswordReset employee={employee} disabled={saving} />
         </div>
 
         <footer className="emp-panel-foot">
@@ -302,7 +350,7 @@ export function AdminEmployeesPage() {
   return (
     <AdminWorkspaceLayout
       badge={data?.header?.badge || "Employee access control"}
-      title={data?.header?.title || "Employees"}
+      title="Employees"
       description={data?.header?.description || "Approve employees and assign the pages they can use."}
       highlights={[]}
       hideHeaderIntro

@@ -4,6 +4,7 @@ import { createAdminTrip, getAdminTripById, getTripFormData, updateAdminTrip } f
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { dispatchBlockLabel, withComplianceOverride } from "../../utils/complianceOverride";
 import { clashFor, describeBooking } from "../../utils/schedule";
+import { FormField } from "../../components/FormField";
 
 const PRIORITY_OPTIONS = [
   { value: "standard", label: "Standard" },
@@ -11,15 +12,7 @@ const PRIORITY_OPTIONS = [
   { value: "critical", label: "Critical — urgent dispatch" }
 ];
 
-function Field({ label, children, hint }) {
-  return (
-    <div className="af-field">
-      <label className="af-label">{label}</label>
-      {children}
-      {hint && <p className="af-hint">{hint}</p>}
-    </div>
-  );
-}
+const Field = FormField;
 
 export function AdminTripAssignPage() {
   const navigate = useNavigate();

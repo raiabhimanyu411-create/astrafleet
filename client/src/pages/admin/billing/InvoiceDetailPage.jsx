@@ -148,12 +148,12 @@ export function InvoiceDetailPage() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
                 {["draft", "sent", "pending", "overdue", "hold"].map(status => (
                   invoice.paymentStatus !== status && (
-                    <button key={status} className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "0.78rem" }} type="button" onClick={() => handleStatus(status)}>
+                    <button key={status} className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleStatus(status)}>
                       Set {status}
                     </button>
                   )
                 ))}
-                <button className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "0.78rem" }} type="button" onClick={handlePodToggle}>
+                <button className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={handlePodToggle}>
                   {invoice.podVerified ? "Mark POD pending" : "Verify POD"}
                 </button>
               </div>

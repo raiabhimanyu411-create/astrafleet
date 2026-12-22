@@ -308,7 +308,7 @@
 .jb-chip:hover { background: var(--mx-surface-3); }
 .jb-chip.danger:not(.empty) strong { color: var(--mx-danger); }
 .jb-chip.warning:not(.empty) strong { color: var(--mx-warning); }
-.jb-chip.empty { color: var(--mx-text-3); opacity: 0.7; }
+.jb-chip.empty { color: var(--subtle); }
 
 .jb-chip.active {
   border-color: var(--mx-brand);

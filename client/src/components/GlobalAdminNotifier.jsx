@@ -19,6 +19,18 @@ const SEVERITY = {
 };
 
 const MAX_VISIBLE_TOASTS = 3;
+// Old critical alerts the user closed: the opening summary stays hidden until a new one arrives.
+const SEEN_CRITICAL_KEY = "af-dismissed-critical-ids";
+
+function readSeenCritical() {
+  try { return new Set(JSON.parse(localStorage.getItem(SEEN_CRITICAL_KEY) || "[]").map(String)); }
+  catch { return new Set(); }
+}
+
+function rememberSeenCritical(ids) {
+  try { localStorage.setItem(SEEN_CRITICAL_KEY, JSON.stringify(ids.map(String).slice(0, 500))); }
+  catch { /* storage full or blocked: the banner just shows again next time */ }
+}
 const NOTIFICATIONS_URL = "/api/admin/notifications";
 
 function severityOf(item) {
@@ -97,7 +109,7 @@ function Flashbar({ items, onOpen, onAcknowledge, onDismiss }) {
                 <button className="af-flash-btn primary" onClick={() => onAcknowledge(item)} type="button">Acknowledge</button>
               </>
             )}
-            <button className="af-flash-close" aria-label="Dismiss alert" onClick={() => onDismiss(item.toastId)} type="button"><CloseIcon /></button>
+            <button className="af-flash-close" aria-label="Close alert" title="Close: it stays in the bell and on the Alerts page" onClick={() => onDismiss(item.toastId)} type="button"><CloseIcon /></button>
           </div>
         </article>
       ))}
@@ -165,6 +177,7 @@ export function GlobalAdminNotifier() {
   const initialised = useRef(false);
   const activeChatDriverId = useRef(null);
   const toastSequence = useRef(0);
+  const waitingCritical = useRef([]);
   const openRef = useRef(null);
 
   const dismissToast = useCallback((toastId) => {
@@ -172,7 +185,14 @@ export function GlobalAdminNotifier() {
   }, []);
 
   const dismissFlash = useCallback((toastId) => {
-    setFlashes(current => current.filter(item => item.toastId !== toastId));
+    setFlashes(current => {
+      const closed = current.find(item => item.toastId === toastId);
+      if (closed) {
+        const ids = closed.kind === "summary" ? waitingCritical.current : [closed.id];
+        rememberSeenCritical([...ids, ...readSeenCritical()]);
+      }
+      return current.filter(item => item.toastId !== toastId);
+    });
   }, []);
 
   const dismissAllToasts = useCallback(() => setToasts([]), []);
@@ -232,7 +252,11 @@ export function GlobalAdminNotifier() {
         // Critical alerts raised before this page opened: one summary line, not one banner each
         // (a wall of old red banners trains people to ignore them). New ones still get their own banner.
         const waiting = notifications.filter(item => item.type === "danger" && !item.isRead && !item.acknowledged);
-        if (waiting.length === 1) {
+        waitingCritical.current = waiting.map(item => item.id);
+        const seen = readSeenCritical();
+        if (waiting.every(item => seen.has(String(item.id)))) {
+          // Nothing new since the user closed it: the bell and Alerts page still list them.
+        } else if (waiting.length === 1) {
           pushItem({ ...waiting[0], kind: "notification" }, { silent: true });
         } else if (waiting.length > 1) {
           pushItem({

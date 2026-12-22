@@ -33,16 +33,41 @@ function loadVectorLayer() {
   return vectorPromise;
 }
 
-// Adds the base map under a Leaflet map's markers. onError runs when the map cannot load.
+// The free map service has no uptime promise. When it fails, say so on the map instead of leaving a
+// blank grey box: the markers on top still come from our own server and stay correct.
+function showMapNotice(map) {
+  if (map._afMapNotice) return;
+  const notice = L.control({ position: "bottomleft" });
+  notice.onAdd = () => {
+    const box = L.DomUtil.create("div", "af-map-notice");
+    box.setAttribute("role", "status");
+    box.textContent = "Map background is not loading right now. Truck positions and job details are still correct.";
+    return box;
+  };
+  notice.addTo(map);
+  map._afMapNotice = notice;
+}
+
+// Adds the base map under a Leaflet map's markers. onError runs when the map cannot load;
+// without one, a short notice is shown on the map.
 export function addBaseTiles(map, onError) {
   let removed = false;
+  let failed = false;
+  const fail = () => {
+    if (removed || failed) return;
+    failed = true;
+    if (onError) onError();
+    else showMapNotice(map);
+  };
   map.once("unload", () => { removed = true; });
   loadMapConfig().then(async config => {
     if (removed) return;
     if (map.options.maxZoom == null) map.setMaxZoom(config.maxZoom);
     if (config.type === "raster" && config.tileUrl) {
       const layer = L.tileLayer(config.tileUrl, { maxZoom: config.maxZoom, attribution: config.attribution });
-      if (onError) layer.on("tileerror", onError);
+      let tileLoaded = false;
+      layer.on("tileload", () => { tileLoaded = true; });
+      layer.on("tileerror", () => { if (!tileLoaded) fail(); });
       layer.addTo(map);
       return;
     }
@@ -52,10 +77,12 @@ export function addBaseTiles(map, onError) {
     map.attributionControl?.addAttribution(config.attribution);
     // Only a map that never loads counts as failed; later errors (one missing icon or tile) do not.
     const gl = layer.getMaplibreMap?.();
-    if (gl && onError) {
+    if (gl) {
       let loaded = false;
       gl.once("load", () => { loaded = true; });
-      gl.on("error", () => { if (!loaded) onError(); });
+      gl.on("error", () => { if (!loaded) fail(); });
+      // A server that never answers raises no error: give up waiting after 20 seconds.
+      setTimeout(() => { if (!loaded) fail(); }, 20000);
     }
-  }).catch(() => onError?.());
+  }).catch(fail);
 }

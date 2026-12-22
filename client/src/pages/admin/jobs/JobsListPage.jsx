@@ -84,6 +84,11 @@ const TAB_STATUSES = {
   history: ["planned", "loading", "active", "completed", "blocked", "failed", "cancelled"]
 };
 
+const STATUS_LABEL = {
+  planned: "Planned", loading: "Loading", active: "In transit", completed: "Completed",
+  blocked: "Blocked", failed: "Failed", cancelled: "Cancelled"
+};
+
 const STATUS_TONE = {
   planned: "neutral", loading: "warning", active: "success",
   completed: "neutral", blocked: "danger", failed: "danger", cancelled: "neutral"
@@ -766,7 +771,7 @@ export function JobsListPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Jobs control"
+      badge="Jobs"
       title="Jobs"
       highlights={[]}
       hideHeaderIntro
@@ -964,7 +969,8 @@ export function JobsListPage() {
             const chatDriver = chatDrivers.find(driver => Number(driver.id) === Number(job.driverId));
             const chatUnreadCount = Number(chatDriver?.unreadCount || 0);
 
-            const driverStatusLabel = job.driverJobStatus && job.driverJobStatus !== "—"
+            // "unassigned" repeats the "Unassigned" driver name just above, so it is not shown twice.
+            const driverStatusLabel = job.driverJobStatus && !["—", "unassigned"].includes(job.driverJobStatus)
               ? DRIVER_STATUS_LABEL[job.driverJobStatus] || job.driverJobStatus
               : null;
             const driverStatusToneVal = DRIVER_STATUS_TONE[job.driverJobStatus] || "neutral";
@@ -990,15 +996,16 @@ export function JobsListPage() {
                 ].filter(Boolean).join(" ")}
               >
                 {/* ── Collapsed row ── */}
-                <div
-                  className="relay-job-header jb-row"
-                  role="button"
-                  tabIndex={0}
-                  aria-expanded={isExpanded}
-                  onClick={() => toggleExpanded(job.id)}
-                  onKeyDown={e => e.key === "Enter" && toggleExpanded(job.id)}
-                >
-                  <span className={`relay-chevron${isExpanded ? " open" : ""}`} aria-hidden="true">›</span>
+                {/* The whole row toggles on click; keyboard and screen readers use the chevron button
+                    (a role="button" row cannot hold the job-code and action buttons inside it). */}
+                <div className="relay-job-header jb-row" onClick={() => toggleExpanded(job.id)}>
+                  <button
+                    type="button"
+                    className={`relay-chevron${isExpanded ? " open" : ""}`}
+                    aria-expanded={isExpanded}
+                    aria-label={`${isExpanded ? "Hide" : "Show"} details for job ${job.code}`}
+                    onClick={e => { e.stopPropagation(); toggleExpanded(job.id); }}
+                  >›</button>
 
                   <div className="jb-cell jb-job">
                     <button
@@ -1051,7 +1058,7 @@ export function JobsListPage() {
                   </div>
 
                   <div className="jb-cell jb-status">
-                    <span className={`jb-badge ${STATUS_TONE[job.status] || "neutral"}`}>{job.status}</span>
+                    <span className={`jb-badge ${STATUS_TONE[job.status] || "neutral"}`}>{STATUS_LABEL[job.status] || job.status}</span>
                     <span className="jb-flags">
                       {job.priority !== "standard" && <span className={`jb-flag ${PRIORITY_TONE[job.priority] || "neutral"}`}>{job.priority}</span>}
                       {job.missed && <span className="jb-flag danger">Missed</span>}
@@ -1230,7 +1237,7 @@ export function JobsListPage() {
                       <div className="relay-stop-block">
                         <div className="relay-stop-row">
                           <div className="relay-stop-location">
-                            <span className="relay-stop-bubble" style={{ background: "#5F6B7A", fontSize: "0.6rem" }}>C</span>
+                            <span className="relay-stop-bubble" style={{ background: "#5F6B7A", fontSize: "var(--fs-12)" }}>C</span>
                             <div>
                               <strong>{abbrevAddr(job.pickupAddress)}</strong>
                               <small>{job.pickupAddress !== "—" ? job.pickupAddress : "Address not set"}</small>

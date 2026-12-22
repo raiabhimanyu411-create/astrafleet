@@ -4,6 +4,7 @@ import { createInvoice, getBillingFormData, getInvoiceById, updateInvoice } from
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { ukNow } from "../../../utils/ukJobTime";
 import { getSettingsDefaults } from "../../../api/settingsApi";
+import { FormField } from "../../../components/FormField";
 
 const empty = {
   invoice_no: "",
@@ -42,15 +43,7 @@ const VAT_OPTIONS = [
 const treatmentForRate = rate => ({ 20: "standard", 5: "reduced", 0: "zero" })[Number(rate)] || "standard";
 const roundMoney = value => Math.round(Number(value) * 100) / 100;
 
-function Field({ label, children, hint }) {
-  return (
-    <div className="af-field">
-      <label className="af-label">{label}</label>
-      {children}
-      {hint && <p className="af-hint">{hint}</p>}
-    </div>
-  );
-}
+const Field = FormField;
 
 export function InvoiceFormPage() {
   const { id } = useParams();

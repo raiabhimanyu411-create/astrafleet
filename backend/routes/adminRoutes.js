@@ -14,6 +14,7 @@ router.get("/activity", requireAdmin, adminController.getActivityReport);
 router.post("/activity/:id/restore", requireAdmin, adminController.restoreActivityRecord);
 router.get("/employees", requireAdmin, adminController.getEmployees);
 router.patch("/employees/:id/access", requireAdmin, adminController.updateEmployeeAccess);
+router.post("/employees/:id/password", requireAdmin, adminController.resetEmployeePassword);
 router.get("/drivers/chats", requireModuleAccess("drivers"), adminController.getDriverChats);
 router.get("/drivers/:id/messages", requireModuleAccess("drivers"), adminController.getDriverChatMessages);
 router.post("/drivers/:id/messages", requireModuleAccess("drivers"), adminController.sendDriverChatMessage);

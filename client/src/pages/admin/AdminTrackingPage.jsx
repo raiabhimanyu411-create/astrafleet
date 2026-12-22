@@ -180,7 +180,7 @@ export function AdminTrackingPage() {
       ...trucks.map(truck => [
         truck.truck, truck.fleetCode, truck.driver, truck.status, truck.movementState, truck.location,
         truck.latitude, truck.longitude, truck.speedValue, truck.lastPingMinutes, truck.tripCode, truck.etaRaw,
-        [truck.stale ? "Stale ping" : "", truck.etaRisk ? "ETA risk" : "", truck.overspeed ? "Speed risk" : ""].filter(Boolean).join("; ")
+        [truck.stale ? "Location out of date" : "", truck.etaRisk ? "May arrive late" : "", truck.overspeed ? "Speed risk" : ""].filter(Boolean).join("; ")
       ])
     ]);
   }
@@ -428,7 +428,7 @@ export function AdminTrackingPage() {
               ))}
             </ul>
           ) : (
-            !loading && <p className="tk-empty">No stale pings, ETA risks or failed deliveries right now.</p>
+            !loading && <p className="tk-empty">No out-of-date locations, late arrivals or failed deliveries right now.</p>
           )}
         </div>
       </section>

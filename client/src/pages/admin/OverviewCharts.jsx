@@ -10,7 +10,7 @@ export const STATUS_COLORS = {
   warning: "#B45309",
   danger: "#C62828",
   info: "#0F6CBD",
-  neutral: "#8C959F"
+  neutral: "#656D76"
 };
 
 export const SERIES = [STATUS_COLORS.primary, STATUS_COLORS.neutral];
