@@ -1,29 +1,61 @@
 import L from "leaflet";
 import api from "../api/axios";
 
-// The tile provider (and its key) is set on the server in MAP_TILE_URL, shared with the driver app.
+// The base map is set on the server (GET /api/map/config), shared with the driver app:
+// OpenFreeMap vector map by default, or raster tiles when MAP_TILE_URL is set.
 const FALLBACK = {
-  tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
+  type: "vector",
+  styleUrl: "https://tiles.openfreemap.org/styles/liberty",
+  attribution: '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a> Data from &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
   maxZoom: 19
 };
 
 let configPromise = null;
-function loadTileConfig() {
+function loadMapConfig() {
   configPromise ||= api.get("/api/map/config")
-    .then(res => (res.data?.tileUrl ? res.data : FALLBACK))
+    .then(res => (res.data?.styleUrl || res.data?.tileUrl ? res.data : FALLBACK))
     .catch(() => { configPromise = null; return FALLBACK; });
   return configPromise;
 }
 
-// Adds the base map to a Leaflet map once the tile settings are known. onError runs when tiles fail.
+// MapLibre is large, so it loads only when a page shows a vector map.
+let vectorPromise = null;
+function loadVectorLayer() {
+  vectorPromise ||= Promise.all([
+    import("maplibre-gl"),
+    import("maplibre-gl/dist/maplibre-gl-worker.mjs?url"),
+    import("maplibre-gl/dist/maplibre-gl.css")
+  ]).then(async ([maplibre, worker]) => {
+    (maplibre.setWorkerUrl || maplibre.default?.setWorkerUrl)?.(worker.default);
+    const { maplibreGL } = await import("@maplibre/maplibre-gl-leaflet");
+    return maplibreGL;
+  }).catch(error => { vectorPromise = null; throw error; });
+  return vectorPromise;
+}
+
+// Adds the base map under a Leaflet map's markers. onError runs when the map cannot load.
 export function addBaseTiles(map, onError) {
   let removed = false;
   map.once("unload", () => { removed = true; });
-  loadTileConfig().then(({ tileUrl, attribution, maxZoom }) => {
+  loadMapConfig().then(async config => {
     if (removed) return;
-    const layer = L.tileLayer(tileUrl, { maxZoom, attribution });
-    if (onError) layer.on("tileerror", onError);
-    layer.addTo(map);
-  });
+    if (map.options.maxZoom == null) map.setMaxZoom(config.maxZoom);
+    if (config.type === "raster" && config.tileUrl) {
+      const layer = L.tileLayer(config.tileUrl, { maxZoom: config.maxZoom, attribution: config.attribution });
+      if (onError) layer.on("tileerror", onError);
+      layer.addTo(map);
+      return;
+    }
+    const maplibreGL = await loadVectorLayer();
+    if (removed) return;
+    const layer = maplibreGL({ style: config.styleUrl, attributionControl: false }).addTo(map);
+    map.attributionControl?.addAttribution(config.attribution);
+    // Only a map that never loads counts as failed; later errors (one missing icon or tile) do not.
+    const gl = layer.getMaplibreMap?.();
+    if (gl && onError) {
+      let loaded = false;
+      gl.once("load", () => { loaded = true; });
+      gl.on("error", () => { if (!loaded) onError(); });
+    }
+  }).catch(() => onError?.());
 }

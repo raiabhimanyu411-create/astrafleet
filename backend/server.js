@@ -45,7 +45,7 @@ app.use(helmet({
       "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
       "img-src": ["'self'", "data:", "blob:", ...mapTileOrigins()],
-      "connect-src": ["'self'", "ws:", "wss:"],
+      "connect-src": ["'self'", "ws:", "wss:", ...mapTileOrigins()],
       "worker-src": ["'self'", "blob:"],
       "frame-src": ["'self'", "blob:", "data:"],
       "object-src": ["'none'"],
@@ -77,11 +77,10 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// Map tiles for the web pages and the driver app. Public: a map can load before login, and a tile
-// key is a browser key that every map client sees anyway.
+// Base map for the web pages and the driver app: { type: "vector", styleUrl } (MapLibre style) or
+// { type: "raster", tileUrl }. Public: it holds no secret a map client would not see anyway.
 app.get("/api/map/config", (_req, res) => {
-  const { configured, tileUrl, attribution, maxZoom } = mapTileConfig();
-  res.set("Cache-Control", "public, max-age=300").json({ configured, tileUrl, attribution, maxZoom });
+  res.set("Cache-Control", "public, max-age=300").json(mapTileConfig());
 });
 
 app.use("/api/auth", authRoutes);
