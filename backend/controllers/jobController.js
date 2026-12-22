@@ -2642,7 +2642,8 @@ exports.replaceJobVehicle = async (req, res) => {
     const [[oldVehicle]] = await conn.query(`SELECT registration_number FROM vehicles WHERE id = ?`, [job.vehicle_id]);
 
     await conn.query(`UPDATE trips SET vehicle_id = ? WHERE id = ? AND deleted_at IS NULL`, [newVehicleId, id]);
-    await conn.query(`UPDATE vehicles SET status = 'planned' WHERE id = ?`, [newVehicleId]);
+    // The replacement takes over this job as it stands: on the road (in transit) or still planned.
+    await bookVehicle(conn, newVehicleId, job.dispatch_status, id);
     await conn.query(`UPDATE vehicles SET status = 'maintenance' WHERE id = ?`, [job.vehicle_id]);
 
     const reportedBy = req.sessionUser?.name || "Dispatch";

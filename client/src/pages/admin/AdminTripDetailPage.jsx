@@ -2,9 +2,19 @@ import { useEffect, useState } from "react";
 import { withComplianceOverride } from "../../utils/complianceOverride";
 import { useNavigate, useParams } from "react-router-dom";
 import { deleteAdminTrip, getAdminTripById, updateAdminTripStatus } from "../../api/adminApi";
+import { confirmDialog } from "../../components/AppDialog";
 import { DeleteReasonModal } from "../../components/DeleteReasonModal";
 import { StatusPill } from "../../components/StatusPill";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
+
+const STATUS_OPTIONS = [
+  ["planned", "Planned"],
+  ["loading", "Loading"],
+  ["active", "In transit"],
+  ["blocked", "Blocked"],
+  ["completed", "Completed"]
+];
+const statusLabel = (value) => STATUS_OPTIONS.find(([key]) => key === value)?.[1] || value;
 
 function DetailBlock({ label, value }) {
   return (
@@ -25,6 +35,7 @@ export function AdminTripDetailPage() {
   const [actionError, setActionError] = useState("");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [nextStatus, setNextStatus] = useState("");
 
   function loadTrip() {
     setLoading(true);
@@ -40,6 +51,14 @@ export function AdminTripDetailPage() {
 
   async function handleStatus(status) {
     setActionError("");
+    const ok = await confirmDialog({
+      title: `Change ${trip.tripCode} to ${statusLabel(status)}?`,
+      message: "Normally the driver app moves the job on. Change it by hand only to correct a mistake.",
+      confirmLabel: `Change to ${statusLabel(status)}`,
+      tone: status === "blocked" ? "danger" : "primary"
+    });
+    if (!ok) return;
+    setNextStatus("");
     try {
       await withComplianceOverride(extra => updateAdminTripStatus(id, { status, ...extra }));
       loadTrip();
@@ -111,7 +130,7 @@ export function AdminTripDetailPage() {
                   {trip.clientName && <p className="af-sub">Client: <strong>{trip.clientName}</strong></p>}
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8 }}>
-                  <StatusPill tone={trip.tone}>{trip.status}</StatusPill>
+                  <StatusPill tone={trip.tone}>{statusLabel(trip.status)}</StatusPill>
                   {trip.priority && trip.priority !== "standard" && (
                     <StatusPill tone={trip.priority === "critical" ? "danger" : "warning"}>
                       {trip.priority}
@@ -119,20 +138,22 @@ export function AdminTripDetailPage() {
                   )}
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                {["planned", "loading", "active", "blocked", "completed"].map(status => (
-                  trip.status !== status && (
-                    <button
-                      key={status}
-                      className="header-action-button"
-                      style={{ height: 30, padding: "0 10px", fontSize: "0.78rem" }}
-                      type="button"
-                      onClick={() => handleStatus(status)}
-                    >
-                      Set {status}
-                    </button>
-                  )
-                ))}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12 }}>
+                <select
+                  className="af-select"
+                  aria-label="Change trip status"
+                  style={{ width: "auto", minWidth: 180 }}
+                  value={nextStatus}
+                  onChange={e => setNextStatus(e.target.value)}
+                >
+                  <option value="">Change status…</option>
+                  {STATUS_OPTIONS.filter(([key]) => key !== trip.status).map(([key, label]) => (
+                    <option key={key} value={key}>{label}</option>
+                  ))}
+                </select>
+                <button className="header-action-button" type="button" disabled={!nextStatus} onClick={() => handleStatus(nextStatus)}>
+                  Change
+                </button>
               </div>
               {actionError && (
                 <div className="state-card error" style={{ marginTop: 12 }}>

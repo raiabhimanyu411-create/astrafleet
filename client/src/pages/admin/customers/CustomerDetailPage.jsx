@@ -103,7 +103,7 @@ export function CustomerDetailPage() {
               </div>
 
               {data.trips.length === 0 ? (
-                <p style={{ color: "#8C8C94", fontSize: "0.86rem", margin: 0 }}>No trips found for this customer.</p>
+                <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No trips found for this customer.</p>
               ) : (
                 <div className="data-rows">
                   {data.trips.map(t => (
@@ -142,7 +142,7 @@ export function CustomerDetailPage() {
               </div>
 
               {data.invoices.length === 0 ? (
-                <p style={{ color: "#8C8C94", fontSize: "0.86rem", margin: 0 }}>No invoices found for this customer.</p>
+                <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No invoices found for this customer.</p>
               ) : (
                 <div className="data-rows">
                   {data.invoices.map(inv => (

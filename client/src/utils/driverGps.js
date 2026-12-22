@@ -10,15 +10,15 @@ export function gpsErrorMessage(error) {
   }
 
   if (error?.code === 1) {
-    return "GPS permission denied. Please allow location access to use the driver panel.";
+    return "Location is off. Allow location for this site in your browser settings.";
   }
 
   if (error?.code === 2) {
-    return "GPS is unavailable. Please turn on device location services and try again.";
+    return "Location is unavailable. Turn on location on your phone.";
   }
 
   if (error?.code === 3) {
-    return "GPS request timed out. Please check location services and try again.";
+    return "Could not get your location. Check location is on and try again.";
   }
 
   return "GPS access is required for driver tracking.";

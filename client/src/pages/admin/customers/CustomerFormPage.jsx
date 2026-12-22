@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { createCustomer, getCustomerById, updateCustomer } from "../../../api/customerApi";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
+import { FormField } from "../../../components/FormField";
 
 const PAYMENT_TERMS = [
   { value: 7,  label: "Net 7 days" },
@@ -12,15 +13,7 @@ const PAYMENT_TERMS = [
   { value: 90, label: "Net 90 days" }
 ];
 
-function Field({ label, hint, children }) {
-  return (
-    <div className="af-field">
-      <label className="af-label">{label}</label>
-      {children}
-      {hint && <p className="af-hint">{hint}</p>}
-    </div>
-  );
-}
+const Field = FormField;
 
 const empty = {
   company_name: "", contact_name: "", email: "", phone: "",

@@ -1,5 +1,6 @@
 const { cleanMaintenanceHistory, maintenanceCostRows } = require("../utils/maintenanceHistory");
 const db = require("../db/connection");
+const { returnTrailerToRoad, returnVehicleToRoad } = require("../utils/assetStatus");
 const { logActivity } = require("../utils/auditLogger");
 const { dateFieldError, optionalMoney, ukDaysUntil, ukDisplayDate } = require("../utils/maintenanceDates");
 const { extractDocumentFields } = require("../utils/documentExtraction");
@@ -1878,9 +1879,9 @@ async function applyCompletedMaintenance(job, completion = {}) {
     }
   }
   if (job.trailer_id || job.asset_type === "trailer") {
-    await db.query(`UPDATE trailers SET status='available' WHERE id=? AND status='maintenance'`, [job.trailer_id]);
+    await returnTrailerToRoad(db, job.trailer_id);
   } else {
-    await db.query(`UPDATE vehicles SET status='available' WHERE id=? AND status='maintenance'`, [job.vehicle_id]);
+    await returnVehicleToRoad(db, job.vehicle_id);
   }
   return { finalCost, completionNotes, serviceDate, nextDueDate, completedMileageKm, nextDueMileageKm, billAmountGbp };
 }
@@ -3337,7 +3338,7 @@ exports.markVehicleInspectionDone = async (req, res) => {
         [vehicleId, vehicleId]
       );
       if (Number(open.defects || 0) === 0 && Number(open.jobs || 0) === 0) {
-        await db.query(`UPDATE vehicles SET status='available' WHERE id=? AND status IN ('maintenance','stopped')`, [vehicleId]);
+        await returnVehicleToRoad(db, vehicleId, ["maintenance", "stopped"]);
       }
     }
 
@@ -4013,8 +4014,8 @@ exports.updateJob = async (req, res) => {
         [assetId, id]
       );
       if (Number(open.count || 0) === 0) {
-        const table = job.asset_type === "trailer" ? "trailers" : "vehicles";
-        await db.query(`UPDATE ${table} SET status='available' WHERE id=? AND status='maintenance'`, [assetId]);
+        if (job.asset_type === "trailer") await returnTrailerToRoad(db, assetId);
+        else await returnVehicleToRoad(db, assetId);
       }
     }
     await setAssetWorkshopStatus(job.asset_type, assetId, job.status);
@@ -4117,9 +4118,9 @@ exports.completeJob = async (req, res) => {
     );
     if (Number(open.count || 0) === 0) {
       if (job.trailer_id || job.asset_type === "trailer") {
-        await db.query(`UPDATE trailers SET status='available' WHERE id=? AND status='maintenance'`, [job.trailer_id]);
+        await returnTrailerToRoad(db, job.trailer_id);
       } else {
-        await db.query(`UPDATE vehicles SET status='available' WHERE id=? AND status='maintenance'`, [job.vehicle_id]);
+        await returnVehicleToRoad(db, job.vehicle_id);
       }
     }
     res.json({ message: "Maintenance job completed." });
@@ -4359,10 +4360,9 @@ exports.setVorStatus = async (req, res) => {
         `UPDATE vor_history SET actual_return_date=? WHERE asset_type=? AND asset_id=? AND actual_return_date IS NULL`,
         [ukDateKey(), assetType, assetNumericId]
       );
-      await db.query(
-        `UPDATE ${table} SET status='available', vor_reason=NULL, vor_marked_at=NULL, vor_till=NULL WHERE id=? AND status IN ('maintenance','stopped')`,
-        [assetNumericId]
-      );
+      await db.query(`UPDATE ${table} SET vor_reason=NULL, vor_marked_at=NULL, vor_till=NULL WHERE id=?`, [assetNumericId]);
+      if (assetType === "trailer") await returnTrailerToRoad(db, assetNumericId);
+      else await returnVehicleToRoad(db, assetNumericId, ["maintenance", "stopped"]);
       return res.json({ message: "Vehicle marked back on road." });
     }
 

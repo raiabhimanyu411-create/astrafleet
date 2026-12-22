@@ -59,13 +59,20 @@ export function AdminBillingPage() {
     });
   }, [data, dateFrom, dateTo, pod, queue, search, status]);
 
+  // Plain words for the money cards the server sends (the server labels stay as they are).
+  const AMOUNT_WORDING = {
+    "Total billed": ["Total invoiced", "Drafts included"],
+    Collected: ["Paid to us", "Payments received"],
+    Outstanding: ["Still owed", "Sent, minus payments"],
+    "POD risk": ["Owed, no POD yet", "Still owed, no POD"]
+  };
   const workflow = useMemo(() => {
     const rows = data?.invoices || [];
     return [
-      { label: "Draft", value: rows.filter(inv => inv.status === "draft").length, tone: "neutral" },
-      { label: "Ready to send", value: rows.filter(inv => inv.podVerified && ["draft", "pending"].includes(inv.status)).length, tone: "success" },
-      { label: "POD needed", value: rows.filter(inv => !inv.podVerified).length, tone: "warning" },
-      { label: "Payment risk", value: rows.filter(inv => ["overdue", "hold"].includes(inv.status)).length, tone: "danger" }
+      { label: "Draft", value: rows.filter(inv => inv.status === "draft").length, description: "Not sent yet", tone: "neutral" },
+      { label: "Ready to send", value: rows.filter(inv => inv.podVerified && ["draft", "pending"].includes(inv.status)).length, description: "POD checked", tone: "success" },
+      { label: "POD needed", value: rows.filter(inv => !inv.podVerified).length, description: "No POD yet", tone: "warning" },
+      { label: "Payment risk", value: rows.filter(inv => ["overdue", "hold"].includes(inv.status)).length, description: "Overdue or on hold", tone: "danger" }
     ];
   }, [data]);
   const selectedInvoice = invoices.find(item => item.id === selectedInvoiceId) || invoices[0] || null;
@@ -144,11 +151,8 @@ export function AdminBillingPage() {
   return (
     <AdminWorkspaceLayout
       badge={data?.header?.badge || "Invoicing & billing"}
-      title={data?.header?.title || "Freight invoices and POD billing"}
-      description={
-        data?.header?.description ||
-        "Manage invoice generation, POD-linked billing, and payment status tracking in pound sterling."
-      }
+      title="Invoices"
+      description="Create invoices, check proof of delivery and see what customers still owe."
       highlights={[]}
       className="billing-page-shell"
     >
@@ -178,16 +182,16 @@ export function AdminBillingPage() {
             if (item.label === "POD needed") { setStatus(""); setPod(""); setQueue("pod"); }
             if (item.label === "Payment risk") { setStatus(""); setPod(""); setQueue("risk"); }
           }}>
-            <span>{item.label}</span><strong>{item.value}</strong><small>{item.description || "Invoice workflow"}</small>
+            <span>{AMOUNT_WORDING[item.label]?.[0] || item.label}</span><strong>{item.value}</strong><small>{AMOUNT_WORDING[item.label]?.[1] || item.description}</small>
           </button>
         ))}
       </section>
 
       {(data?.blockers || []).length > 0 && (
         <section className="billing-exception-bar">
-          <div><span className="card-label">Billing exceptions</span><strong>{data.blockers.length} Items need review</strong></div>
+          <div><span className="card-label">Needs attention</span><strong>{data.blockers.length} {data.blockers.length === 1 ? "item" : "items"} to check</strong></div>
           <div className="billing-exception-list">{data.blockers.map(item => <span key={item.title}>{item.title}</span>)}</div>
-          <button className="header-action-button" type="button" onClick={() => setStatus("hold")}>Review exceptions</button>
+          <button className="header-action-button" type="button" onClick={() => navigate("/admin/billing/new")}>Create invoice</button>
         </section>
       )}
 
@@ -198,7 +202,7 @@ export function AdminBillingPage() {
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
-        <select className="af-select" value={status} onChange={e => { setStatus(e.target.value); setQueue(""); }}>
+        <select aria-label="Invoice status" className="af-select" value={status} onChange={e => { setStatus(e.target.value); setQueue(""); }}>
           <option value="">All statuses</option>
           <option value="draft">Draft</option>
           <option value="sent">Sent</option>
@@ -207,20 +211,20 @@ export function AdminBillingPage() {
           <option value="paid">Paid</option>
           <option value="hold">Hold</option>
         </select>
-        <select className="af-select" value={pod} onChange={e => { setPod(e.target.value); setQueue(""); }}>
+        <select aria-label="POD status" className="af-select" value={pod} onChange={e => { setPod(e.target.value); setQueue(""); }}>
           <option value="">All POD states</option>
           <option value="verified">POD Verified</option>
           <option value="pending">POD Pending</option>
         </select>
-        <input className="af-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
-        <input className="af-input" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} />
+        <input aria-label="From date" className="af-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
+        <input aria-label="To date" className="af-input" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} />
         <button className="header-action-button" type="button" onClick={clearFilters} disabled={!hasFilters}>Clear filters</button>
       </section>
 
       <section className="billing-workbench">
         <article className="content-card billing-register-panel">
-          <div className="section-head"><div><span className="card-label">Invoice register</span><h2>Customer receivables</h2></div><StatusPill tone="neutral">{invoices.length} visible</StatusPill></div>
-          <div className="billing-register-head"><span>Invoice and customer</span><span>Gross / balance</span><span>Due and POD</span><span>Status</span></div>
+          <div className="section-head"><div><span className="card-label">Invoices</span><h2>All invoices</h2></div><StatusPill tone="neutral">{invoices.length} visible</StatusPill></div>
+          <div className="billing-register-head"><span>Invoice and customer</span><span>Amount / still owed</span><span>Due and POD</span><span>Status</span></div>
           <div className="billing-register-list">
             {invoices.map(item => (
               <button className={`billing-register-item${item.id === selectedInvoice?.id ? " active" : ""}`} key={item.id} type="button" onClick={() => setSelectedInvoiceId(item.id)}>

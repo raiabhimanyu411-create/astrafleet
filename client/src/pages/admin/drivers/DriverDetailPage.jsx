@@ -55,7 +55,7 @@ export function DriverDetailPage() {
                 <span className="card-label">Driver profile</span>
                 <h2 style={{ margin: "6px 0 4px", fontSize: "1.3rem" }}>{data.fullName}</h2>
               </div>
-              <span style={{ fontSize: "0.78rem", color: "#8C8C94" }}>Since {data.since}</span>
+              <span style={{ fontSize: "var(--fs-12)", color: "var(--subtle)" }}>Since {data.since}</span>
             </div>
 
             <div className="detail-grid">

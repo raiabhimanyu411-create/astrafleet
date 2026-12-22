@@ -41,6 +41,18 @@ function exportCsv(name, rows) {
   URL.revokeObjectURL(url);
 }
 
+// Plain words for the cards the server sends (the server labels stay as they are).
+const FINANCE_WORDING = {
+  "Total invoices": ["Invoices", "All invoices, drafts included"],
+  Overdue: ["Overdue invoices", "Past the due date, not paid"],
+  "Pending collection": ["Waiting for payment", "Pending or sent, not overdue yet"],
+  Settled: ["Paid invoices", "Fully paid"],
+  "Receivable open": ["Customers owe us", "Sent invoices minus payments received"],
+  "Payable open": ["We owe suppliers", "Supplier payments not yet made"],
+  "Net cash position": ["Difference", "What we are owed minus what we owe"],
+  "Overdue exposure": ["Overdue amount", "Still owed on overdue invoices"]
+};
+
 export function AdminFinancePage() {
   const { data, error, loading, refetch } = usePanelData("/api/admin/finance");
   const navigate = useNavigate();
@@ -166,11 +178,8 @@ export function AdminFinancePage() {
   return (
     <AdminWorkspaceLayout
       badge={data?.header?.badge || "Finance management"}
-      title={data?.header?.title || "Collections, payouts and cash position"}
-      description={
-        data?.header?.description ||
-        "Track collections follow-up, vendor payouts, cash flow, and overdue controls in pound sterling."
-      }
+      title="Money in and out"
+      description="What customers owe us, what we owe suppliers, and what is overdue."
       highlights={data?.highlights || []}
     >
       <div className="finance-command-bar">
@@ -191,9 +200,9 @@ export function AdminFinancePage() {
       <section className="billing-command-strip finance-metrics" aria-label="Finance overview">
         {[...(data?.stats || []), ...(data?.cashPosition || [])].map((item) => (
           <div className={`billing-command-item ${item.tone || "neutral"}`} key={item.label}>
-            <span>{item.label}</span>
+            <span>{FINANCE_WORDING[item.label]?.[0] || item.label}</span>
             <strong>{item.value}</strong>
-            <small>{item.description}</small>
+            <small>{FINANCE_WORDING[item.label]?.[1] || item.description}</small>
           </div>
         ))}
       </section>
@@ -205,7 +214,7 @@ export function AdminFinancePage() {
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
-        <select className="af-select" value={invoiceStatus} onChange={e => setInvoiceStatus(e.target.value)}>
+        <select aria-label="Invoice status" className="af-select" value={invoiceStatus} onChange={e => setInvoiceStatus(e.target.value)}>
           <option value="">All invoice statuses</option>
           <option value="draft">Draft</option>
           <option value="sent">Sent</option>
@@ -214,25 +223,24 @@ export function AdminFinancePage() {
           <option value="paid">Paid</option>
           <option value="hold">Hold</option>
         </select>
-        <select className="af-select" value={payoutStatus} onChange={e => setPayoutStatus(e.target.value)}>
+        <select aria-label="Payout status" className="af-select" value={payoutStatus} onChange={e => setPayoutStatus(e.target.value)}>
           <option value="">All payout statuses</option>
           <option value="scheduled">Scheduled</option>
           <option value="processing">Processing</option>
           <option value="paid">Paid</option>
           <option value="hold">Hold</option>
         </select>
-        <input className="af-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
-        <input className="af-input" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} />
+        <input aria-label="From date" className="af-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
+        <input aria-label="To date" className="af-input" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} />
       </section>
 
       <section className="content-grid finance-stack">
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Collection follow-up</span>
-              <h2>Customer receivables</h2>
+              <span className="card-label">Money in</span>
+              <h2>Customers who still owe us</h2>
             </div>
-            <StatusPill tone="warning">Pound collections</StatusPill>
           </div>
 
           <div className="finance-table-shell">
@@ -284,10 +292,9 @@ export function AdminFinancePage() {
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Vendor payouts</span>
-              <h2>Outgoing settlement queue</h2>
+              <span className="card-label">Money out</span>
+              <h2>Supplier payments</h2>
             </div>
-            <StatusPill tone="neutral">Treasury desk</StatusPill>
           </div>
 
           <div className="finance-table-shell">

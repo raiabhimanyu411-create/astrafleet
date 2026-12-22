@@ -2261,7 +2261,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
     <span key="missed" className="excel-legend-status" style={{ color: "#C62828", fontWeight: 700 }}>! Missed</span>,
     <span key="divider" className="excel-legend-divider" aria-hidden="true" />,
     ...Object.entries(EVENT_COLORS).map(([code, { bg, label }]) => (
-      <span key={code} className="excel-legend-chip" style={{ "--chip-accent": bg }} title={label}><i />{code}</span>
+      <span key={code} className="excel-legend-chip" style={{ "--chip-accent": bg }}><i /><strong>{code}</strong>{label !== code && <span>{label}</span>}</span>
     ))
   ];
 
@@ -2297,7 +2297,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
             type="button"
             onClick={() => setIsFullscreen((current) => !current)}
           >
-            {isFullscreen ? "✕ Exit Full Screen" : "⛶ Full Screen"}
+            {isFullscreen ? "✕ Exit full screen" : "⛶ Full screen"}
           </button>
         </div>
         <div className="schedule-legend-chips" aria-label="Maintenance schedule legend">
@@ -2895,38 +2895,46 @@ export function AdminMaintenancePage() {
   }
 
   const findStat = (items, label) => (items || []).find((item) => item.label === label);
+  const notRoadLegalItems = findStat(data?.stats, "Not road-legal")?.items || [];
+  const offRoadItems = (data?.plannerRows || []).filter((row) => ["maintenance", "stopped"].includes(row.status));
+  // This page counts trucks and trailers together; Overview and Vehicles count trucks only. Say which.
+  const splitByType = (items) => {
+    const trailers = items.filter((item) => item.assetType === "trailer").length;
+    const trucks = items.length - trailers;
+    if (!items.length) return "";
+    return `${trucks} truck${trucks === 1 ? "" : "s"} · ${trailers} trailer${trailers === 1 ? "" : "s"}`;
+  };
   const primaryCards = [
     {
       key: "offroad",
       label: "Off road",
-      value: findStat(data?.stats, "Vehicles off road")?.value ?? 0,
-      note: "Vehicles unavailable because of maintenance or stopped status",
-      tone: Number(findStat(data?.stats, "Vehicles off road")?.value || 0) > 0 ? "danger" : "success"
+      value: offRoadItems.length,
+      split: splitByType(offRoadItems),
+      note: "Unavailable because of maintenance or stopped status",
+      tone: offRoadItems.length > 0 ? "danger" : "success"
     },
     {
       key: "notlegal",
       label: "Not road-legal",
-      value: findStat(data?.stats, "Not road-legal")?.value ?? 0,
+      value: notRoadLegalItems.length,
+      split: splitByType(notRoadLegalItems),
       note: "Not off road, but must not be dispatched: MOT, insurance, road tax, PMI or serious defect",
-      tone: Number(findStat(data?.stats, "Not road-legal")?.value || 0) > 0 ? "danger" : "success"
+      tone: notRoadLegalItems.length > 0 ? "danger" : "success"
     }
   ];
-  const notRoadLegalItems = findStat(data?.stats, "Not road-legal")?.items || [];
-
-  const offRoadItems = (data?.plannerRows || []).filter((row) => ["maintenance", "stopped"].includes(row.status));
 
   const maintenanceViews = [
-    { id: "annual", label: "Annual Schedule" },
-    { id: "fleet", label: "Fleet Checks" },
+    { id: "annual", label: "Annual schedule" },
+    { id: "fleet", label: "Fleet checks" },
     { id: "compliance", label: "DVSA Compliance" },
-    { id: "assets", label: "Parts & Tyres" },
-    { id: "records", label: "History & Docs" }
+    { id: "assets", label: "Parts & tyres" },
+    { id: "records", label: "History & docs" }
   ];
 
   return (
     <AdminWorkspaceLayout
       badge={data?.header?.badge || "Maintenance planner"}
-      title={data?.header?.title || "Fleet maintenance portal"}
+      title="Maintenance"
       description={data?.header?.description || "Plan services, inspections, defects, and workshop work from live fleet data."}
       highlights={[]}
       hideHeaderIntro
@@ -2950,6 +2958,7 @@ export function AdminMaintenancePage() {
             >
               <span>{card.label}</span>
               <strong>{card.value}</strong>
+              {card.split && <small className="maintenance-summary-split">{card.split}</small>}
               <p>{card.note}</p>
             </article>
           ))}
@@ -2964,10 +2973,10 @@ export function AdminMaintenancePage() {
               setShowModal(true);
             }}
           >
-            + Add Maintenance
+            + Add maintenance
           </button>
-          <button className="header-action-button danger" type="button" onClick={() => setShowBreakdownModal(true)}>Report Breakdown</button>
-          <button className="header-action-button" type="button" onClick={() => setShowVorModal(true)}>VOR</button>
+          <button className="header-action-button danger" type="button" onClick={() => setShowBreakdownModal(true)}>Report breakdown</button>
+          <button className="header-action-button" type="button" onClick={() => setShowVorModal(true)}>Mark off road (VOR)</button>
           <button
             className="header-action-button"
             type="button"
@@ -2976,8 +2985,8 @@ export function AdminMaintenancePage() {
           >
             {savingAction === "fleet-refresh" ? "Refreshing..." : "Refresh"}
           </button>
-          <button className="header-action-button" type="button" onClick={() => setShowExportModal(true)}>Export Schedule</button>
-          <button className="header-action-button" type="button" onClick={() => navigate("/admin/vehicles")}>Vehicle Register</button>
+          <button className="header-action-button" type="button" onClick={() => setShowExportModal(true)}>Export schedule</button>
+          <button className="header-action-button" type="button" onClick={() => navigate("/admin/vehicles")}>Vehicle register</button>
         </div>
       </div>
 

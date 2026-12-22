@@ -3,18 +3,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import { createVehicle, getVehicleById, updateVehicle } from "../../../api/vehicleApi";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { getSettingsDefaults } from "../../../api/settingsApi";
+import { FormField } from "../../../components/FormField";
 
-function Field({ label, hint, required, children }) {
-  return (
-    <div className="af-field">
-      <label className="af-label">
-        {label}{required && <span style={{ color: "#C62828" }}> *</span>}
-      </label>
-      {children}
-      {hint && <p className="af-hint">{hint}</p>}
-    </div>
-  );
-}
+const Field = FormField;
 
 const TRUCK_TYPES = [
   "Rigid HGV", "Articulated HGV", "Curtainsider", "Flatbed",

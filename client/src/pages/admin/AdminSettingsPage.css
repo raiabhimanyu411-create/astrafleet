@@ -32,8 +32,8 @@
   display: grid;
   gap: 20px;
   width: 100%;
-  max-width: 920px;
-  margin: 0 auto;
+  max-width: 1080px;
+  margin: 0; /* left-aligned like every other page */
   padding-bottom: 88px; /* room for the save bar */
   color: var(--mx-text);
 }

@@ -89,6 +89,7 @@ export function HomePage() {
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -311,7 +312,11 @@ export function HomePage() {
             <div className="ln-field">
               <div className="ln-label-row">
                 <label htmlFor="lp-password">Password</label>
-                {isLogin && <a className="ln-link" href="#">Forgot password?</a>}
+                {isLogin && (
+                  <button type="button" className="ln-link" aria-expanded={forgotOpen} aria-controls="lp-forgot" onClick={() => setForgotOpen((v) => !v)}>
+                    Forgot password?
+                  </button>
+                )}
               </div>
               <div className="ln-password">
                 <input
@@ -331,6 +336,11 @@ export function HomePage() {
                 <IconEye show={showPass} onClick={() => setShowPass(!showPass)} />
               </div>
               {capsLock && <p className="ln-caps" id="lp-caps">Caps Lock is on</p>}
+              {isLogin && forgotOpen && (
+                <p className="ln-forgot" id="lp-forgot" role="status">
+                  Office staff: ask your admin to reset it from the Employees page. Drivers: ask your transport office.
+                </p>
+              )}
             </div>
 
             {error && (

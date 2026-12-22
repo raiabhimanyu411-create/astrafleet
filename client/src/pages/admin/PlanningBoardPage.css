@@ -7,7 +7,7 @@
 .pb-page { display: grid; gap: 20px; min-width: 0; color: var(--text); font-size: var(--fs-14); }
 
 .pb-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.pb-head h1 { margin: 0; font-size: var(--fs-28); font-weight: 700; letter-spacing: -0.02em; }
+.pb-head h1 { margin: 0; font-size: 20px; /* same page-title size as every other page */ font-weight: 700; letter-spacing: -0.02em; }
 .pb-head p { margin: 6px 0 0; color: var(--text-soft); }
 .pb-hint { color: var(--muted); font-size: var(--fs-13); }
 
@@ -179,7 +179,8 @@
 }
 .pb-guide strong { color: var(--text); }
 .pb-guide .pb-guide-note { flex: 1 1 360px; color: var(--muted); }
-.pb-guide-close { margin-left: auto; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.pb-guide .pb-guide-close-item { margin-left: auto; }
+.pb-guide-close { padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 
 .pb-noday { padding: 28px 24px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); }
 .pb-noday strong { font-size: var(--fs-16, 16px); }

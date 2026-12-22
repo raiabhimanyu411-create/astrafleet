@@ -5,13 +5,20 @@
 const OPEN_JOB = `deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`;
 const BUSY_FIRST = `ORDER BY dispatch_status='active' DESC, dispatch_status='loading' DESC LIMIT 1`;
 
+// The busiest other open job on this truck / trailer (active first), ignoring tripId.
+async function busiestOtherJob(conn, column, assetId, tripId) {
+  const [[other]] = await conn.query(
+    `SELECT dispatch_status FROM trips WHERE ${column}=? AND id<>? AND ${OPEN_JOB} ${BUSY_FIRST}`,
+    [assetId, tripId || 0]
+  );
+  return other?.dispatch_status || null;
+}
+const vehicleStatusFor = busiest => (!busiest ? "available" : busiest === "active" ? "in_transit" : "planned");
+const trailerStatusFor = busiest => (!busiest ? "available" : ["active", "loading"].includes(busiest) ? "in_use" : "planned");
+
 async function releaseVehicle(conn, vehicleId, tripId) {
   if (!vehicleId) return;
-  const [[other]] = await conn.query(
-    `SELECT dispatch_status FROM trips WHERE vehicle_id=? AND id<>? AND ${OPEN_JOB} ${BUSY_FIRST}`,
-    [vehicleId, tripId || 0]
-  );
-  const next = !other ? "available" : other.dispatch_status === "active" ? "in_transit" : "planned";
+  const next = vehicleStatusFor(await busiestOtherJob(conn, "vehicle_id", vehicleId, tripId));
   await conn.query(
     `UPDATE vehicles SET status=? WHERE id=? AND status NOT IN ('maintenance','stopped')`,
     [next, vehicleId]
@@ -20,27 +27,49 @@ async function releaseVehicle(conn, vehicleId, tripId) {
 
 async function releaseTrailer(conn, trailerId, tripId) {
   if (!trailerId) return;
-  const [[other]] = await conn.query(
-    `SELECT dispatch_status FROM trips WHERE trailer_id=? AND id<>? AND ${OPEN_JOB} ${BUSY_FIRST}`,
-    [trailerId, tripId || 0]
-  );
-  const next = !other ? "available" : ["active", "loading"].includes(other.dispatch_status) ? "in_use" : "planned";
+  const next = trailerStatusFor(await busiestOtherJob(conn, "trailer_id", trailerId, tripId));
   await conn.query(
     `UPDATE trailers SET status=? WHERE id=? AND status <> 'maintenance'`,
     [next, trailerId]
   );
 }
 
+// A job's progress moved (driver app or office). Off-road (maintenance / stopped) is only cleared by the
+// maintenance screens, never by a job update; and a truck on the road for another job stays "in transit"
+// while this job is only planned.
 async function setVehicleStatus(conn, vehicleId, status, tripId) {
   if (!vehicleId) return;
   if (status === "available") return releaseVehicle(conn, vehicleId, tripId);
-  await conn.query("UPDATE vehicles SET status=? WHERE id=?", [status, vehicleId]);
+  if (["maintenance", "stopped"].includes(status)) {
+    await conn.query("UPDATE vehicles SET status=? WHERE id=?", [status, vehicleId]);
+    return;
+  }
+  const next = status === "planned" && (await busiestOtherJob(conn, "vehicle_id", vehicleId, tripId)) === "active" ? "in_transit" : status;
+  await conn.query(`UPDATE vehicles SET status=? WHERE id=? AND status NOT IN ('maintenance','stopped')`, [next, vehicleId]);
 }
 
 async function setTrailerStatus(conn, trailerId, status, tripId) {
   if (!trailerId) return;
   if (status === "available") return releaseTrailer(conn, trailerId, tripId);
-  await conn.query("UPDATE trailers SET status=? WHERE id=?", [status, trailerId]);
+  if (status === "maintenance") {
+    await conn.query("UPDATE trailers SET status='maintenance' WHERE id=?", [trailerId]);
+    return;
+  }
+  const busy = status === "planned" && ["active", "loading"].includes(await busiestOtherJob(conn, "trailer_id", trailerId, tripId));
+  await conn.query(`UPDATE trailers SET status=? WHERE id=? AND status <> 'maintenance'`, [busy ? "in_use" : status, trailerId]);
+}
+
+// Maintenance / VOR is over: back to what its open jobs say (planned, in transit / in use), else available.
+async function returnVehicleToRoad(conn, vehicleId, fromStatuses = ["maintenance"]) {
+  if (!vehicleId) return;
+  const next = vehicleStatusFor(await busiestOtherJob(conn, "vehicle_id", vehicleId, 0));
+  await conn.query(`UPDATE vehicles SET status=? WHERE id=? AND status IN (?)`, [next, vehicleId, fromStatuses]);
+}
+
+async function returnTrailerToRoad(conn, trailerId) {
+  if (!trailerId) return;
+  const next = trailerStatusFor(await busiestOtherJob(conn, "trailer_id", trailerId, 0));
+  await conn.query(`UPDATE trailers SET status=? WHERE id=? AND status='maintenance'`, [next, trailerId]);
 }
 
 // A truck / trailer was put on a job. With forward planning it may already be on another job (even on
@@ -73,4 +102,27 @@ async function bookTrailer(conn, trailerId, dispatchStatus, tripId) {
   }
 }
 
-module.exports = { bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus };
+// A status set by hand (Vehicles or Live tracking page) must not undo what jobs and Maintenance decide.
+// Returns the reason it is refused, or null when the change is allowed.
+async function manualVehicleStatusBlock(conn, vehicleId, nextStatus) {
+  const [[vehicle]] = await conn.query(`SELECT * FROM vehicles WHERE id = ?`, [vehicleId]);
+  if (!vehicle || nextStatus === vehicle.status) return null;
+  // An open VOR is closed only from Maintenance ("Back on road"), which also closes the VOR record.
+  if (vehicle.status === "maintenance" && vehicle.vor_marked_at && nextStatus !== "maintenance") {
+    return `${vehicle.registration_number} is off road (VOR). Put it back on the road from Maintenance.`;
+  }
+  // A truck that is loading or on the road cannot be marked free or off road behind dispatch's back.
+  if (["available", "maintenance", "stopped"].includes(nextStatus)) {
+    const [[onJob]] = await conn.query(
+      `SELECT trip_code FROM trips
+       WHERE vehicle_id = ? AND deleted_at IS NULL AND dispatch_status IN ('loading','active') LIMIT 1`,
+      [vehicleId]
+    );
+    if (onJob) {
+      return `${vehicle.registration_number} is on job ${onJob.trip_code}. Finish or reassign the job before changing it to ${nextStatus.replace("_", " ")}.`;
+    }
+  }
+  return null;
+}
+
+module.exports = { manualVehicleStatusBlock, bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, returnTrailerToRoad, returnVehicleToRoad, setTrailerStatus, setVehicleStatus };

@@ -110,16 +110,6 @@ export function TrackingVehicleDetailPage() {
     }
   }
 
-  async function quickStatus(status) {
-    setSubmitError("");
-    try {
-      // Status only: resending the form would overwrite a fresher driver ping and fake a new one.
-      await updateTrackingVehicle(id, { status });
-      load();
-    } catch (err) {
-      setSubmitError(err?.response?.data?.message || "Status could not be updated.");
-    }
-  }
 
   return (
     <AdminWorkspaceLayout
@@ -160,20 +150,14 @@ export function TrackingVehicleDetailPage() {
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                   <StatusPill tone={vehicle.tone}>{vehicle.statusLabel}</StatusPill>
                   <StatusPill tone={vehicle.stale ? "warning" : "success"}>
-                    {vehicle.stale ? "Stale ping" : "Fresh ping"}
+                    {vehicle.stale ? "Location out of date" : "Location up to date"}
                   </StatusPill>
                 </div>
               </div>
 
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                {["available", "planned", "in_transit", "maintenance", "stopped"].map(status => (
-                  vehicle.status !== status && (
-                    <button key={status} className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "0.78rem" }} type="button" onClick={() => quickStatus(status)}>
-                      Set {status.replace("_", " ")}
-                    </button>
-                  )
-                ))}
-              </div>
+              <p className="af-sub" style={{ marginTop: 12 }}>
+                Status follows jobs and Maintenance. To change it by hand, use <strong>Update location by hand</strong> below.
+              </p>
             </div>
 
             <div className="content-grid" style={{ marginBottom: 16 }}>
@@ -221,7 +205,7 @@ export function TrackingVehicleDetailPage() {
                   <h2>{vehicle.driver?.name ? `${vehicle.driver.name} live position` : "Vehicle live position"}</h2>
                 </div>
                 <StatusPill tone={vehicle.stale ? "warning" : vehicle.latitude != null ? "success" : "neutral"}>
-                  {vehicle.latitude != null ? (vehicle.stale ? "Stale ping" : "Live marker") : "No GPS marker"}
+                  {vehicle.latitude != null ? (vehicle.stale ? "Location out of date" : "Live location") : "No GPS marker"}
                 </StatusPill>
               </div>
 
@@ -250,23 +234,23 @@ export function TrackingVehicleDetailPage() {
               <div className="section-head">
                 <div>
                   <span className="card-label">Manual GPS update</span>
-                  <h2>Update ping</h2>
+                  <h2>Update location by hand</h2>
                 </div>
-                <StatusPill tone="neutral">Sets ping to now</StatusPill>
+                <StatusPill tone="neutral">Saves as the latest location</StatusPill>
               </div>
 
               <form className="af-form" onSubmit={handleSubmit}>
                 <div className="af-grid-3">
-                  <div className="af-field">
-                    <label className="af-label">Current location</label>
+                  <label className="af-field">
+                    <span className="af-label">Current location</span>
                     <input className="af-input" value={fields.current_location || ""} onChange={e => set("current_location", e.target.value)} placeholder="e.g. M6 Northbound, Stoke-on-Trent" />
-                  </div>
-                  <div className="af-field">
-                    <label className="af-label">Speed (km/h)</label>
+                  </label>
+                  <label className="af-field">
+                    <span className="af-label">Speed (km/h)</span>
                     <input className="af-input" type="number" min="0" step="0.1" value={fields.speed_kph} onChange={e => set("speed_kph", e.target.value)} />
-                  </div>
-                  <div className="af-field">
-                    <label className="af-label">Vehicle status</label>
+                  </label>
+                  <label className="af-field">
+                    <span className="af-label">Vehicle status</span>
                     <select className="af-select" value={fields.status} onChange={e => set("status", e.target.value)}>
                       <option value="available">Available</option>
                       <option value="planned">Planned</option>
@@ -274,19 +258,19 @@ export function TrackingVehicleDetailPage() {
                       <option value="maintenance">Maintenance</option>
                       <option value="stopped">Stopped</option>
                     </select>
-                  </div>
-                  <div className="af-field">
-                    <label className="af-label">Latitude</label>
+                  </label>
+                  <label className="af-field">
+                    <span className="af-label">Latitude</span>
                     <input className="af-input" type="number" step="0.000001" value={fields.gps_latitude} onChange={e => set("gps_latitude", e.target.value)} placeholder="e.g. 51.507351" />
-                  </div>
-                  <div className="af-field">
-                    <label className="af-label">Longitude</label>
+                  </label>
+                  <label className="af-field">
+                    <span className="af-label">Longitude</span>
                     <input className="af-input" type="number" step="0.000001" value={fields.gps_longitude} onChange={e => set("gps_longitude", e.target.value)} placeholder="e.g. -0.127758" />
-                  </div>
-                  <div className="af-field">
-                    <label className="af-label">GPS Accuracy (M)</label>
+                  </label>
+                  <label className="af-field">
+                    <span className="af-label">GPS Accuracy (M)</span>
                     <input className="af-input" type="number" min="0" step="1" value={fields.gps_accuracy_m} onChange={e => set("gps_accuracy_m", e.target.value)} placeholder="e.g. 15" />
-                  </div>
+                  </label>
                 </div>
 
                 {submitError && (

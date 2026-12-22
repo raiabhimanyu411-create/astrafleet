@@ -388,11 +388,10 @@
 .panel-shell .billing-command-item small,
 .panel-shell .alerts-command-item small,
 .panel-shell .activity-quick-card p {
-  overflow: hidden;
+  /* Wraps instead of cutting the explanation off mid-word ("Gross invoice val…"). */
   color: var(--fl-text-3);
   font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
 }
 
 .panel-shell .billing-command-item.danger strong,
@@ -641,3 +640,43 @@
 @media (max-width: 900px) {
   .panel-shell .panel-header .header-actions:has(.notif-wrap) { display: none; }
 }
+
+/* ── One button look on every page ────────────────────────────────────────────
+   Pages grew their own button families (jb-, dp-, cu-, vh-, dv-, tk-, emp-, pb-, st-, rh-btn) with
+   different heights, corners and fonts, and Refresh/Export were borderless on some pages and boxed on
+   others. Same size and shape everywhere; three looks: primary (blue), secondary (white, grey border),
+   danger (red text). Filter-row buttons, tabs, chips, cards and icon buttons keep their own sizes. */
+body .panel-shell .panel-main :is(.af-submit-btn, .jb-btn, .dp-btn, .cu-btn, .vh-btn, .dv-btn, .tk-btn, .emp-btn, .pb-btn, .st-btn, .rh-btn, .maintenance-command-actions .header-action-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+body .panel-shell .panel-main :is(.jb-btn, .dp-btn, .cu-btn, .vh-btn, .dv-btn, .tk-btn, .emp-btn, .pb-btn, .st-btn, .rh-btn, .maintenance-command-actions .header-action-button):not(.primary, .is-primary, .rh-btn-primary, .danger) {
+  border: 1px solid #D0D5DC;
+  background: #fff;
+  color: #1F2328;
+}
+
+body .panel-shell .panel-main :is(.jb-btn, .dp-btn, .cu-btn, .vh-btn, .dv-btn, .tk-btn, .emp-btn, .pb-btn, .st-btn, .rh-btn, .maintenance-command-actions .header-action-button):not(.primary, .is-primary, .rh-btn-primary, .danger):hover:not(:disabled) {
+  background: #F6F8FA;
+}
+
+body .panel-shell .panel-main :is(.jb-btn, .dp-btn, .cu-btn, .vh-btn, .dv-btn, .tk-btn, .emp-btn, .maintenance-command-actions .header-action-button).danger {
+  border: 1px solid #F0C2C6;
+  background: #fff;
+  color: #C62828;
+}
+/* The common secondary button: same font and corners (filter-row buttons keep the 42px input height). */
+body .panel-shell .panel-main .header-action-button { border-radius: 6px; font-size: 13px; }
+/* Summary cards: label, number and note line up from the top in every card. */
+.panel-shell .billing-command-item { display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; }

@@ -344,7 +344,7 @@ export function PlanningBoardPage() {
             <li><b>2</b><span><strong>Look at "Needs assigning".</strong> These jobs are missing a driver or a truck.</span></li>
             <li><b>3</b><span><strong>Drag</strong> a truck, driver or trailer from the right onto the job, or press <strong>Assign</strong> on the job.</span></li>
             <li className="pb-guide-note">Grey ones cannot be used (MOT, insurance or tax expired, or off road). Booked ones show when they are busy.</li>
-            <button className="pb-guide-close" type="button" onClick={hideGuide} aria-label="Hide these tips">Got it</button>
+            <li className="pb-guide-close-item"><button className="pb-guide-close" type="button" onClick={hideGuide} aria-label="Hide these tips">Got it</button></li>
           </ol>
         )}
 

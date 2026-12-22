@@ -227,7 +227,7 @@
 .panel-sidebar .sidebar-account-text strong { font-size: var(--fs-13); }
 .panel-sidebar .sidebar-account-text small { font-size: var(--fs-12); color: #8B9BB4; }
 
-.panel-sidebar .sidebar-footer p { color: #6F7F96; font-size: var(--fs-12); font-weight: 500; }
+.panel-sidebar .sidebar-footer p { color: #8B9BB0; font-size: var(--fs-12); font-weight: 500; }
 
 /* Logo artwork is violet; shift it to the brand blue to match the UI. */
 .astra-brand-mark img { filter: hue-rotate(-50deg) saturate(1.1); }
@@ -236,3 +236,24 @@
 @media (max-width: 900px) {
   .panel-header.panel-header-actions-only { display: none; }
 }
+
+/* Desktop: a header with only the bell sits in the top-right corner instead of taking its own row.
+   Pages that use this leave the right end of their first row clear for it. */
+@media (min-width: 901px) {
+  .panel-shell .panel-main { position: relative; }
+  .panel-header.panel-header-actions-only {
+    position: absolute;
+    top: 22px;
+    right: 34px;
+    z-index: 30;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .panel-header.panel-header-actions-only .header-actions { padding-top: 0; }
+  /* Keep the critical-alert banner clear of the bell. */
+  .panel-main:has(> .panel-header-actions-only) > .af-page-alerts { margin-right: 52px; }
+}
+
+/* Compact page title (pages with their own toolbar): same size as the full header's title. */
+.panel-header h1.panel-title-compact { margin: 0; font-size: 20px; line-height: 1.25; }

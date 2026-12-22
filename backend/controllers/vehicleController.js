@@ -1,3 +1,4 @@
+const { manualVehicleStatusBlock } = require("../utils/assetStatus");
 const db = require("../db/connection");
 const { ukDaysUntil } = require("../utils/maintenanceDates");
 const { buildChangeSet, logActivity } = require("../utils/auditLogger");
@@ -994,6 +995,9 @@ exports.updateVehicleStatus = async (req, res) => {
       return res.status(400).json({ message: "Invalid status." });
     }
     const [[before]] = await db.query(`SELECT id, registration_number, status FROM vehicles WHERE id=?`, [id]);
+    if (!before) return res.status(404).json({ message: "Vehicle not found." });
+    const blocked = await manualVehicleStatusBlock(db, id, status);
+    if (blocked) return res.status(409).json({ message: blocked });
     await db.query(`UPDATE vehicles SET status=? WHERE id=?`, [status, id]);
     await logActivity(req, {
       module: "vehicles",

@@ -1,6 +1,7 @@
+const bcrypt = require("bcrypt");
 const db = require("../db/connection");
 const { settingNumber } = require("./settingsController");
-const { bookTrailer, bookVehicle, releaseTrailer, releaseVehicle } = require("../utils/assetStatus");
+const { bookTrailer, bookVehicle, manualVehicleStatusBlock, releaseTrailer, releaseVehicle } = require("../utils/assetStatus");
 const { checkScheduleClashes } = require("../utils/scheduleConflicts");
 const { addWallMinutes, dateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = require("../utils/jobDateTimes");
 const { fleetCounts } = require("../utils/fleetCounts");
@@ -570,6 +571,7 @@ exports.sendDriverChatMessage = async (req, res) => {
 exports.getFinance = async (req, res) => {
   try {
     await ensureSoftDeleteSchema();
+    await ensureInvoiceComplianceSchema();
     await markOverdueInvoices();
     const [[counts]] = await db.query(
       `SELECT COUNT(*) as total,
@@ -579,14 +581,20 @@ exports.getFinance = async (req, res) => {
        FROM invoices
        WHERE deleted_at IS NULL`
     );
+    // Same money rule as Billing and the role dashboards: what the customer still owes
+    // (invoice minus payments received), on invoices that have gone out (drafts are not owed yet).
     const [[position]] = await db.query(
       `SELECT
-        COALESCE(SUM(CASE WHEN payment_status != 'paid' THEN amount_gbp ELSE 0 END), 0) as receivable,
-        COALESCE(SUM(CASE WHEN payment_status = 'overdue' THEN amount_gbp ELSE 0 END), 0) as overdue_amount,
+        COALESCE(SUM(CASE WHEN i.payment_status NOT IN ('paid','draft') THEN GREATEST(i.amount_gbp - COALESCE(p.paid_amount_gbp, 0), 0) ELSE 0 END), 0) as receivable,
+        COALESCE(SUM(CASE WHEN i.payment_status = 'overdue' THEN GREATEST(i.amount_gbp - COALESCE(p.paid_amount_gbp, 0), 0) ELSE 0 END), 0) as overdue_amount,
         COALESCE((SELECT SUM(amount_gbp) FROM vendor_payouts WHERE payout_status != 'paid' AND deleted_at IS NULL), 0) as payable,
         COALESCE((SELECT SUM(amount_gbp) FROM vendor_payouts WHERE payout_status = 'hold' AND deleted_at IS NULL), 0) as held_payouts
-       FROM invoices
-       WHERE deleted_at IS NULL`
+       FROM invoices i
+       LEFT JOIN (
+         SELECT invoice_id, SUM(amount_gbp) AS paid_amount_gbp
+         FROM invoice_payments GROUP BY invoice_id
+       ) p ON p.invoice_id = i.id
+       WHERE i.deleted_at IS NULL`
     );
     const [collectionRows] = await db.query(
       `SELECT id, invoice_no, client_name, amount_gbp, due_date, payment_status
@@ -826,8 +834,8 @@ exports.getBilling = async (req, res) => {
       `SELECT
         COALESCE(SUM(i.amount_gbp), 0) AS billed,
         COALESCE(SUM(COALESCE(p.paid_amount_gbp, 0)), 0) AS collected,
-        COALESCE(SUM(GREATEST(i.amount_gbp - COALESCE(p.paid_amount_gbp, 0), 0)), 0) AS outstanding,
-        COALESCE(SUM(CASE WHEN i.pod_verified=0 THEN GREATEST(i.amount_gbp - COALESCE(p.paid_amount_gbp, 0), 0) ELSE 0 END), 0) AS pod_risk
+        COALESCE(SUM(CASE WHEN i.payment_status <> 'draft' THEN GREATEST(i.amount_gbp - COALESCE(p.paid_amount_gbp, 0), 0) ELSE 0 END), 0) AS outstanding,
+        COALESCE(SUM(CASE WHEN i.pod_verified=0 AND i.payment_status <> 'draft' THEN GREATEST(i.amount_gbp - COALESCE(p.paid_amount_gbp, 0), 0) ELSE 0 END), 0) AS pod_risk
        FROM invoices i
        LEFT JOIN (
          SELECT invoice_id, SUM(amount_gbp) AS paid_amount_gbp
@@ -1786,16 +1794,9 @@ exports.updateTrackingVehicle = async (req, res) => {
     );
     if (!vehicle) return res.status(404).json({ message: "Vehicle not found." });
 
-    // A truck that is loading or on the road cannot be marked free or off road behind dispatch's back.
-    if (has("status") && ["available", "maintenance", "stopped"].includes(body.status) && body.status !== vehicle.status) {
-      const [[onJob]] = await db.query(
-        `SELECT trip_code FROM trips
-         WHERE vehicle_id = ? AND deleted_at IS NULL AND dispatch_status IN ('loading','active') LIMIT 1`,
-        [id]
-      );
-      if (onJob) {
-        return res.status(409).json({ message: `${vehicle.registration_number} is on job ${onJob.trip_code}. Finish or reassign the job before changing it to ${body.status.replace("_", " ")}.` });
-      }
+    if (has("status")) {
+      const blocked = await manualVehicleStatusBlock(db, id, body.status);
+      if (blocked) return res.status(409).json({ message: blocked });
     }
 
     const next = { ...vehicle };
@@ -3026,6 +3027,9 @@ exports.getActivityReport = async (req, res) => {
     if (action) {
       where.push("action_key = ?");
       params.push(action);
+    } else if (!eventId && req.query.views !== "1") {
+      // Page views are many; left out unless asked for, so they never push real changes past the limit.
+      where.push("action_key <> 'view'");
     }
     if (from) {
       where.push("created_at >= ?");
@@ -3556,6 +3560,25 @@ exports.getEmployees = async (_req, res) => {
     });
   } catch (error) {
     res.status(500).json({ message: "Employees data error", error: error.message });
+  }
+};
+
+// No email service, so a forgotten password is reset here by an admin. Signs the employee out everywhere.
+exports.resetEmployeePassword = async (req, res) => {
+  const id = Number(req.params.id);
+  const password = String(req.body.password || "");
+  if (!id) return res.status(400).json({ message: "Valid employee id is required." });
+  if (password.length < 8) return res.status(400).json({ message: "Password must be at least 8 characters." });
+
+  try {
+    const hash = await bcrypt.hash(password, 10);
+    const [result] = await db.execute(`UPDATE users SET password = ? WHERE id = ? AND role = 'employee'`, [hash, id]);
+    if (result.affectedRows === 0) return res.status(404).json({ message: "Employee not found." });
+    await revokeUserSessions(id);
+    await logActivity(req, { module: "employees", action: "password_reset", entityType: "employee", entityId: id });
+    res.json({ message: "Password reset. The employee must sign in again with the new password." });
+  } catch (error) {
+    res.status(500).json({ message: "Password reset error", error: error.message });
   }
 };
 

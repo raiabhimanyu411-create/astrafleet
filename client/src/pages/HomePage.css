@@ -213,6 +213,16 @@ select.ln-input { appearance: auto; padding-right: 8px; }
 .ln-link:hover { color: var(--primary-hover); text-decoration: underline; }
 .ln-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
 
+.ln-forgot {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: var(--fs-13);
+  line-height: 1.45;
+}
+
 /* Inline messages, not alerts or toasts */
 .ln-alert {
   display: flex;

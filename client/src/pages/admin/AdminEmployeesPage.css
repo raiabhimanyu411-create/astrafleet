@@ -512,3 +512,7 @@
 .emp-role-option input { margin-top: 3px; accent-color: var(--mx-brand); }
 .emp-role-option strong { display: block; font-size: 12px; font-weight: 600; }
 .emp-role-option small { display: block; color: var(--mx-text-3); font-size: 12px; }
+
+.emp-password-row { display: flex; gap: 8px; }
+.emp-password-row .emp-input { flex: 1; min-width: 0; }
+.emp-password-hint { margin: 6px 0 0; font-size: 12px; }

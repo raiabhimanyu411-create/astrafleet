@@ -2,18 +2,9 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { createDriver, getDriverById, updateDriver } from "../../../api/driverApi";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
+import { FormField } from "../../../components/FormField";
 
-function Field({ label, hint, required, children }) {
-  return (
-    <div className="af-field">
-      <label className="af-label">
-        {label}{required && <span style={{ color: "#C62828" }}> *</span>}
-      </label>
-      {children}
-      {hint && <p className="af-hint">{hint}</p>}
-    </div>
-  );
-}
+const Field = FormField;
 
 const empty = {
   full_name: "",
@@ -136,7 +127,7 @@ export function DriverFormPage() {
             {/* Driver app login: create one, or reset the password of an existing one */}
             <div className="af-section">
               <p className="af-section-title">Driver app login</p>
-              <p style={{ fontSize: "0.82rem", color: "#5F6B7A", margin: "0 0 14px" }}>
+              <p style={{ fontSize: "var(--fs-12)", color: "#5F6B7A", margin: "0 0 14px" }}>
                 {hasLogin
                   ? "This driver already has a login. Enter a new password only if you want to reset it; they will be signed out of every device."
                   : "Optional. Add an email and an initial password so the driver can use the driver app. Leave both empty to skip."}
