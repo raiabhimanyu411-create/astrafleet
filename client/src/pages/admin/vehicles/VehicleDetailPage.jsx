@@ -9,6 +9,7 @@ import { StateNotice } from "../../../components/StateNotice";
 import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { confirmDialog, toast } from "../../../components/AppDialog";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 function DetailField({ label, value, tone }) {
   return (
@@ -101,7 +102,7 @@ export function VehicleDetailPage() {
       await updateVehicleStatus(id, { status: newStatus });
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not update status.", "danger");
+      toast(apiErrorMessage(err, "Could not update status."), "danger");
     }
   }
 
@@ -117,7 +118,7 @@ export function VehicleDetailPage() {
       setShowDocForm(false);
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not save document.", "danger");
+      toast(apiErrorMessage(err, "Could not save document."), "danger");
     } finally {
       setSavingDoc(false);
     }
@@ -129,7 +130,7 @@ export function VehicleDetailPage() {
       await deleteVehicleDocument(id, docId);
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not remove document.", "danger");
+      toast(apiErrorMessage(err, "Could not remove document."), "danger");
     }
   }
 
@@ -142,7 +143,7 @@ export function VehicleDetailPage() {
       setMaintForm(emptyMaint);
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not save maintenance record.", "danger");
+      toast(apiErrorMessage(err, "Could not save maintenance record."), "danger");
     } finally {
       setSavingMaint(false);
     }
@@ -154,7 +155,7 @@ export function VehicleDetailPage() {
       await deleteMaintenance(id, recId);
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not remove record.", "danger");
+      toast(apiErrorMessage(err, "Could not remove record."), "danger");
     }
   }
 
@@ -167,7 +168,7 @@ export function VehicleDetailPage() {
       setInspForm(emptyInsp);
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not save inspection.", "danger");
+      toast(apiErrorMessage(err, "Could not save inspection."), "danger");
     } finally {
       setSavingInsp(false);
     }
@@ -182,7 +183,7 @@ export function VehicleDetailPage() {
       setDefectForm(emptyDefect);
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not report defect.", "danger");
+      toast(apiErrorMessage(err, "Could not report defect."), "danger");
     } finally {
       setSavingDefect(false);
     }
@@ -193,7 +194,7 @@ export function VehicleDetailPage() {
       await updateDefectStatus(id, defId, { status });
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not update defect.", "danger");
+      toast(apiErrorMessage(err, "Could not update defect."), "danger");
     }
   }
 
@@ -234,12 +235,21 @@ export function VehicleDetailPage() {
                     <span style={{ fontFamily: "monospace", fontSize: "var(--fs-12)", background: "#F0FBFF", color: "#0F6CBD", padding: "3px 10px", borderRadius: 999, fontWeight: 700 }}>
                       {data.fleetCode}
                     </span>
-                    <StatusPill tone={data.statusTone}>{data.status.replace("_", " ")}</StatusPill>
-                    <span title={(data.dispatchBlockers || []).join("\n") || undefined}>
-                      <StatusPill tone={data.complianceTone}>
-                        {data.complianceTone === "danger" ? "Do not dispatch" : data.complianceTone === "warning" ? "Expiry soon" : "Compliance OK"}
-                      </StatusPill>
-                    </span>
+                    {/* A blocked truck shows one status, "Do not dispatch", never "available" beside it. */}
+                    {data.complianceTone === "danger" && ["available", "planned"].includes(data.status) ? (
+                      <span title={(data.dispatchBlockers || []).join("\n") || undefined}>
+                        <StatusPill tone="danger">Do not dispatch</StatusPill>
+                      </span>
+                    ) : (
+                      <>
+                        <StatusPill tone={data.statusTone}>{data.status.replace("_", " ")}</StatusPill>
+                        <span title={(data.dispatchBlockers || []).join("\n") || undefined}>
+                          <StatusPill tone={data.complianceTone}>
+                            {data.complianceTone === "danger" ? "Do not dispatch" : data.complianceTone === "warning" ? "Expiry soon" : "Compliance OK"}
+                          </StatusPill>
+                        </span>
+                      </>
+                    )}
                   </div>
                   {(data.dispatchBlockers || []).length > 0 && (
                     <p style={{ margin: "8px 0 0", color: "var(--danger)", fontSize: 13 }}>

@@ -6,6 +6,7 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
+import { apiErrorMessage } from "../../utils/apiError";
 
 function matchesDate(itemDate, from, to) {
   if (from && itemDate < from) return false;
@@ -87,7 +88,7 @@ export function AdminBillingPage() {
       await updateInvoiceStatus(id, { payment_status });
       refetch(false);
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Invoice status could not be updated.");
+      setActionError(apiErrorMessage(err, "Invoice status could not be updated."));
     }
   }
 
@@ -97,7 +98,7 @@ export function AdminBillingPage() {
       await updateInvoiceStatus(item.id, { pod_verified: !item.podVerified });
       refetch(false);
     } catch (err) {
-      setActionError(err?.response?.data?.message || "POD status could not be updated.");
+      setActionError(apiErrorMessage(err, "POD status could not be updated."));
     }
   }
 
@@ -110,7 +111,7 @@ export function AdminBillingPage() {
       setDeleteTarget(null);
       refetch(false);
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Invoice could not be deleted.");
+      setActionError(apiErrorMessage(err, "Invoice could not be deleted."));
     } finally {
       setDeleting(false);
     }

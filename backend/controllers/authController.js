@@ -267,6 +267,9 @@ async function updateMyProfile(req, res) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ message: "Enter a valid email address." });
     }
+    if (name.includes("@")) {
+      return res.status(400).json({ field: "name", message: "Enter your name, not your email address. It is used to greet you and on records you sign." });
+    }
     if (newPassword && newPassword.length < 6) {
       return res.status(400).json({ message: "New password must be at least 6 characters." });
     }
@@ -333,6 +336,9 @@ async function registerEmployee(req, res) {
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ error: "Enter a valid work email address." });
+  }
+  if (name.includes("@")) {
+    return res.status(400).json({ field: "name", error: "Enter your full name, not your email address." });
   }
 
   if (password.length < 6) {

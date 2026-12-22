@@ -3,9 +3,22 @@ import { getSettingsSchema, updateSettings } from "../../api/settingsApi";
 import { AdminProfileSettings } from "./AdminProfileSettings";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import "./AdminSettingsPage.css";
+import { apiErrorMessage } from "../../utils/apiError";
+
+const isText = def => def.type === "text";
+// Text settings compare as trimmed text, number settings as numbers.
+const sameValue = (def, a, b) => (isText(def) ? String(a ?? "").trim() === String(b ?? "").trim() : Number(a) === Number(b));
 
 // Same checks as the server, so mistakes show next to the field before saving.
 function fieldError(def, raw) {
+  if (isText(def)) {
+    const text = String(raw ?? "").trim();
+    if (text.length > def.maxLength) return `Use at most ${def.maxLength} characters (now ${text.length}).`;
+    if (def.format === "vat" && text && !/^(GB)?(\d{9}|\d{12}|GD\d{3}|HA\d{3})$/.test(text.toUpperCase().replace(/\s+/g, ""))) {
+      return "Use GB followed by 9 digits, e.g. GB123456789.";
+    }
+    return "";
+  }
   if (raw === "" || raw === null || raw === undefined) return "Enter a value.";
   const value = Number(raw);
   if (!Number.isFinite(value)) return "Enter a number.";
@@ -18,13 +31,44 @@ function fieldError(def, raw) {
 }
 
 function formatValue(def, value) {
+  if (isText(def)) return String(value || "").trim() || "(empty)";
   const number = Number(value);
   if (def.unit?.startsWith("£")) return `£${number.toFixed(2)}`;
   if (def.unit === "%") return `${number}%`;
   return `${number.toLocaleString("en-GB")} ${def.unit}`;
 }
 
+function TextSettingRow({ def, value, onChange }) {
+  const error = fieldError(def, value);
+  const id = `setting-${def.key}`;
+  const Control = def.multiline ? "textarea" : "input";
+  return (
+    <div className={`st-row st-row-text-setting${error ? " has-error" : ""}`}>
+      <div className="st-row-text">
+        <label htmlFor={id}>{def.label}</label>
+        <p>{def.help}</p>
+      </div>
+      <div className="st-row-control">
+        <Control
+          id={id}
+          className="st-text"
+          rows={def.multiline ? 3 : undefined}
+          maxLength={def.maxLength}
+          value={value}
+          onChange={(e) => onChange(def.key, e.target.value)}
+          aria-invalid={Boolean(error)}
+          aria-describedby={`${id}-meta`}
+        />
+        <div className="st-row-meta" id={`${id}-meta`}>
+          {error ? <span className="st-error">{error}</span> : <span>{String(value || "").length}/{def.maxLength}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SettingRow({ def, value, onChange }) {
+  if (isText(def)) return <TextSettingRow def={def} value={value} onChange={onChange} />;
   const error = fieldError(def, value);
   const isDefault = Number(value) === Number(def.default);
   const id = `setting-${def.key}`;
@@ -95,16 +139,17 @@ export function AdminSettingsPage() {
   useEffect(() => {
     getSettingsSchema()
       .then((res) => applySchema(res.data))
-      .catch((err) => setLoadError(err.response?.data?.message || "Settings could not be loaded."))
+      .catch((err) => setLoadError(apiErrorMessage(err, "Settings could not be loaded.")))
       .finally(() => setLoading(false));
   }, []);
 
   const changedKeys = useMemo(
-    () => defs.filter((d) => Number(draft[d.key]) !== Number(saved[d.key]) || draft[d.key] === "").map((d) => d.key),
+    () => defs.filter((d) => !sameValue(d, draft[d.key], saved[d.key]) || (!isText(d) && draft[d.key] === "")).map((d) => d.key),
     [defs, draft, saved]
   );
   const hasErrors = defs.some((d) => fieldError(d, draft[d.key]));
-  const allDefault = defs.every((d) => Number(draft[d.key]) === Number(d.default));
+  // "Reset all" is for the number settings; your company details are never wiped by it.
+  const allDefault = defs.every((d) => isText(d) || Number(draft[d.key]) === Number(d.default));
   const maintenanceChanges = defs.filter((d) => d.group === "maintenance" && d.key !== "new_vehicle_inspection_weeks" && changedKeys.includes(d.key));
 
   const costPerMile = useMemo(() => {
@@ -120,7 +165,7 @@ export function AdminSettingsPage() {
 
   function resetAll() {
     setNotice(null);
-    setDraft(Object.fromEntries(defs.map((d) => [d.key, String(d.default)])));
+    setDraft((prev) => Object.fromEntries(defs.map((d) => [d.key, isText(d) ? prev[d.key] : String(d.default)])));
   }
 
   function requestSave() {
@@ -134,7 +179,8 @@ export function AdminSettingsPage() {
     setSaving(true);
     setNotice(null);
     try {
-      const payload = Object.fromEntries(changedKeys.map((key) => [key, Number(draft[key])]));
+      const byKey = Object.fromEntries(defs.map((d) => [d.key, d]));
+      const payload = Object.fromEntries(changedKeys.map((key) => [key, isText(byKey[key]) ? String(draft[key] ?? "").trim() : Number(draft[key])]));
       const res = await updateSettings(payload);
       const fresh = await getSettingsSchema();
       applySchema(fresh.data);
@@ -145,7 +191,7 @@ export function AdminSettingsPage() {
           : "Settings saved."
       });
     } catch (err) {
-      setNotice({ tone: "error", text: err.response?.data?.message || "Settings could not be saved." });
+      setNotice({ tone: "error", text: apiErrorMessage(err, "Settings could not be saved.") });
     } finally {
       setSaving(false);
     }

@@ -7,6 +7,7 @@ import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { MOVEMENT_META, TrackingMap } from "./tracking/TrackingMap";
 import "./AdminTrackingPage.css";
+import { apiErrorMessage } from "../../utils/apiError";
 
 const REFRESH_MS = 30000;
 
@@ -168,7 +169,7 @@ export function AdminTrackingPage() {
       await updateTrackingVehicle(truck.id, { status: nextStatus });
       refetch(false);
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Vehicle status could not be updated.");
+      setActionError(apiErrorMessage(err, "Vehicle status could not be updated."));
     } finally {
       setSavingId(null);
     }

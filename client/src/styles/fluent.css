@@ -256,6 +256,13 @@
 
 :where(.panel-shell) .state-card.error { border-color: #F3C9CC; background: var(--fl-danger-tint); }
 :where(.panel-shell) .state-card.error strong { color: var(--fl-danger); }
+:where(.panel-shell) .af-error-summary ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+:where(.panel-shell) .af-error-summary li { color: var(--fl-text); font-size: 13px; line-height: 1.45; }
+:where(.panel-shell) .af-error-link {
+  padding: 0; border: 0; background: none; color: var(--fl-danger);
+  font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+:where(.panel-shell) .af-error-link:focus-visible { outline: 2px solid var(--fl-danger); outline-offset: 2px; border-radius: 2px; }
 
 /* ── Stat cards: flat, the number carries the weight ──────────────────────── */
 :where(.panel-shell) .stat-card {

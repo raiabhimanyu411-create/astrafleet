@@ -3,6 +3,7 @@ import { getEmployees, resetEmployeePassword, updateEmployeeAccess } from "../..
 import { StateNotice } from "../../components/StateNotice";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import "./AdminEmployeesPage.css";
+import { apiErrorMessage } from "../../utils/apiError";
 
 const moduleLabels = {
   jobs: "Jobs",
@@ -67,7 +68,7 @@ function PasswordReset({ employee, disabled }) {
       setPassword("");
       setNote({ tone: "success", text: data.message || "Password reset." });
     } catch (err) {
-      setNote({ tone: "danger", text: err.response?.data?.message || "Could not reset the password." });
+      setNote({ tone: "danger", text: apiErrorMessage(err, "Could not reset the password.") });
     } finally {
       setBusy(false);
     }
@@ -149,7 +150,7 @@ function EmployeeAccessPanel({ employee, modules, roles = [], onClose, onSaved }
       await updateEmployeeAccess(employee.id, { approvalStatus, accessModules, workspaceRole: workspaceRole || null });
       await onSaved(`Access saved for ${employee.name}.`);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not update employee access.");
+      setError(apiErrorMessage(err, "Could not update employee access."));
       setSaving(false);
     }
   }
@@ -291,7 +292,7 @@ export function AdminEmployeesPage() {
         setData(res.data);
         setError("");
       })
-      .catch((err) => setError(err.response?.data?.message || "Could not load employee access requests."))
+      .catch((err) => setError(apiErrorMessage(err, "Could not load employee access requests.")))
       .finally(() => setLoading(false));
   }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getMyProfile, updateMyProfile } from "../../api/authApi";
 import { StatusPill } from "../../components/StatusPill";
 import { getAuthSession, saveAuthSession } from "../../utils/authSession";
+import { apiErrorMessage } from "../../utils/apiError";
 
 // Moved here from the Overview page (UI/UX audit). Behaviour is unchanged.
 export function AdminProfileSettings() {
@@ -18,7 +19,7 @@ export function AdminProfileSettings() {
         setProfile({ name: res.data.name || "", email: res.data.email || "" });
         setError("");
       })
-      .catch((err) => setError(err.response?.data?.message || "Profile could not be loaded."))
+      .catch((err) => setError(apiErrorMessage(err, "Profile could not be loaded.")))
       .finally(() => setLoading(false));
   }, []);
 
@@ -46,7 +47,7 @@ export function AdminProfileSettings() {
       setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "" });
       setSuccess("Profile settings updated.");
     } catch (err) {
-      setError(err.response?.data?.message || "Profile could not be updated.");
+      setError(apiErrorMessage(err, "Profile could not be updated."));
     } finally {
       setSaving(false);
     }

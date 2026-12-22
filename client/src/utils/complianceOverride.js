@@ -1,3 +1,4 @@
+import { describeBooking } from "./schedule";
 import { promptDialog } from "../components/AppDialog";
 
 // Sends a job / trip save. If the server gives a soft compliance warning (a date not recorded, inspection overdue,
@@ -22,6 +23,15 @@ export async function withComplianceOverride(send) {
     if (!reason) throw err;
     return send({ compliance_override_reason: reason });
   }
+}
+
+// State for a pick-list option. A blocked asset never also reads "available": the block comes first.
+//   "Do not dispatch: MOT expired" / "booked Tue 09:00–15:00" / "available"
+export function assetStateText(asset, clash, statusText) {
+  const reasons = asset?.dispatch_blockers || [];
+  const booked = clash ? `booked ${describeBooking(clash)}` : "";
+  if (reasons.length) return `Do not dispatch: ${reasons.join(", ")}${booked ? ` · ${booked}` : ""}`;
+  return booked || String(statusText || "").replace(/_/g, " ");
 }
 
 // Short label for pick-lists, e.g. " · Do not dispatch: MOT expired".

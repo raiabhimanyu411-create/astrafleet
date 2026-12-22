@@ -4,7 +4,8 @@ import { createTrolley, deleteTrolley, deleteVehicle, getVehicles, updateTrolley
 import { StateNotice } from "../../../components/StateNotice";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import "./VehiclesListPage.css";
-import { confirmDialog } from "../../../components/AppDialog";
+import { confirmDialog, promptDialog } from "../../../components/AppDialog";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 const VEHICLE_STATUS = [
   { value: "available", label: "Available", tone: "success" },
@@ -104,14 +105,21 @@ function TextField({ label, value, onSave, type = "text", disabled, mono, transf
   );
 }
 
-// Free, road-legal and not already on a job. Same rule as the server "Available" count and Overview.
-function isFreeToDispatch(v) {
-  return v.status === "available" && v.roadLegal !== false && Number(v.openTrips || 0) === 0;
+// One bucket per truck, so Free + On a job + Off road + Do not dispatch = All vehicles (first match wins,
+// same order as utils/fleetCounts.js on the server).
+function fleetBucket(v) {
+  if (["maintenance", "stopped"].includes(v.status)) return "workshop";
+  if (v.onRoadNow) return "on_job";
+  if (v.roadLegal === false || v.complianceTone === "danger") return "compliance";
+  if (v.onJobToday) return "on_job";
+  return "available";
 }
 
-// A truck marked "available" that fails a legal check is shown as "Not road-legal", never "Available".
+// A truck that must not be dispatched never also reads "Available": the block is its status.
 function displayStatus(v) {
-  if (v.status === "available" && v.roadLegal === false) return { label: "Not road-legal", tone: "danger" };
+  if (["available", "planned"].includes(v.status) && (v.roadLegal === false || v.complianceTone === "danger")) {
+    return { label: "Do not dispatch", tone: "danger" };
+  }
   return statusMeta(VEHICLE_STATUS, v.status);
 }
 
@@ -409,10 +417,10 @@ export function VehiclesListPage() {
   const allTrailers = useMemo(() => data?.trailers || [], [data]);
 
   const vehicleCounts = useMemo(() => ({
-    available: allVehicles.filter(isFreeToDispatch).length,
-    onJob: allVehicles.filter(v => Number(v.openTrips || 0) > 0).length,
-    workshop: allVehicles.filter(v => ["maintenance", "stopped"].includes(v.status)).length,
-    compliance: allVehicles.filter(v => v.complianceTone === "danger").length,
+    available: allVehicles.filter(v => fleetBucket(v) === "available").length,
+    onJob: allVehicles.filter(v => fleetBucket(v) === "on_job").length,
+    workshop: allVehicles.filter(v => fleetBucket(v) === "workshop").length,
+    compliance: allVehicles.filter(v => fleetBucket(v) === "compliance").length,
     defects: allVehicles.filter(v => Number(v.openDefects || 0) > 0).length
   }), [allVehicles]);
 
@@ -433,10 +441,7 @@ export function VehiclesListPage() {
   const vehicles = useMemo(() => {
     const query = search.trim().toLowerCase();
     return allVehicles.filter(v => {
-      if (filter === "available" && !isFreeToDispatch(v)) return false;
-      if (filter === "on_job" && !(Number(v.openTrips || 0) > 0)) return false;
-      if (filter === "workshop" && !["maintenance", "stopped"].includes(v.status)) return false;
-      if (filter === "compliance" && v.complianceTone !== "danger") return false;
+      if (["available", "on_job", "workshop", "compliance"].includes(filter) && fleetBucket(v) !== filter) return false;
       if (filter === "defects" && Number(v.openDefects || 0) === 0) return false;
       if (typeFilter && v.truckType !== typeFilter) return false;
       if (!query) return true;
@@ -477,7 +482,7 @@ export function VehiclesListPage() {
     try {
       await updateVehicleInline(vehicle.id, { [field]: value });
     } catch (err) {
-      setError(err?.response?.data?.message || "Vehicle could not be updated.");
+      setError(apiErrorMessage(err, "Vehicle could not be updated."));
     } finally {
       await load();
       setBusyId(null);
@@ -490,7 +495,7 @@ export function VehiclesListPage() {
     try {
       await updateTrolleyInline(trailer.id, { [field]: value });
     } catch (err) {
-      setError(err?.response?.data?.message || "Trailer could not be updated.");
+      setError(apiErrorMessage(err, "Trailer could not be updated."));
     } finally {
       await load();
       setBusyId(null);
@@ -506,18 +511,27 @@ export function VehiclesListPage() {
       setNotice(`Trailer ${fields.registration_number} added.`);
       return "";
     } catch (err) {
-      return err?.response?.data?.message || "Could not add trailer.";
+      return apiErrorMessage(err, "Could not add trailer.");
     } finally {
       setBusyId(null);
     }
   }
 
   async function removeVehicle(vehicle) {
-    if (!(await confirmDialog({ title: `Delete ${vehicle.registrationNumber} permanently?`, message: "This cannot be undone.", confirmLabel: "Delete truck", tone: "danger" }))) return;
+    const reason = await promptDialog({
+      title: `Delete ${vehicle.registrationNumber}?`,
+      message: "Only a truck added by mistake, with no jobs or records, can be deleted. A truck that has left the fleet should be marked Stopped instead. The deleted record is kept in the activity report.",
+      label: "Reason for deleting",
+      minLength: 5,
+      placeholder: "e.g. Added twice by mistake",
+      confirmLabel: "Delete truck",
+      tone: "danger"
+    });
+    if (!reason) return;
     setError("");
     setBusyId(`v-${vehicle.id}`);
     try {
-      await deleteVehicle(vehicle.id);
+      await deleteVehicle(vehicle.id, reason);
       await load();
       setOpenVehicleId(null);
       setNotice(`${vehicle.registrationNumber} was deleted.`);
@@ -537,11 +551,20 @@ export function VehiclesListPage() {
   }
 
   async function removeTrailer(trailer) {
-    if (!(await confirmDialog({ title: `Delete trailer ${trailer.registrationNumber} permanently?`, message: "This cannot be undone.", confirmLabel: "Delete trailer", tone: "danger" }))) return;
+    const reason = await promptDialog({
+      title: `Delete trailer ${trailer.registrationNumber}?`,
+      message: "Only a trailer added by mistake, with no jobs or records, can be deleted. The deleted record is kept in the activity report.",
+      label: "Reason for deleting",
+      minLength: 5,
+      placeholder: "e.g. Added twice by mistake",
+      confirmLabel: "Delete trailer",
+      tone: "danger"
+    });
+    if (!reason) return;
     setError("");
     setBusyId(`t-${trailer.id}`);
     try {
-      await deleteTrolley(trailer.id);
+      await deleteTrolley(trailer.id, reason);
       await load();
       setOpenTrailerId(null);
       setNotice(`Trailer ${trailer.registrationNumber} was deleted.`);

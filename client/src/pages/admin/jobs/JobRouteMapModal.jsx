@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { addBaseTiles } from "../../../utils/mapTiles";
 import { getJobRouteMap } from "../../../api/jobApi";
 import "./JobRouteMapModal.css";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 const colors = ["#0F6CBD", "#7c3aed", "#ea580c", "#0891b2", "#db2777"];
 export default function JobRouteMapModal({ job, onClose }) {
@@ -32,7 +33,7 @@ export default function JobRouteMapModal({ job, onClose }) {
   useEffect(() => {
     const abort = new AbortController(); setData(null); setError(""); setSelected(null);
     getJobRouteMap(job.id, abort.signal).then(res => setData(res.data)).catch(err => {
-      if (!abort.signal.aborted) setError(err.response?.data?.message || "Route could not be loaded. Please retry.");
+      if (!abort.signal.aborted) setError(apiErrorMessage(err, "Route could not be loaded. Please retry."));
     });
     return () => abort.abort();
   }, [job.id, retry]);

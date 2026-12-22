@@ -4,7 +4,17 @@ const { logActivity } = require("../utils/auditLogger");
 // Every admin-editable setting lives here. `default` is the value the app used before
 // the Settings page existed, so a fresh install (or "Reset to default") behaves exactly as before.
 // Fields: group, label, help, unit, default, min, max, positive (must be > 0), integer, options.
+// Text settings: type "text", maxLength, multiline, format ("vat" = UK VAT number). Empty is allowed.
 const SETTINGS = [
+  // ── Your company (printed on invoices as the supplier) ──
+  { key: "company_legal_name", group: "company", type: "text", label: "Legal company name", default: "", maxLength: 120,
+    help: "As registered at Companies House. Filled in as the supplier on every new invoice." },
+  { key: "company_address", group: "company", type: "text", multiline: true, label: "Registered address", default: "", maxLength: 250,
+    help: "Printed on invoices." },
+  { key: "company_vat_number", group: "company", type: "text", format: "vat", label: "VAT number", default: "", maxLength: 20,
+    help: "Required on invoices that charge VAT, e.g. GB123456789." },
+  { key: "company_bank_details", group: "company", type: "text", multiline: true, label: "Bank details for payment", default: "", maxLength: 250,
+    help: "Account name, sort code and account number. Printed on invoices so customers know where to pay." },
   // ── Job costing ──
   { key: "fuel_price_per_litre", group: "costing", label: "Fuel price", unit: "£ per litre", default: 1.40, min: 0, max: 10, positive: true,
     help: "Diesel price used to estimate fuel cost on a job." },
@@ -54,6 +64,7 @@ const SETTINGS = [
 
 const GROUPS = [
   { key: "costing", title: "Job costing", description: "Used to estimate cost and suggest a price. Each job keeps the rates that applied when it was booked. Tolls, Dartford Crossing, ULEZ / Clean Air Zone and DVS charges are entered per job." },
+  { key: "company", title: "Your company", description: "Filled in as the supplier on every new invoice, so nobody has to type it." },
   { key: "invoices", title: "Invoices", description: "Starting values on a new invoice." },
   { key: "reminders", title: "Reminders", description: "When dates start showing as due soon." },
   { key: "maintenance", title: "Maintenance intervals", description: "Saving a change here recalculates the next due date of every truck and trailer from its last completed check.", caution: true }
@@ -96,6 +107,22 @@ async function getSettingsMap() {
   return map;
 }
 
+const isText = (def) => def?.type === "text";
+const NUMBER_SETTINGS = () => SETTINGS.filter((s) => !isText(s));
+
+function textError(def, value) {
+  if (typeof value !== "string") return `${def.label} must be text.`;
+  if (value.length > def.maxLength) return `${def.label} can be at most ${def.maxLength} characters. It has ${value.length}.`;
+  if (def.format === "vat" && value && !/^(GB)?(\d{9}|\d{12}|GD\d{3}|HA\d{3})$/.test(value.toUpperCase().replace(/\s+/g, ""))) {
+    return "A UK VAT number is GB followed by 9 digits, e.g. GB123456789.";
+  }
+  return null;
+}
+
+function settingText(key) {
+  return String(cache[key] ?? "");
+}
+
 // Synchronous read of one setting as a number; falls back to the default if unusable.
 function settingNumber(key) {
   const def = BY_KEY[key];
@@ -115,7 +142,7 @@ function validationError(def, value) {
 }
 
 function flatValues(map) {
-  const values = Object.fromEntries(SETTINGS.map((s) => [s.key, Number(map[s.key])]));
+  const values = Object.fromEntries(NUMBER_SETTINGS().map((s) => [s.key, Number(map[s.key])]));
   values.cost_per_mile = Number(((4.546 / values.mpg) * values.fuel_price_per_litre).toFixed(4));
   return values;
 }
@@ -142,7 +169,7 @@ exports.getSettingsSchema = async (req, res) => {
     const map = await getSettingsMap();
     res.json({
       groups: GROUPS,
-      settings: SETTINGS.map((s) => ({ ...s, value: Number(map[s.key]) }))
+      settings: SETTINGS.map((s) => ({ ...s, value: isText(s) ? String(map[s.key] ?? "") : Number(map[s.key]) }))
     });
   } catch (err) {
     res.status(500).json({ message: "Could not load settings.", error: err.message });
@@ -157,7 +184,14 @@ exports.getFormDefaults = async (req, res) => {
     res.json({
       ...maintenanceIntervals(),
       invoiceVatRate: settingNumber("invoice_vat_rate"),
-      invoicePaymentTermsDays: settingNumber("invoice_payment_terms_days")
+      invoicePaymentTermsDays: settingNumber("invoice_payment_terms_days"),
+      // Supplier details for new invoices (empty until set on the Settings page).
+      company: {
+        legalName: settingText("company_legal_name"),
+        address: settingText("company_address"),
+        vatNumber: settingText("company_vat_number"),
+        bankDetails: settingText("company_bank_details")
+      }
     });
   } catch (err) {
     res.status(500).json({ message: "Could not load settings.", error: err.message });
@@ -185,13 +219,22 @@ exports.updateSettings = async (req, res) => {
     for (const [key, raw] of Object.entries(req.body || {})) {
       const def = BY_KEY[key];
       if (!def) continue;
+      if (isText(def)) {
+        const text = String(raw ?? "").trim();
+        const error = textError(def, text);
+        if (error) return res.status(400).json({ message: error, key, field: key });
+        updates[key] = def.format === "vat" ? text.toUpperCase().replace(/\s+/g, "") : text;
+        continue;
+      }
       const value = raw === "" || raw === null ? NaN : Number(raw);
       const error = validationError(def, value);
-      if (error) return res.status(400).json({ message: error, key });
+      if (error) return res.status(400).json({ message: error, key, field: key });
       updates[key] = String(value);
     }
 
-    const changed = Object.keys(updates).filter((key) => Number(before[key]) !== Number(updates[key]));
+    const changed = Object.keys(updates).filter((key) => (isText(BY_KEY[key])
+      ? String(before[key] ?? "") !== updates[key]
+      : Number(before[key]) !== Number(updates[key])));
     for (const key of changed) {
       await db.query(
         `INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)

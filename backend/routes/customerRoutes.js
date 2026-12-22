@@ -14,5 +14,6 @@ router.put("/:id", c.updateCustomer);
 router.patch("/:id/inline", c.updateCustomerInline);
 router.patch("/:id/status", c.updateCustomerStatus);
 router.delete("/:id", c.deleteCustomer);
+router.delete("/:id/permanent", c.removeCustomer);
 
 module.exports = router;

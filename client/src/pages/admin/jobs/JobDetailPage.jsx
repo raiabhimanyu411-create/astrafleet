@@ -10,6 +10,7 @@ import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { DelayTag, PointWarnings, PunctualityPill } from "./punctuality";
 import { toast } from "../../../components/AppDialog";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 function DetailField({ label, value }) {
   return (
@@ -196,7 +197,7 @@ export function JobDetailPage() {
       await withComplianceOverride(extra => updateJobStatus(id, { status: nextStatus, ...extra }));
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not update status. Please try again.", "danger");
+      toast(apiErrorMessage(err, "Could not update status. Please try again."), "danger");
     } finally {
       setUpdating(false);
     }
@@ -210,7 +211,7 @@ export function JobDetailPage() {
       setBlockReason("");
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not block job.", "danger");
+      toast(apiErrorMessage(err, "Could not block job."), "danger");
     } finally {
       setUpdating(false);
     }
@@ -223,7 +224,7 @@ export function JobDetailPage() {
       setShowCancelModal(false);
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not cancel job.", "danger");
+      toast(apiErrorMessage(err, "Could not cancel job."), "danger");
     } finally {
       setUpdating(false);
     }
@@ -237,7 +238,7 @@ export function JobDetailPage() {
       navigate("/admin/jobs");
     } catch (err) {
       setShowDeleteModal(false);
-      toast(err?.response?.data?.message || "Could not delete job.", "danger");
+      toast(apiErrorMessage(err, "Could not delete job."), "danger");
     } finally {
       setUpdating(false);
     }
@@ -253,7 +254,7 @@ export function JobDetailPage() {
       setShowAddStop(false);
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not add stop. Please try again.", "danger");
+      toast(apiErrorMessage(err, "Could not add stop. Please try again."), "danger");
     } finally {
       setStopSaving(false);
     }
@@ -265,7 +266,7 @@ export function JobDetailPage() {
       await deleteJobStop(id, stopId);
       load();
     } catch (err) {
-      toast(err?.response?.data?.message || "Could not remove stop. Please try again.", "danger");
+      toast(apiErrorMessage(err, "Could not remove stop. Please try again."), "danger");
     } finally {
       setStopRemoving(null);
     }
@@ -698,7 +699,7 @@ export function JobDetailPage() {
                     </div>
                     <div>
                       <label className="fl-field-label">Contact phone</label>
-                      <input className="af-input" style={{ margin: 0 }} type="tel" placeholder="e.g. 07700 900123" value={newStop.contact_phone} onChange={e => setNewStop(p => ({ ...p, contact_phone: e.target.value }))} />
+                      <input className="af-input" style={{ margin: 0 }} type="tel" placeholder="e.g. 07911 123456" value={newStop.contact_phone} onChange={e => setNewStop(p => ({ ...p, contact_phone: e.target.value }))} />
                     </div>
                     <div style={{ gridColumn: "1 / -1" }}>
                       <label className="fl-field-label">Notes</label>

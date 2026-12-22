@@ -2,58 +2,10 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
 import { updateDriverLocation } from "../api/driverApi";
-import { getAuthSession, saveAuthSession } from "../utils/authSession";
+import { clearAuthSession, getAuthSession, saveAuthSession } from "../utils/authSession";
 import { gpsErrorMessage, positionToPayload, requestDriverGpsAccess } from "../utils/driverGps";
 import "./HomePage.css";
-
-/* Icons use currentColor so CSS controls their colour. */
-function Svg({ size = 18, children, ...rest }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...rest}
-    >
-      {children}
-    </svg>
-  );
-}
-
-const IconCheck = () => (
-  <Svg size={16} strokeWidth="2.2">
-    <path d="m5 12.5 4.5 4.5L19 7.5" />
-  </Svg>
-);
-
-function IconEye({ show, onClick }) {
-  return (
-    <button
-      type="button"
-      className="eye-btn"
-      onClick={onClick}
-      aria-label={show ? "Hide password" : "Show password"}
-    >
-      {show ? (
-        <Svg size={17}>
-          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
-          <circle cx="12" cy="12" r="3" />
-        </Svg>
-      ) : (
-        <Svg size={17}>
-          <path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6" />
-          <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
-        </Svg>
-      )}
-    </button>
-  );
-}
+import { apiErrorMessage } from "../utils/apiError";
 
 function IconAlertCircle({ color = "currentColor" }) {
   return (
@@ -74,7 +26,54 @@ function IconCheckCircle({ color = "currentColor" }) {
   );
 }
 
-const trustPoints = ["Live GPS tracking", "DVSA compliance alerts", "Automated invoicing"];
+/* Brand panel art: a simple UK route map with one live truck. Decorative only. */
+const CITIES = [
+  { name: "Leeds", x: 275, y: 92, dx: 10, dy: 5 },
+  { name: "Manchester", x: 208, y: 124, dx: -10, dy: 5, anchor: "end" },
+  { name: "Leicester", x: 289, y: 203, dx: 10, dy: 5 },
+  { name: "Birmingham", x: 222, y: 232, dx: -10, dy: 5, anchor: "end" },
+  { name: "Felixstowe", x: 392, y: 262, dx: -10, dy: 9, anchor: "end" },
+  { name: "Bristol", x: 162, y: 318, dx: -10, dy: 5, anchor: "end" },
+  { name: "London", x: 350, y: 312, dx: 10, dy: 5 }
+];
+
+const ROADS = [
+  "M268 0 L275 92",
+  "M-30 98 L208 124 L275 92 L340 74 L510 80",
+  "M208 124 L196 176 L222 232",
+  "M275 92 L298 150 L289 203",
+  "M222 232 L289 203 L392 262 L510 220",
+  "M289 203 L310 262 L350 312",
+  "M392 262 L350 312 L396 362 L440 400",
+  "M222 232 L176 290 L162 318",
+  "M-30 356 L92 340 L162 318 L252 330 L350 312",
+  "M289 203 L380 210 L510 194"
+];
+
+const LIVE_ROUTE = "M222 232 L289 203 L298 150 L275 92";
+const TRUCK = { x: 297, y: 147 };
+
+function RouteMap() {
+  return (
+    <svg className="ln-map" viewBox="0 0 480 490" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+      <g transform="translate(-15 0)">
+      <g className="ln-map-roads">
+        {ROADS.map((d) => <path key={d} d={d} />)}
+      </g>
+      <path className="ln-map-route" d={LIVE_ROUTE} />
+      {CITIES.map((c) => (
+        <g key={c.name} className="ln-map-city">
+          <circle cx={c.x} cy={c.y} r="4" />
+          <text x={c.x + c.dx} y={c.y + c.dy} textAnchor={c.anchor || "start"}>{c.name}</text>
+        </g>
+      ))}
+      <circle className="ln-map-pulse" cx={TRUCK.x} cy={TRUCK.y} r="10" />
+      <circle className="ln-map-truck-ring" cx={TRUCK.x} cy={TRUCK.y} r="7" />
+      <circle className="ln-map-truck" cx={TRUCK.x} cy={TRUCK.y} r="4" />
+      </g>
+    </svg>
+  );
+}
 
 export function HomePage() {
   const [mode, setMode] = useState("login");
@@ -90,6 +89,7 @@ export function HomePage() {
   const [loading, setLoading] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [remember, setRemember] = useState(true);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -120,12 +120,12 @@ export function HomePage() {
           sessionToken: data.sessionToken,
           accessModules: data.accessModules || [],
           approvalStatus: data.approvalStatus
-        });
+        }, { remember });
         try {
           const position = await requestDriverGpsAccess();
           await updateDriverLocation(data.id, positionToPayload(position));
         } catch (gpsError) {
-          window.localStorage.removeItem("astrafleet_session");
+          clearAuthSession();
           setError(gpsErrorMessage(gpsError));
           return;
         }
@@ -140,7 +140,7 @@ export function HomePage() {
           accessModules: data.accessModules || [],
           approvalStatus: data.approvalStatus,
           workspaceRole: data.workspaceRole || null
-        });
+        }, { remember });
       }
       if (data.role === "admin") {
         navigate("/admin");
@@ -150,7 +150,7 @@ export function HomePage() {
         navigate("/driver");
       }
     } catch (err) {
-      setError(err.response?.data?.error || "Unable to connect to server. Please try again.");
+      setError(apiErrorMessage(err, "Could not sign you in."));
     } finally {
       setLoading(false);
     }
@@ -177,7 +177,7 @@ export function HomePage() {
       setPhone("");
       setJobTitle("");
     } catch (err) {
-      setError(err.response?.data?.error || "Unable to submit registration. Please try again.");
+      setError(apiErrorMessage(err, "Could not send your access request."));
     } finally {
       setLoading(false);
     }
@@ -201,6 +201,7 @@ export function HomePage() {
     <div className="ln-page">
       {/* ── Brand panel (hidden on mobile) ── */}
       <aside className="ln-brand" aria-hidden="true">
+        <RouteMap />
         <div className="ln-logo">
           <span className="ln-logo-mark"><img src="/favicon.png" alt="" /></span>
           <span>AstraFleet</span>
@@ -210,12 +211,6 @@ export function HomePage() {
           <h1>Run your fleet from<br />one control tower.</h1>
           <p>Jobs, dispatch, live tracking and billing for UK hauliers.</p>
         </div>
-
-        <ul className="ln-trust">
-          {trustPoints.map((point) => (
-            <li key={point}><IconCheck />{point}</li>
-          ))}
-        </ul>
       </aside>
 
       {/* ── Form panel ── */}
@@ -286,7 +281,7 @@ export function HomePage() {
                     className="ln-input"
                     type="tel"
                     autoComplete="tel"
-                    placeholder="07700 900123"
+                    placeholder="07911 123456"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                   />
@@ -295,14 +290,14 @@ export function HomePage() {
             )}
 
             <div className="ln-field">
-              <label htmlFor="lp-email">{isLogin ? "Email" : "Work email"}</label>
+              <label htmlFor="lp-email">Work email</label>
               <input
                 id="lp-email"
                 className="ln-input"
                 type="email"
                 autoComplete="email"
                 autoFocus
-                placeholder="you@company.co.uk"
+                placeholder="name@company.co.uk"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -310,21 +305,14 @@ export function HomePage() {
             </div>
 
             <div className="ln-field">
-              <div className="ln-label-row">
-                <label htmlFor="lp-password">Password</label>
-                {isLogin && (
-                  <button type="button" className="ln-link" aria-expanded={forgotOpen} aria-controls="lp-forgot" onClick={() => setForgotOpen((v) => !v)}>
-                    Forgot password?
-                  </button>
-                )}
-              </div>
+              <label htmlFor="lp-password">Password</label>
               <div className="ln-password">
                 <input
                   id="lp-password"
                   className="ln-input"
                   type={showPass ? "text" : "password"}
                   autoComplete={isLogin ? "current-password" : "new-password"}
-                  placeholder={isLogin ? "Enter your password" : "Create a password"}
+                  placeholder={isLogin ? "" : "At least 6 characters"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   onKeyDown={trackCapsLock}
@@ -333,15 +321,35 @@ export function HomePage() {
                   aria-describedby={capsLock ? "lp-caps" : undefined}
                   required
                 />
-                <IconEye show={showPass} onClick={() => setShowPass(!showPass)} />
+                <button
+                  type="button"
+                  className="ln-show"
+                  onClick={() => setShowPass((v) => !v)}
+                  aria-label={showPass ? "Hide password" : "Show password"}
+                  aria-pressed={showPass}
+                >
+                  {showPass ? "Hide" : "Show"}
+                </button>
               </div>
               {capsLock && <p className="ln-caps" id="lp-caps">Caps Lock is on</p>}
-              {isLogin && forgotOpen && (
-                <p className="ln-forgot" id="lp-forgot" role="status">
-                  Office staff: ask your admin to reset it from the Employees page. Drivers: ask your transport office.
-                </p>
-              )}
             </div>
+
+            {isLogin && (
+              <div className="ln-options">
+                <label className="ln-remember">
+                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                  <span>Keep me signed in</span>
+                </label>
+                <button type="button" className="ln-link" aria-expanded={forgotOpen} aria-controls="lp-forgot" onClick={() => setForgotOpen((v) => !v)}>
+                  Forgot password?
+                </button>
+              </div>
+            )}
+            {isLogin && forgotOpen && (
+              <p className="ln-forgot" id="lp-forgot" role="status">
+                Office staff: ask your admin to reset it from the Employees page. Drivers: ask your transport office.
+              </p>
+            )}
 
             {error && (
               <div className="ln-alert error" role="alert">

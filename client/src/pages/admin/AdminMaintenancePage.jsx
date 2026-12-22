@@ -34,6 +34,7 @@ import "./AdminMaintenancePage.css";
 import { MaintenanceDocumentThumbnail } from "./MaintenanceDocumentThumbnail";
 import { documentSubmission, filterMaintenanceDocuments, formatUkDateTime } from "./maintenanceDocuments";
 import { confirmDialog, formDialog, toast } from "../../components/AppDialog";
+import { apiErrorMessage } from "../../utils/apiError";
 
 // The client plans inspections by week number: the inspection week counts as week 1, so a 6-week
 // cycle is due in week 6 (the Monday 5 weeks later). Calculation unchanged; the label says so.
@@ -380,7 +381,7 @@ function InventoryManager({ items = [], onChanged, onError }) {
       setForm(emptyInventoryItem);
       await onChanged();
     } catch (err) {
-      onError(err.response?.data?.message || "Could not save inventory item.");
+      onError(apiErrorMessage(err, "Could not save inventory item."));
     } finally {
       setSaving("");
     }
@@ -393,7 +394,7 @@ function InventoryManager({ items = [], onChanged, onError }) {
       await updateInventoryItem(item.id, payloadFor(item, nextQuantity));
       await onChanged();
     } catch (err) {
-      onError(err.response?.data?.message || "Could not update stock quantity.");
+      onError(apiErrorMessage(err, "Could not update stock quantity."));
     } finally {
       setSaving("");
     }
@@ -406,7 +407,7 @@ function InventoryManager({ items = [], onChanged, onError }) {
       await deleteInventoryItem(item.id);
       await onChanged();
     } catch (err) {
-      onError(err.response?.data?.message || "Could not delete inventory item.");
+      onError(apiErrorMessage(err, "Could not delete inventory item."));
     } finally {
       setSaving("");
     }
@@ -606,7 +607,7 @@ async function openStoredAttachment(loadDocument) {
     const response = await loadDocument();
     openAttachment(response.data?.attachmentData, preview);
   } catch (err) {
-    const message = err.response?.data?.message || "Could not load this document.";
+    const message = apiErrorMessage(err, "Could not load this document.");
     if (preview) {
       preview.document.open();
       preview.document.write('<p id="document-load-error" style="font-family:system-ui;padding:24px"></p>');
@@ -720,7 +721,7 @@ function useDocumentAutofill(form, setForm) {
       });
       setAutofill({ status: "filled", message: `Filled from document: ${labels.join(", ")}. Please check before saving.`, values: patch });
     } catch (err) {
-      setAutofill({ status: "manual", message: err?.response?.data?.message || "The document could not be read. Please fill the details in.", values: {} });
+      setAutofill({ status: "manual", message: apiErrorMessage(err, "The document could not be read. Please fill the details in."), values: {} });
     }
   }
 
@@ -828,7 +829,7 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
       await onSaved();
       onClose();
     } catch (err) {
-      setError(err.response?.data?.message || err.message || "Could not save maintenance job.");
+      setError(apiErrorMessage(err, "Could not save maintenance job."));
     } finally {
       setSaving(false);
     }
@@ -1222,9 +1223,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved }) {
         : `${activeType} marked done${form.bill_attachment_data ? " and document attached." : "."}`);
       setActiveType(null);
     } catch (err) {
-      const detail = err.response?.data?.error;
-      const message = err.response?.data?.message || "Could not mark item as done.";
-      setError(detail ? `${message}: ${detail}` : message);
+      setError(apiErrorMessage(err, "Could not mark item as done."));
     } finally {
       setSaving(false);
     }
@@ -1244,7 +1243,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved }) {
       setSuccessMessage(`${activeType} marked as not done.`);
       setActiveType(null);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not mark this item as not done.");
+      setError(apiErrorMessage(err, "Could not mark this item as not done."));
     } finally {
       setUndoing(false);
     }
@@ -1264,7 +1263,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved }) {
       await onSaved();
       setSuccessMessage("Wrong document removed and safely archived.");
     } catch (err) {
-      setError(err.response?.data?.message || "Could not remove this document.");
+      setError(apiErrorMessage(err, "Could not remove this document."));
     } finally {
       setRemovingDocument(false);
     }
@@ -1535,7 +1534,7 @@ function BreakdownModal({ vehicles, onClose, onSaved }) {
       await onSaved();
       onClose();
     } catch (err) {
-      setError(err.response?.data?.message || "Could not report breakdown.");
+      setError(apiErrorMessage(err, "Could not report breakdown."));
     } finally {
       setSaving(false);
     }
@@ -1652,7 +1651,7 @@ function VorModal({ vehicles, profiles, onClose, onSaved }) {
       await onSaved();
       onClose();
     } catch (err) {
-      setError(err.response?.data?.message || "Could not mark vehicle off road.");
+      setError(apiErrorMessage(err, "Could not mark vehicle off road."));
     } finally {
       setSaving(false);
     }
@@ -1666,7 +1665,7 @@ function VorModal({ vehicles, profiles, onClose, onSaved }) {
       await onSaved();
       onClose();
     } catch (err) {
-      setError(err.response?.data?.message || "Could not mark vehicle back on road.");
+      setError(apiErrorMessage(err, "Could not mark vehicle back on road."));
     } finally {
       setSaving(false);
     }
@@ -1850,7 +1849,7 @@ function JobDrawer({ job, history, onClose, onEdit, onComplete, onBillStatus, sa
       setNotes(res.data.notes || []);
       setNoteText("");
     } catch (err) {
-      setNoteError(err.response?.data?.message || "Could not add note.");
+      setNoteError(apiErrorMessage(err, "Could not add note."));
     } finally {
       setAddingNote(false);
     }
@@ -2773,8 +2772,8 @@ export function AdminMaintenancePage() {
       })
       .catch((err) => {
         if (requestId !== loadRequestRef.current) return;
-        const msg = err.response?.data?.message || "Could not load maintenance planner.";
-        const detail = err.response?.data?.error || "";
+        const msg = apiErrorMessage(err, "Could not load maintenance planner.");
+        const detail = apiErrorMessage(err, "");
         setError(detail ? `${msg}: ${detail}` : msg);
       })
       .finally(() => {
@@ -2837,7 +2836,7 @@ export function AdminMaintenancePage() {
       await load();
       setDrawerJob(null);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not complete job.");
+      setError(apiErrorMessage(err, "Could not complete job."));
     } finally {
       setSavingAction("");
     }
@@ -2849,7 +2848,7 @@ export function AdminMaintenancePage() {
       await createJobFromDefect(defect.id, { service_type: defect.defectType });
       await load();
     } catch (err) {
-      setError(err.response?.data?.message || "Could not create repair job.");
+      setError(apiErrorMessage(err, "Could not create repair job."));
     } finally {
       setSavingAction("");
     }
@@ -2862,7 +2861,7 @@ export function AdminMaintenancePage() {
       await load();
       setDrawerJob((current) => current?.id === job.id ? null : current);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not update bill status.");
+      setError(apiErrorMessage(err, "Could not update bill status."));
     } finally {
       setSavingAction("");
     }
@@ -2874,7 +2873,7 @@ export function AdminMaintenancePage() {
       await updateDefectWorkflow(defect.id, { workflow_status: workflowStatus });
       await load();
     } catch (err) {
-      setError(err.response?.data?.message || "Could not update defect workflow.");
+      setError(apiErrorMessage(err, "Could not update defect workflow."));
     } finally {
       setSavingAction("");
     }
@@ -2888,7 +2887,7 @@ export function AdminMaintenancePage() {
       await setVorStatus({ asset_id: `${assetType}:${row.id}`, on_road: true });
       await load();
     } catch (err) {
-      setError(err.response?.data?.message || "Could not mark vehicle back on road.");
+      setError(apiErrorMessage(err, "Could not mark vehicle back on road."));
     } finally {
       setSavingAction("");
     }

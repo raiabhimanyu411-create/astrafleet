@@ -7,6 +7,10 @@ import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { ukAddMinutes, ukInstant, ukMinutes, ukNow, formatUkWall } from '../../../utils/ukJobTime';
 import { estimateJobCost } from "../../../utils/jobCost";
 import { FormField } from "../../../components/FormField";
+import { FormErrorSummary } from "../../../components/FormErrorSummary";
+import { confirmDialog } from "../../../components/AppDialog";
+import { useFormErrors } from "../../../utils/formErrors";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 const Field = FormField;
 
@@ -54,6 +58,8 @@ function fmtTime(date) {
 }
 
 function fmtMins(mins) {
+  if (mins == null || Number.isNaN(mins)) return "—";
+  if (mins < 0) return "Before collection";
   if (!mins) return "—";
   const h = Math.floor(mins / 60);
   const m = mins % 60;
@@ -73,13 +79,27 @@ function addressLines(value) {
     .filter(Boolean);
 }
 
-function getApiErrorMessage(err) {
-  const data = err?.response?.data;
-  return data?.error || data?.message || err?.message || "Could not save job. Please try again.";
-}
+// Names as they appear on screen, for the error summary.
+const LABELS = {
+  client_name: "Client name", load_description: "Goods / load details", pickup_address: "Collection address",
+  planned_departure: "Collection arrival", loading_done_time: "Collection departure", drop_address: "Delivery address",
+  delivery_arrival_time: "Delivery arrival", delivery_departure_time: "Delivery departure",
+  loading_duration_mins: "Loading duration", unloading_duration_mins: "Unloading duration", stops: "Extra stops"
+};
 
 // Longest loading or unloading time accepted without a second look (a typo in a date can otherwise add days).
 const MAX_DWELL_MINS = 12 * 60;
+// Longest gap from leaving collection to arriving at delivery. UK jobs deliver within a few days even over a
+// bank-holiday weekend; more is almost always a wrong date, and driver + truck hours would cost thousands.
+// Same limit on the server (MAX_TRAVEL_MINS in jobController.js).
+const MAX_TRAVEL_MINS = 4 * 24 * 60;
+
+function describeGap(mins) {
+  const days = Math.floor(mins / 1440);
+  const hours = Math.round((mins % 1440) / 60);
+  if (days >= 1) return `${days} day${days === 1 ? "" : "s"}${hours ? ` ${hours}h` : ""}`;
+  return `${Math.round(mins / 60)} hours`;
+}
 
 function nonNegative(value) {
   return value != null && Number.isFinite(value) && value >= 0 ? value : null;
@@ -88,7 +108,7 @@ function nonNegative(value) {
 function validateJobForm(fields, stops = []) {
   const errors = {};
   if (!fields.client_name.trim()) errors.client_name = "Enter the client name.";
-  if (!fields.pickup_address.trim()) errors.pickup_address = "Enter the pickup address.";
+  if (!fields.pickup_address.trim()) errors.pickup_address = "Enter the collection address.";
   if (!fields.drop_address.trim()) errors.drop_address = "Enter the delivery address.";
   if (!fields.load_description.trim()) errors.load_description = "Enter the goods or load details.";
   if (!fields.planned_departure) errors.planned_departure = "Enter the UK collection arrival date and time.";
@@ -98,6 +118,10 @@ function validateJobForm(fields, stops = []) {
   }
   if (fields.loading_done_time && fields.delivery_arrival_time && fields.delivery_arrival_time < fields.loading_done_time) {
     errors.delivery_arrival_time = "Delivery arrival cannot be before collection departure.";
+  }
+  const travelGap = ukMinutes(fields.loading_done_time, fields.delivery_arrival_time);
+  if (!errors.delivery_arrival_time && travelGap != null && travelGap > MAX_TRAVEL_MINS) {
+    errors.delivery_arrival_time = `Delivery arrival is ${describeGap(travelGap)} after collection departure. Check the delivery date: a job can be at most 4 days from collection to delivery.`;
   }
   if (fields.delivery_arrival_time && fields.delivery_departure_time && fields.delivery_departure_time < fields.delivery_arrival_time) {
     errors.delivery_departure_time = "Delivery departure cannot be before delivery arrival.";
@@ -111,7 +135,7 @@ function validateJobForm(fields, stops = []) {
     errors.delivery_departure_time = "Unloading would take more than 12 hours. Check the delivery dates and times.";
   }
   for (const key of ["loading_duration_mins", "unloading_duration_mins"]) {
-    if (Number(fields[key]) > MAX_DWELL_MINS) errors.durations = "Loading and unloading durations must be 12 hours (720 minutes) or less.";
+    if (Number(fields[key]) > MAX_DWELL_MINS) errors[key] = `Must be 12 hours (720 minutes) or less. You entered ${fields[key]}.`;
   }
   const invalidStop = stops.find(stop => stop.planned_arrival && stop.planned_departure && stop.planned_departure < stop.planned_arrival);
   if (invalidStop) errors.stops = "A stop departure cannot be before its arrival.";
@@ -129,8 +153,9 @@ export function JobFormPage() {
   const [loading, setLoading] = useState(true);
   const [loadErr, setLoadErr] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [submitErr, setSubmitErr] = useState("");
-  const [fieldErrors, setFieldErrors] = useState({});
+  const formErrors = useFormErrors();
+  const fieldErrors = formErrors.errors;
+  const setFieldErrors = formErrors.setErrors;
   const [sysSettings, setSysSettings] = useState(null);
   const [routeEstimate, setRouteEstimate] = useState(null);
   const [estimateBusy, setEstimateBusy] = useState(false);
@@ -209,7 +234,6 @@ export function JobFormPage() {
   }
 
   function set(key, value) {
-    setSubmitErr("");
     if (["pickup_address", "drop_address", "route_id"].includes(key)) clearRouteEstimate();
     setFieldErrors(prev => ({ ...prev, [key]: "" }));
     setFields(prev => ({ ...prev, [key]: value }));
@@ -315,6 +339,14 @@ export function JobFormPage() {
     [distanceKm, estimatedTotalMins, fallbackTotalMins, sysSettings, selectedVehicleMpg, fields.planned_charges_gbp]
   );
 
+  // A delivery much later than the route needs usually means a wrong date; the extra hours are costed.
+  const extraWaitMins = fields.delivery_arrival_time && manualTravelMins != null && timingCalc?.travelMins != null
+    ? manualTravelMins - timingCalc.travelMins
+    : null;
+  const lateDeliveryWarning = extraWaitMins != null && extraWaitMins > 24 * 60
+    ? `Delivery arrival is ${describeGap(extraWaitMins)} later than the route needs (${fmtMins(timingCalc.travelMins)}). Driver and truck time is costed for every hour, so check the delivery date.`
+    : "";
+
   const freightValue = parseFloat(fields.freight_amount) || 0;
   const profitLoss = costCalc && fields.freight_amount !== '' ? freightValue - costCalc.totalCost : null;
 
@@ -339,7 +371,7 @@ export function JobFormPage() {
       setRouteEstimate(estimate);
       setFields(prev => ({ ...prev, delivery_arrival_time: "", delivery_departure_time: "" }));
     } catch (err) {
-      setEstimateErr(err?.response?.data?.message || err?.message || "Could not calculate distance from postcodes.");
+      setEstimateErr(apiErrorMessage(err, "Could not calculate distance from postcodes."));
     } finally {
       setEstimateBusy(false);
     }
@@ -347,12 +379,24 @@ export function JobFormPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setSubmitErr("");
     const validationErrors = validateJobForm(fields, stops);
-    setFieldErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) {
-      setSubmitErr("Please amend the highlighted fields.");
+      formErrors.show(validationErrors);
       return;
+    }
+    formErrors.reset();
+
+    if (lateDeliveryWarning) {
+      const ok = await confirmDialog({
+        title: "Check the delivery date",
+        message: `${lateDeliveryWarning}${costCalc ? ` Estimated cost with these times: ${fmtGBP(costCalc.totalCost)}.` : ""}`,
+        confirmLabel: "Save anyway",
+        cancelLabel: "Fix the date"
+      });
+      if (!ok) {
+        formErrors.focusField("delivery_arrival_time");
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -363,7 +407,7 @@ export function JobFormPage() {
         submitRouteEstimate = await fetchRouteEstimate();
         setRouteEstimate(submitRouteEstimate);
       } catch (err) {
-        setSubmitErr(err?.response?.data?.message || err?.message || "Could not calculate route with intermediate stops.");
+        formErrors.show({}, apiErrorMessage(err, "Could not work out the route through the extra stops. Check each stop address."));
         setSubmitting(false);
         return;
       }
@@ -429,7 +473,7 @@ export function JobFormPage() {
         navigate(`/admin/jobs/${res.data.job.id}`);
       }
     } catch (err) {
-      setSubmitErr(getApiErrorMessage(err));
+      formErrors.showServer(err, "Could not save the job.");
     } finally {
       setSubmitting(false);
     }
@@ -462,7 +506,7 @@ export function JobFormPage() {
             <div><strong>Loading...</strong><p>Fetching form data</p></div>
           </div>
         ) : (
-          <form className="af-form" onSubmit={handleSubmit} noValidate>
+          <form className="af-form" onSubmit={handleSubmit} noValidate ref={formErrors.formRef}>
             <div className="af-section">
               <p className="af-section-title">Client details</p>
               <div className="af-grid-2">
@@ -473,7 +517,7 @@ export function JobFormPage() {
                   </select>
                 </Field>
                 <Field label="Client name" required error={fieldErrors.client_name}>
-                  <input className="af-input" type="text" placeholder="e.g. Northline Retail" value={fields.client_name} onChange={e => set("client_name", e.target.value)} aria-invalid={Boolean(fieldErrors.client_name)} />
+                  <input className="af-input" type="text" placeholder="e.g. Northline Retail" value={fields.client_name} name="client_name" onChange={e => set("client_name", e.target.value)} aria-invalid={Boolean(fieldErrors.client_name)} />
                 </Field>
                 {selectedCustomer && (
                   <div style={{ gridColumn: "1 / -1", padding: 12, border: "1px solid #E9EBED", borderRadius: 8, background: "#FAFAFA" }}>
@@ -489,37 +533,37 @@ export function JobFormPage() {
             <div className="af-section">
               <p className="af-section-title">Route</p>
               <div className="af-cols af-cols-4" style={{ marginBottom: 16, paddingBottom: 16, borderBottom: "1px solid #E9EBED" }}>
-                <Field label="Reference">
-                  <input className="af-input" type="text" placeholder="e.g. DE_1056839_1" value={fields.reference} onChange={e => set("reference", e.target.value)} />
+                <Field label="Reference" error={fieldErrors.reference}>
+                  <input className="af-input" type="text" placeholder="e.g. DE_1056839_1" value={fields.reference} name="reference" onChange={e => set("reference", e.target.value)} />
                 </Field>
-                <Field label="Load ID">
-                  <input className="af-input" type="text" placeholder="e.g. 656-953" value={fields.load_id} onChange={e => set("load_id", e.target.value)} />
+                <Field label="Load ID" error={fieldErrors.load_id}>
+                  <input className="af-input" type="text" placeholder="e.g. 656-953" value={fields.load_id} name="load_id" onChange={e => set("load_id", e.target.value)} />
                 </Field>
                 <Field label="Freight amount (£, excluding VAT)">
                   <div className="af-input-prefix-wrap">
                     <span className="af-prefix">£</span>
-                    <input className="af-input af-input-prefixed" type="number" min="0" step="0.01" placeholder="e.g. 1800.00" value={fields.freight_amount} onChange={e => set("freight_amount", e.target.value)} />
+                    <input className="af-input af-input-prefixed" type="number" min="0" step="0.01" placeholder="e.g. 1800.00" value={fields.freight_amount} name="freight_amount" onChange={e => set("freight_amount", e.target.value)} />
                   </div>
                 </Field>
                 <Field label="Tolls & charges (£)">
                   <div className="af-input-prefix-wrap">
                     <span className="af-prefix">£</span>
-                    <input className="af-input af-input-prefixed" type="number" min="0" step="0.01" placeholder="Dartford, ULEZ/CAZ, DVS…" value={fields.planned_charges_gbp} onChange={e => set("planned_charges_gbp", e.target.value)} />
+                    <input className="af-input af-input-prefixed" type="number" min="0" step="0.01" placeholder="Dartford, ULEZ/CAZ, DVS…" value={fields.planned_charges_gbp} name="planned_charges_gbp" onChange={e => set("planned_charges_gbp", e.target.value)} />
                   </div>
                 </Field>
                 <Field label="Goods / load details" required error={fieldErrors.load_description}>
-                  <textarea className="af-input" style={{ minHeight: 38, maxHeight: 38, resize: "none", overflow: "hidden" }} placeholder="e.g. 20 pallets of retail goods" value={fields.load_description} onChange={e => set("load_description", e.target.value)} aria-invalid={Boolean(fieldErrors.load_description)} />
+                  <textarea className="af-input" style={{ minHeight: 38, maxHeight: 38, resize: "none", overflow: "hidden" }} placeholder="e.g. 20 pallets of retail goods" value={fields.load_description} name="load_description" onChange={e => set("load_description", e.target.value)} aria-invalid={Boolean(fieldErrors.load_description)} />
                 </Field>
               </div>
               <div className="af-cols af-cols-3">
                 <Field label="Collection address" required error={fieldErrors.pickup_address}>
-                  <textarea className="af-input" style={{ minHeight: 72, resize: "vertical" }} placeholder="Full collection address" value={fields.pickup_address} onChange={e => set("pickup_address", e.target.value)} aria-invalid={Boolean(fieldErrors.pickup_address)} />
+                  <textarea className="af-input" style={{ minHeight: 72, resize: "vertical" }} placeholder="Full collection address" value={fields.pickup_address} name="pickup_address" onChange={e => set("pickup_address", e.target.value)} aria-invalid={Boolean(fieldErrors.pickup_address)} />
                 </Field>
                 <Field label="Collection arrival (UK date & time)" hint="When the truck reaches pickup/loading. Uses UK local time." required error={fieldErrors.planned_departure}>
-                  <input className="af-input" type="datetime-local" value={fields.planned_departure} onChange={e => handleArrivalChange(e.target.value)} />
+                  <input className="af-input" type="datetime-local" value={fields.planned_departure} name="planned_departure" onChange={e => { handleArrivalChange(e.target.value); formErrors.clear("planned_departure"); }} />
                 </Field>
                 <Field label="Collection departure (UK time)" hint="Same date as collection arrival. Used for ETA and estimated cost." required error={fieldErrors.loading_done_time}>
-                  <input className="af-input" type="datetime-local" value={fields.loading_done_time} onChange={e => set("loading_done_time", e.target.value)} />
+                  <input className="af-input" type="datetime-local" value={fields.loading_done_time} name="loading_done_time" onChange={e => set("loading_done_time", e.target.value)} />
                 </Field>
                 <Field label={<>Delivery address <span style={{ fontWeight: 700, fontSize: "var(--fs-12)", color: "#0F6CBD", background: "#F0FBFF", border: "1px solid #A8D2F4", borderRadius: 20, padding: "1px 8px", marginLeft: 6, verticalAlign: "middle" }}>Stop 1</span></>} required error={fieldErrors.drop_address}>
                   {dropOptions.length > 0 && (
@@ -528,13 +572,13 @@ export function JobFormPage() {
                       {dropOptions.map((address, index) => <option key={`${address}-${index}`} value={address}>{address}</option>)}
                     </select>
                   )}
-                  <textarea className="af-input" style={{ minHeight: 72, resize: "vertical" }} placeholder="Full delivery address" value={fields.drop_address} onChange={e => set("drop_address", e.target.value)} aria-invalid={Boolean(fieldErrors.drop_address)} />
+                  <textarea className="af-input" style={{ minHeight: 72, resize: "vertical" }} placeholder="Full delivery address" value={fields.drop_address} name="drop_address" onChange={e => set("drop_address", e.target.value)} aria-invalid={Boolean(fieldErrors.drop_address)} />
                 </Field>
                 <Field label="Delivery arrival (UK date & time)" hint="When the truck reaches the delivery point. Auto-calculated if left blank." error={fieldErrors.delivery_arrival_time}>
-                  <input className="af-input" type="datetime-local" value={fields.delivery_arrival_time} onChange={e => set("delivery_arrival_time", e.target.value)} />
+                  <input className="af-input" type="datetime-local" value={fields.delivery_arrival_time} name="delivery_arrival_time" onChange={e => set("delivery_arrival_time", e.target.value)} />
                 </Field>
                 <Field label="Delivery departure (UK time)" hint="Same date as delivery arrival. Auto-calculated if left blank." error={fieldErrors.delivery_departure_time}>
-                  <input className="af-input" type="datetime-local" value={fields.delivery_departure_time} onChange={e => set("delivery_departure_time", e.target.value)} />
+                  <input className="af-input" type="datetime-local" value={fields.delivery_departure_time} name="delivery_departure_time" onChange={e => set("delivery_departure_time", e.target.value)} />
                 </Field>
               </div>
 
@@ -648,7 +692,7 @@ export function JobFormPage() {
             <div className="af-section">
               <p className="af-section-title">Time & cost calculation</p>
               <div className="af-grid-2">
-                <Field label="Loading duration (minutes)" hint="Default: 90 min. Included in driver cost." error={fieldErrors.durations}>
+                <Field label="Loading duration (minutes)" hint="Default: 90 min. Included in driver cost." error={fieldErrors.loading_duration_mins}>
                   <input
                     className="af-input"
                     type="number"
@@ -657,10 +701,10 @@ export function JobFormPage() {
                     step="15"
                     placeholder="90"
                     value={fields.loading_duration_mins}
-                    onChange={e => set("loading_duration_mins", e.target.value)}
+                    name="loading_duration_mins" onChange={e => set("loading_duration_mins", e.target.value)}
                   />
                 </Field>
-                <Field label="Unloading duration (minutes)" hint="Default: 90 min. Included in driver cost.">
+                <Field label="Unloading duration (minutes)" hint="Default: 90 min. Included in driver cost." error={fieldErrors.unloading_duration_mins}>
                   <input
                     className="af-input"
                     type="number"
@@ -669,7 +713,7 @@ export function JobFormPage() {
                     step="15"
                     placeholder="90"
                     value={fields.unloading_duration_mins}
-                    onChange={e => set("unloading_duration_mins", e.target.value)}
+                    name="unloading_duration_mins" onChange={e => set("unloading_duration_mins", e.target.value)}
                   />
                 </Field>
               </div>
@@ -717,6 +761,13 @@ export function JobFormPage() {
                 <p style={{ color: "var(--subtle)", fontSize: "var(--fs-12)", marginTop: 12 }}>
                   Select a route or calculate distance from postcodes, then enter loading done time to auto-calculate travel time and arrival.
                 </p>
+              )}
+
+              {lateDeliveryWarning && (
+                <div className="state-card error" role="alert" style={{ marginTop: 12 }}>
+                  <span className="state-dot error" />
+                  <div><strong>Delivery date looks wrong</strong><p>{lateDeliveryWarning}</p></div>
+                </div>
               )}
 
               {/* Cost preview */}
@@ -776,12 +827,7 @@ export function JobFormPage() {
               )}
             </div>
 
-            {submitErr && (
-              <div className="state-card error">
-                <span className="state-dot error" />
-                <div><strong>Error</strong><p>{submitErr}</p></div>
-              </div>
-            )}
+            <FormErrorSummary errors={fieldErrors} general={formErrors.general} labels={LABELS} onPick={formErrors.focusField} />
 
             <div className="af-actions">
               <button type="button" className="header-action-button" onClick={() => navigate(isEdit ? `/admin/jobs/${id}` : "/admin/jobs")}>

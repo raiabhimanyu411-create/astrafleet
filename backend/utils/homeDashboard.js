@@ -9,7 +9,7 @@
 // Money (revenue, cost, profit, invoices) is only built for roles allowed to see it.
 const db = require("../db/connection");
 const { assetBlockers, driverBlockers } = require("./dispatchCompliance");
-const { fleetCounts } = require("./fleetCounts");
+const { fleetCounts, HOLDS_TODAY_SQL } = require("./fleetCounts");
 const { ukDateKey } = require("./maintenanceDates");
 const { WORKSPACE_ROLES } = require("./workspaceRoles");
 
@@ -201,8 +201,7 @@ async function plannerHome({ today }) {
     `SELECT d.id, d.full_name, d.employee_code FROM drivers d
      WHERE d.archived_at IS NULL AND d.shift_status = 'ready' AND d.compliance_status <> 'blocked'
        AND NOT EXISTS (SELECT 1 FROM trips t WHERE t.driver_id = d.id AND t.deleted_at IS NULL
-                         AND (t.dispatch_status IN ('loading','active')
-                              OR (t.dispatch_status = 'planned' AND DATE(t.planned_departure) <= CURDATE())))
+                         AND ${HOLDS_TODAY_SQL})
      ORDER BY d.full_name`
   );
   const blocked = await driverBlockers(db, drivers.map((row) => row.id));

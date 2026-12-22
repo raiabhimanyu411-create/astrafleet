@@ -9,6 +9,7 @@ import { withComplianceOverride } from "../../utils/complianceOverride";
 import { ukNow } from "../../utils/ukJobTime";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import "./AdminTripsPage.css";
+import { apiErrorMessage } from "../../utils/apiError";
 
 // Dispatch: every job as one row, with the single next step it needs.
 
@@ -112,7 +113,7 @@ export function AdminTripsPage() {
       toast(`${trip.trip}: ${label.toLowerCase()} done.`, "success");
       refetch(false);
     } catch (err) {
-      toast(err?.response?.data?.message || "The job could not be updated.", "danger");
+      toast(apiErrorMessage(err, "The job could not be updated."), "danger");
     } finally {
       setBusyId(null);
     }

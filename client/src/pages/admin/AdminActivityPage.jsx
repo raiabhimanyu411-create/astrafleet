@@ -6,6 +6,7 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { ukNow } from "../../utils/ukJobTime";
+import { apiErrorMessage } from "../../utils/apiError";
 
 const actionLabels = {
   login: "Signed in",
@@ -146,7 +147,7 @@ export function AdminActivityPage() {
         setData(res.data);
         setError("");
       })
-      .catch((err) => setError(err.response?.data?.message || "Activity report could not be loaded."))
+      .catch((err) => setError(apiErrorMessage(err, "Activity report could not be loaded.")))
       .finally(() => setLoading(false));
   }
 
@@ -182,7 +183,7 @@ export function AdminActivityPage() {
       await restoreActivityRecord(log.id);
       await load(false);
     } catch (err) {
-      setActionError(err.response?.data?.message || "Record could not be restored.");
+      setActionError(apiErrorMessage(err, "Record could not be restored."));
     } finally {
       setRestoringId(null);
     }

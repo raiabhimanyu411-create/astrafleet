@@ -12,6 +12,7 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
+import { apiErrorMessage } from "../../utils/apiError";
 
 const emptyPayout = {
   payout_reference: "",
@@ -118,7 +119,7 @@ export function AdminFinancePage() {
       await updateInvoiceStatus(id, { payment_status });
       refetch(false);
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Invoice status could not be updated.");
+      setActionError(apiErrorMessage(err, "Invoice status could not be updated."));
     }
   }
 
@@ -128,7 +129,7 @@ export function AdminFinancePage() {
       await updatePayoutStatus(id, { payout_status: status });
       refetch(false);
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Payout status could not be updated.");
+      setActionError(apiErrorMessage(err, "Payout status could not be updated."));
     }
   }
 
@@ -142,7 +143,7 @@ export function AdminFinancePage() {
       setDeleteTarget(null);
       refetch(false);
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Payout could not be deleted.");
+      setActionError(apiErrorMessage(err, "Payout could not be deleted."));
     } finally {
       setDeleting(false);
     }
@@ -161,7 +162,7 @@ export function AdminFinancePage() {
       resetForm();
       refetch(false);
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Payout could not be saved.");
+      setActionError(apiErrorMessage(err, "Payout could not be saved."));
     } finally {
       setSaving(false);
     }

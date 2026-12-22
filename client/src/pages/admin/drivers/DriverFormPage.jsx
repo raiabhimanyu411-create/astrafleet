@@ -3,8 +3,12 @@ import { useNavigate, useParams } from "react-router-dom";
 import { createDriver, getDriverById, updateDriver } from "../../../api/driverApi";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { FormField } from "../../../components/FormField";
+import { FormErrorSummary } from "../../../components/FormErrorSummary";
+import { emailError, useFormErrors } from "../../../utils/formErrors";
 
 const Field = FormField;
+
+const LABELS = { full_name: "Name", phone: "Contact number", email: "Login email", password: "Password" };
 
 const empty = {
   full_name: "",
@@ -22,7 +26,8 @@ export function DriverFormPage() {
   const [loading, setLoading]     = useState(isEdit);
   const [loadErr, setLoadErr]     = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [submitErr, setSubmitErr]   = useState("");
+  const formErrors = useFormErrors();
+  const { errors } = formErrors;
 
   useEffect(() => {
     if (!isEdit) return;
@@ -40,31 +45,37 @@ export function DriverFormPage() {
       .finally(() => setLoading(false));
   }, [id, isEdit]);
 
-  function set(key, val) { setFields(prev => ({ ...prev, [key]: val })); }
+  function set(key, val) {
+    setFields(prev => ({ ...prev, [key]: val }));
+    formErrors.clear(key);
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setSubmitErr("");
-
     const email = fields.email.trim();
     const password = fields.password;
     const payload = { full_name: fields.full_name.trim(), phone: fields.phone.trim() };
 
     // Login fields go together; a lone email used to be dropped without telling anyone.
+    const found = {};
+    if (!payload.full_name) found.full_name = "Enter the driver's name.";
     if (hasLogin) {
       if (password) payload.password = password;
     } else if (email || password) {
-      if (!email || !password) {
-        setSubmitErr("Enter both an email and a password to create the driver login, or leave both empty.");
-        return;
-      }
+      if (!email) found.email = "Enter a login email too, or clear the password to skip the driver login.";
+      else if (emailError(email)) found.email = emailError(email);
+      if (!password) found.password = "Enter a password too, or clear the email to skip the driver login.";
       payload.email = email;
       payload.password = password;
     }
     if (payload.password && payload.password.length < 8) {
-      setSubmitErr("Password must be at least 8 characters.");
+      found.password = `Password must be at least 8 characters. It has ${payload.password.length}.`;
+    }
+    if (Object.keys(found).length) {
+      formErrors.show(found);
       return;
     }
+    formErrors.reset();
 
     setSubmitting(true);
     try {
@@ -76,7 +87,7 @@ export function DriverFormPage() {
         navigate(`/admin/drivers/${res.data.id}`);
       }
     } catch (err) {
-      setSubmitErr(err?.response?.data?.error || err?.response?.data?.message || "Could not save. Please try again.");
+      formErrors.showServer(err, "Could not save the driver.");
     } finally {
       setSubmitting(false);
     }
@@ -109,17 +120,17 @@ export function DriverFormPage() {
             <div><strong>Loading...</strong><p>Fetching driver data</p></div>
           </div>
         ) : (
-          <form className="af-form" onSubmit={handleSubmit}>
+          <form className="af-form" onSubmit={handleSubmit} noValidate ref={formErrors.formRef}>
 
             {/* Personal info */}
             <div className="af-section">
               <p className="af-section-title">Personal details</p>
               <div className="af-grid-3">
-                <Field label="Name" required>
-                  <input className="af-input" type="text" placeholder="e.g. James Williams" value={fields.full_name} onChange={e => set("full_name", e.target.value)} required />
+                <Field label="Name" required error={errors.full_name}>
+                  <input className="af-input" type="text" placeholder="e.g. James Williams" value={fields.full_name} name="full_name" onChange={e => set("full_name", e.target.value)} required />
                 </Field>
-                <Field label="Contact number">
-                  <input className="af-input" type="tel" placeholder="e.g. 07700 900000" value={fields.phone} onChange={e => set("phone", e.target.value)} />
+                <Field label="Contact number" error={errors.phone}>
+                  <input className="af-input" type="tel" placeholder="e.g. 07911 123456" value={fields.phone} name="phone" onChange={e => set("phone", e.target.value)} />
                 </Field>
               </div>
             </div>
@@ -133,21 +144,16 @@ export function DriverFormPage() {
                   : "Optional. Add an email and an initial password so the driver can use the driver app. Leave both empty to skip."}
               </p>
               <div className="af-grid-3">
-                <Field label="Login email" hint={hasLogin ? "Login email cannot be changed here." : undefined}>
-                  <input className="af-input" type="email" placeholder="driver@company.co.uk" value={fields.email} onChange={e => set("email", e.target.value)} disabled={hasLogin} autoComplete="off" />
+                <Field label="Login email" hint={hasLogin ? "Login email cannot be changed here." : undefined} error={errors.email}>
+                  <input className="af-input" type="email" placeholder="driver@company.co.uk" value={fields.email} name="email" onChange={e => set("email", e.target.value)} disabled={hasLogin} autoComplete="off" />
                 </Field>
-                <Field label={hasLogin ? "New password" : "Password"} hint="Minimum 8 characters">
-                  <input className="af-input" type="password" placeholder={hasLogin ? "Leave blank to keep current" : "Set initial password"} value={fields.password} onChange={e => set("password", e.target.value)} autoComplete="new-password" />
+                <Field label={hasLogin ? "New password" : "Password"} hint="Minimum 8 characters" error={errors.password}>
+                  <input className="af-input" type="password" placeholder={hasLogin ? "Leave blank to keep current" : "Set initial password"} value={fields.password} name="password" onChange={e => set("password", e.target.value)} autoComplete="new-password" />
                 </Field>
               </div>
             </div>
 
-            {submitErr && (
-              <div className="state-card error">
-                <span className="state-dot error" />
-                <div><strong>Error</strong><p>{submitErr}</p></div>
-              </div>
-            )}
+            <FormErrorSummary errors={errors} general={formErrors.general} labels={LABELS} onPick={formErrors.focusField} />
 
             <div className="af-actions">
               <button type="button" className="header-action-button" onClick={() => navigate(isEdit ? `/admin/drivers/${id}` : "/admin/drivers")}>

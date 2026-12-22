@@ -1,7 +1,8 @@
+const { firstMissing } = require("../utils/fieldErrors");
 const bcrypt = require("bcrypt");
 const db = require("../db/connection");
 const { settingNumber } = require("./settingsController");
-const { bookTrailer, bookVehicle, manualVehicleStatusBlock, releaseTrailer, releaseVehicle } = require("../utils/assetStatus");
+const { bookTrailer, bookVehicle, manualVehicleStatusBlock, releaseTrailer, releaseVehicle, vehicleNeedsTrailer } = require("../utils/assetStatus");
 const { checkScheduleClashes } = require("../utils/scheduleConflicts");
 const { addWallMinutes, dateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = require("../utils/jobDateTimes");
 const { fleetCounts } = require("../utils/fleetCounts");
@@ -678,9 +679,13 @@ exports.createPayout = async (req, res) => {
   try {
     await ensureSoftDeleteSchema();
     const { payout_reference, vendor_name, lane_code, amount_gbp, due_date, payout_status, notes } = req.body;
-    if (!payout_reference || !vendor_name || !amount_gbp || !due_date) {
-      return res.status(400).json({ message: "payout_reference, vendor_name, amount_gbp, and due_date are required." });
-    }
+    const missingPayout = firstMissing(req.body, [
+      ["payout_reference", "Enter the payment reference."],
+      ["vendor_name", "Enter the supplier name."],
+      ["amount_gbp", "Enter the amount in pounds."],
+      ["due_date", "Enter the due date."]
+    ]);
+    if (missingPayout) return res.status(400).json(missingPayout);
 
     const valid = ["scheduled", "processing", "paid", "hold"];
     const status = payout_status || "scheduled";
@@ -716,9 +721,13 @@ exports.updatePayout = async (req, res) => {
     await ensureSoftDeleteSchema();
     const { id } = req.params;
     const { payout_reference, vendor_name, lane_code, amount_gbp, due_date, payout_status, notes } = req.body;
-    if (!payout_reference || !vendor_name || !amount_gbp || !due_date) {
-      return res.status(400).json({ message: "payout_reference, vendor_name, amount_gbp, and due_date are required." });
-    }
+    const missingPayout = firstMissing(req.body, [
+      ["payout_reference", "Enter the payment reference."],
+      ["vendor_name", "Enter the supplier name."],
+      ["amount_gbp", "Enter the amount in pounds."],
+      ["due_date", "Enter the due date."]
+    ]);
+    if (missingPayout) return res.status(400).json(missingPayout);
 
     const valid = ["scheduled", "processing", "paid", "hold"];
     const status = payout_status || "scheduled";
@@ -1099,6 +1108,35 @@ exports.getInvoiceById = async (req, res) => {
   }
 };
 
+// The first thing wrong with an invoice, as { field, message } so the form can point at that box.
+function invoiceFieldIssue(v) {
+  if (!v.invoiceNo) return { field: "invoice_no", message: "Enter the invoice number, e.g. INV-5001." };
+  if (!v.client_name?.trim()) return { field: "client_name", message: "Enter the client name." };
+  if (!Number.isFinite(v.netAmount) || v.netAmount <= 0) return { field: "net_amount_gbp", message: "Enter the net amount in pounds. It must be more than £0." };
+  if (!v.issued_at) return { field: "issued_at", message: "Enter the issued date." };
+  if (!v.due_date) return { field: "due_date", message: "Enter the due date." };
+  if (!v.validStatuses.includes(v.status)) return { field: "payment_status", message: "Choose a payment status from the list." };
+  if (!Number.isFinite(v.vatRate) || v.vatRate < 0 || v.vatRate > 100) return { field: "vat_treatment", message: "Choose a VAT option from the list." };
+  if (v.due_date < v.issued_at) return { field: "due_date", message: "The due date is before the issued date. It must be on or after it." };
+  if (v.supply_date && v.supply_date > v.issued_at) return { field: "supply_date", message: "The supply date is after the issued date. It must be on or before it." };
+  if (v.status !== "draft") {
+    const needed = [
+      ["customer_address", v.customer_address, "Enter the customer billing address."],
+      ["supplier_name", v.supplier_name, "Enter the supplier legal name."],
+      ["supplier_address", v.supplier_address, "Enter the supplier address."],
+      ["service_description", v.service_description, "Describe the service being invoiced."],
+      ["supply_date", v.supply_date, "Enter the supply / tax point date."]
+    ];
+    for (const [field, value, message] of needed) {
+      if (!String(value || "").trim()) return { field, message: `${message} A sent invoice needs it (save as Draft to fill it in later).` };
+    }
+    if (v.vatRate > 0 && !v.supplier_vat_number?.trim()) {
+      return { field: "supplier_vat_number", message: "Enter the supplier VAT number. It is required when VAT is charged." };
+    }
+  }
+  return null;
+}
+
 exports.createInvoice = async (req, res) => {
   try {
     await ensureInvoiceComplianceSchema();
@@ -1120,7 +1158,7 @@ exports.createInvoice = async (req, res) => {
     const status = payment_status || "draft";
     const netAmount = roundMoney(Number(net_amount_gbp ?? amount_gbp));
     const vat = resolveVat(req.body.vat_treatment, vat_rate);
-    if (!vat) return res.status(400).json({ message: "VAT treatment is invalid." });
+    if (!vat) return res.status(400).json({ field: "vat_treatment", message: "Choose a VAT option from the list." });
     const vatRate = vat.rate;
     const vatAmount = roundMoney(netAmount * vatRate / 100);
     const grossAmount = roundMoney(netAmount + vatAmount);
@@ -1132,23 +1170,10 @@ exports.createInvoice = async (req, res) => {
         return res.status(409).json({ message: `Only completed jobs can be invoiced. This job is ${trip.dispatch_status}.` });
       }
     }
-    if (!invoiceNo || !client_name?.trim() || !issued_at || !due_date || !Number.isFinite(netAmount) || netAmount <= 0) {
-      return res.status(400).json({ message: "Invoice number, customer, positive net amount, issue date, and due date are required." });
-    }
-    if (!validStatuses.includes(status) || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) {
-      return res.status(400).json({ message: "Invoice status or VAT rate is invalid." });
-    }
+    const invoiceIssue = invoiceFieldIssue({ invoiceNo, client_name, netAmount, issued_at, due_date, validStatuses, status, vatRate, supply_date, customer_address, supplier_name, supplier_address, service_description, supplier_vat_number });
+    if (invoiceIssue) return res.status(400).json(invoiceIssue);
     if (status === "paid") {
-      return res.status(400).json({ message: "Create the invoice first, then record its payment with a date and reference." });
-    }
-    if (due_date < issued_at || (supply_date && supply_date > issued_at)) {
-      return res.status(400).json({ message: "Due date cannot precede issue date, and supply date cannot be after issue date." });
-    }
-    if (status !== "draft" && (!customer_address?.trim() || !supplier_name?.trim() || !supplier_address?.trim() || !service_description?.trim() || !supply_date)) {
-      return res.status(400).json({ message: "Issued invoices require supplier/customer addresses, service description, and supply date." });
-    }
-    if (status !== "draft" && vatRate > 0 && !supplier_vat_number?.trim()) {
-      return res.status(400).json({ message: "A supplier VAT number is required when VAT is charged." });
+      return res.status(400).json({ field: "payment_status", message: "Create the invoice first, then record its payment with a date and reference." });
     }
 
     const [result] = await db.query(
@@ -1191,7 +1216,7 @@ exports.createInvoice = async (req, res) => {
     res.status(201).json({ message: "Invoice created.", id: result.insertId });
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({ message: "Invoice number already exists. If it was deleted, restore it from the activity report instead of creating a duplicate." });
+      return res.status(409).json({ field: "invoice_no", message: `Invoice number ${String(req.body?.invoice_no || "").trim() || "that"} is already used. Use the next number, or restore the deleted invoice from the activity report.` });
     }
     res.status(500).json({ message: "Invoice create error", error: error.message });
   }
@@ -1222,7 +1247,7 @@ exports.updateInvoice = async (req, res) => {
     const status = payment_status || "draft";
     const netAmount = roundMoney(Number(net_amount_gbp ?? amount_gbp));
     const vat = resolveVat(req.body.vat_treatment, vat_rate ?? existing.vat_rate ?? 20);
-    if (!vat) return res.status(400).json({ message: "VAT treatment is invalid." });
+    if (!vat) return res.status(400).json({ field: "vat_treatment", message: "Choose a VAT option from the list." });
     const vatRate = vat.rate;
     const vatAmount = roundMoney(netAmount * vatRate / 100);
     const grossAmount = roundMoney(netAmount + vatAmount);
@@ -1234,25 +1259,12 @@ exports.updateInvoice = async (req, res) => {
         return res.status(409).json({ message: `Only completed jobs can be invoiced. This job is ${trip.dispatch_status}.` });
       }
     }
-    if (!invoice_no?.trim() || !client_name?.trim() || !issued_at || !due_date || !Number.isFinite(netAmount) || netAmount <= 0) {
-      return res.status(400).json({ message: "Invoice number, customer, positive net amount, issue date, and due date are required." });
-    }
-    if (!validStatuses.includes(status) || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) {
-      return res.status(400).json({ message: "Invoice status or VAT rate is invalid." });
-    }
-    if (due_date < issued_at || (supply_date && supply_date > issued_at)) {
-      return res.status(400).json({ message: "Due date cannot precede issue date, and supply date cannot be after issue date." });
-    }
-    if (status !== "draft" && (!customer_address?.trim() || !supplier_name?.trim() || !supplier_address?.trim() || !service_description?.trim() || !supply_date)) {
-      return res.status(400).json({ message: "Issued invoices require supplier/customer addresses, service description, and supply date." });
-    }
-    if (status !== "draft" && vatRate > 0 && !supplier_vat_number?.trim()) {
-      return res.status(400).json({ message: "A supplier VAT number is required when VAT is charged." });
-    }
+    const invoiceIssue = invoiceFieldIssue({ invoiceNo: invoice_no?.trim(), client_name, netAmount, issued_at, due_date, validStatuses, status, vatRate, supply_date, customer_address, supplier_name, supplier_address, service_description, supplier_vat_number });
+    if (invoiceIssue) return res.status(400).json(invoiceIssue);
     if (status === "paid" && existing.payment_status !== "paid") {
       const [[paymentTotal]] = await db.query("SELECT COALESCE(SUM(amount_gbp),0) AS paid FROM invoice_payments WHERE invoice_id=?", [id]);
       if (Number(paymentTotal.paid || 0) + 0.009 < grossAmount) {
-        return res.status(400).json({ message: "Record the full payment with its date and reference before marking this invoice paid." });
+        return res.status(400).json({ field: "payment_status", message: "Record the full payment with its date and reference before marking this invoice paid." });
       }
     }
 
@@ -1317,7 +1329,7 @@ exports.updateInvoice = async (req, res) => {
     res.json({ message: "Invoice updated." });
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({ message: "Invoice number already exists." });
+      return res.status(409).json({ field: "invoice_no", message: `Invoice number ${String(req.body?.invoice_no || "").trim() || "that"} is already used. Use the next number, or restore the deleted invoice from the activity report.` });
     }
     res.status(500).json({ message: "Invoice update error", error: error.message });
   }
@@ -1357,7 +1369,7 @@ exports.updateInvoiceStatus = async (req, res) => {
         [id]
       );
       if (Number(balance?.balance || 0) > 0.009) {
-        return res.status(400).json({ message: "Record the full payment with its date and reference before marking this invoice paid." });
+        return res.status(400).json({ field: "payment_status", message: "Record the full payment with its date and reference before marking this invoice paid." });
       }
     }
 
@@ -1394,9 +1406,9 @@ exports.recordInvoicePayment = async (req, res) => {
     const { payment_date, amount_gbp, payment_method, payment_reference, notes } = req.body;
     const amount = Number(amount_gbp);
     const validMethods = ["bank_transfer", "card", "cash", "cheque", "direct_debit", "other"];
-    if (!payment_date || !Number.isFinite(amount) || amount <= 0 || !String(payment_reference || "").trim()) {
-      return res.status(400).json({ message: "Payment date, positive amount, and payment reference are required." });
-    }
+    if (!payment_date) return res.status(400).json({ field: "payment_date", message: "Enter the date the payment was received." });
+    if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ field: "amount_gbp", message: "Enter the amount received in pounds. It must be more than £0." });
+    if (!String(payment_reference || "").trim()) return res.status(400).json({ field: "payment_reference", message: "Enter the payment reference from the bank statement." });
     if (!validMethods.includes(payment_method || "bank_transfer")) {
       return res.status(400).json({ message: "Invalid payment method." });
     }
@@ -2251,9 +2263,13 @@ exports.createRoute = async (req, res) => {
       status
     } = req.body;
 
-    if (!route_code || !origin_hub || !destination_hub || !distance_km) {
-      return res.status(400).json({ message: "route_code, origin_hub, destination_hub, and distance_km are required." });
-    }
+    const missingRoute = firstMissing(req.body, [
+      ["route_code", "Enter a route code, e.g. MAN-BHX."],
+      ["origin_hub", "Enter where the route starts."],
+      ["destination_hub", "Enter where the route ends."],
+      ["distance_km", "Enter the route distance in km."]
+    ]);
+    if (missingRoute) return res.status(400).json(missingRoute);
 
     const [result] = await db.query(
       `INSERT INTO routes
@@ -2345,7 +2361,7 @@ exports.createTrip = async (req, res) => {
     const {
       route_id,
       vehicle_id,
-      trailer_id,
+      trailer_id: rawTrailerId,
       driver_id,
       client_name,
       planned_departure,
@@ -2354,14 +2370,21 @@ exports.createTrip = async (req, res) => {
       priority_level,
       dispatcher_notes
     } = req.body;
+    // No trailer (rigid truck) is stored as NULL; an empty pick-list sends "" or 0.
+    const trailer_id = Number(rawTrailerId) || null;
     const pickupAddress = String(req.body.pickup_address || "").trim();
     const dropAddress = String(req.body.drop_address || "").trim();
 
     // A saved route is optional: without one the trip uses its own collection / delivery addresses
     // (as jobs created on the Jobs page do), and distance and ETA come from their postcodes.
-    if (!vehicle_id || !trailer_id || !driver_id || !planned_departure) {
-      return res.status(400).json({ message: "Truck, trailer, driver and departure date/time are required." });
+    if (!driver_id) return res.status(400).json({ field: "driver_id", message: "Choose the driver." });
+    if (!vehicle_id) return res.status(400).json({ field: "vehicle_id", message: "Choose the truck." });
+    const [[pickedTruck]] = await db.query("SELECT registration_number, truck_type FROM vehicles WHERE id = ?", [vehicle_id]);
+    if (!pickedTruck) return res.status(404).json({ field: "vehicle_id", message: "That truck no longer exists. Reload the page and choose again." });
+    if (!trailer_id && vehicleNeedsTrailer(pickedTruck.truck_type)) {
+      return res.status(400).json({ field: "trailer_id", message: `${pickedTruck.registration_number} is an articulated truck, so it needs a trailer. Choose the trailer.` });
     }
+    if (!planned_departure) return res.status(400).json({ field: "planned_departure", message: "Enter the planned departure date and time (UK time)." });
     if (!route_id && (!pickupAddress || !dropAddress)) {
       return res.status(400).json({ message: "Choose a saved route, or enter the collection and delivery addresses." });
     }
@@ -2371,8 +2394,10 @@ exports.createTrip = async (req, res) => {
       [[route]] = await db.query("SELECT * FROM routes WHERE id = ?", [route_id]);
       if (!route) return res.status(404).json({ message: "Route not found." });
     }
-    const [[trailer]] = await db.query("SELECT id FROM trailers WHERE id = ?", [trailer_id]);
-    if (!trailer) return res.status(404).json({ message: "Trailer not found." });
+    if (trailer_id) {
+      const [[trailer]] = await db.query("SELECT id FROM trailers WHERE id = ?", [trailer_id]);
+      if (!trailer) return res.status(404).json({ field: "trailer_id", message: "That trailer no longer exists. Reload the page and choose again." });
+    }
     const complianceBlock = await checkAssetsDispatchable(db, req, { vehicleId: vehicle_id, trailerId: trailer_id, driverId: driver_id });
     if (complianceBlock) return res.status(complianceBlock.status).json(complianceBlock.body);
 
@@ -2453,7 +2478,7 @@ exports.updateTrip = async (req, res) => {
     const {
       route_id,
       vehicle_id,
-      trailer_id,
+      trailer_id: rawTrailerId,
       driver_id,
       client_name,
       planned_departure,
@@ -2462,10 +2487,17 @@ exports.updateTrip = async (req, res) => {
       priority_level,
       dispatcher_notes
     } = req.body;
+    // No trailer (rigid truck) is stored as NULL; an empty pick-list sends "" or 0.
+    const trailer_id = Number(rawTrailerId) || null;
 
-    if (!vehicle_id || !trailer_id || !driver_id || !planned_departure) {
-      return res.status(400).json({ message: "Truck, trailer, driver and departure date/time are required." });
+    if (!driver_id) return res.status(400).json({ field: "driver_id", message: "Choose the driver." });
+    if (!vehicle_id) return res.status(400).json({ field: "vehicle_id", message: "Choose the truck." });
+    const [[pickedTruck]] = await db.query("SELECT registration_number, truck_type FROM vehicles WHERE id = ?", [vehicle_id]);
+    if (!pickedTruck) return res.status(404).json({ field: "vehicle_id", message: "That truck no longer exists. Reload the page and choose again." });
+    if (!trailer_id && vehicleNeedsTrailer(pickedTruck.truck_type)) {
+      return res.status(400).json({ field: "trailer_id", message: `${pickedTruck.registration_number} is an articulated truck, so it needs a trailer. Choose the trailer.` });
     }
+    if (!planned_departure) return res.status(400).json({ field: "planned_departure", message: "Enter the planned departure date and time (UK time)." });
 
     const [[existing]] = await conn.query("SELECT * FROM trips WHERE id = ? AND deleted_at IS NULL", [id]);
     if (!existing) return res.status(404).json({ message: "Trip not found." });
@@ -2478,8 +2510,10 @@ exports.updateTrip = async (req, res) => {
     } else if (!existing.pickup_address && !existing.drop_address && !existing.route_id) {
       return res.status(400).json({ message: "This trip has no route or addresses. Choose a saved route or edit the job on the Jobs page." });
     }
-    const [[trailer]] = await conn.query("SELECT id FROM trailers WHERE id = ?", [trailer_id]);
-    if (!trailer) return res.status(404).json({ message: "Trailer not found." });
+    if (trailer_id) {
+      const [[trailer]] = await conn.query("SELECT id FROM trailers WHERE id = ?", [trailer_id]);
+      if (!trailer) return res.status(404).json({ field: "trailer_id", message: "That trailer no longer exists. Reload the page and choose again." });
+    }
     // Only a newly chosen truck / trailer is checked, so other edits to an existing trip still save.
     const complianceBlock = await checkAssetsDispatchable(conn, req, {
       vehicleId: String(vehicle_id) !== String(existing.vehicle_id || "") ? vehicle_id : null,
@@ -2877,7 +2911,8 @@ exports.getNotifications = async (req, res) => {
       })),
       ...auditRows.map(r => ({
         id: `audit-${r.id}`,
-        type: "danger",
+        // A delete is a normal, reasoned action (it is in the audit log): tell people, don't alarm them.
+        type: "info",
         title: `${r.actor_name || "Employee"} deleted ${r.entity_type || "record"}`,
         body: `${r.entity_label || r.module_key} removed from ${r.module_key}. Reason: ${r.reason || "No reason recorded"}.`,
         link: `/admin/activity?event=${r.id}`,

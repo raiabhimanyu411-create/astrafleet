@@ -1,3 +1,4 @@
+const { firstMissing } = require("../utils/fieldErrors");
 const db = require("../db/connection");
 const { releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus } = require("../utils/assetStatus");
 const { ukDaysUntil } = require("../utils/maintenanceDates");
@@ -19,7 +20,7 @@ function tidyDriverContact(body, keys) {
   for (const [key, label] of [[keys.phone, "Phone"], [keys.emergency, "Emergency contact phone"]]) {
     if (!key || !Object.hasOwn(body, key)) continue;
     const result = normalizePhone(body[key], label);
-    if (result.error) return result.error;
+    if (result.error) return { field: key, message: result.error };
     body[key] = result.value;
   }
   if (keys.name && body[keys.name]) body[keys.name] = normalizePersonName(body[keys.name]);
@@ -1905,7 +1906,7 @@ exports.updateDriverInline = async (req, res) => {
   try {
     await ensureDriverOpsSchema();
     const contactError = tidyDriverContact(req.body, { phone: "phone", name: "fullName" });
-    if (contactError) return res.status(400).json({ message: contactError });
+    if (contactError) return res.status(400).json(contactError);
     const { id } = req.params;
     const [[existing]] = await db.query(`SELECT * FROM drivers WHERE id = ?`, [id]);
     if (!existing) return res.status(404).json({ message: "Driver not found." });
@@ -2110,20 +2111,19 @@ exports.getDriverById = async (req, res) => {
 // POST /api/drivers
 exports.createDriver = async (req, res) => {
   const contactError = tidyDriverContact(req.body, { phone: "phone", emergency: "emergency_contact_phone", name: "full_name" });
-  if (contactError) return res.status(400).json({ message: contactError });
+  if (contactError) return res.status(400).json(contactError);
   const fullName = String(req.body.full_name || "").trim();
   const loginEmail = String(req.body.email || "").trim().toLowerCase();
   const loginPassword = String(req.body.password || "");
 
   // Validated before a pooled connection opens a transaction (an early return used to leave it open).
-  if (!fullName) return res.status(400).json({ message: "Driver name is required." });
+  if (!fullName) return res.status(400).json({ field: "full_name", message: "Enter the driver's name." });
   if (loginEmail || loginPassword) {
-    if (!loginEmail || !loginPassword) {
-      return res.status(400).json({ message: "Enter both an email and a password to create the driver login, or leave both empty." });
-    }
-    if (!EMAIL_PATTERN.test(loginEmail)) return res.status(400).json({ message: "Enter a valid email address." });
+    if (!loginEmail) return res.status(400).json({ field: "email", message: "Enter a login email too, or clear the password to skip the driver login." });
+    if (!loginPassword) return res.status(400).json({ field: "password", message: "Enter a password too, or clear the email to skip the driver login." });
+    if (!EMAIL_PATTERN.test(loginEmail)) return res.status(400).json({ field: "email", message: `"${loginEmail}" is not an email address. It should look like name@company.co.uk.` });
     if (loginPassword.length < MIN_DRIVER_PASSWORD) {
-      return res.status(400).json({ message: `Password must be at least ${MIN_DRIVER_PASSWORD} characters.` });
+      return res.status(400).json({ field: "password", message: `Password must be at least ${MIN_DRIVER_PASSWORD} characters. It has ${loginPassword.length}.` });
     }
   }
 
@@ -2132,7 +2132,7 @@ exports.createDriver = async (req, res) => {
     await ensureDriverOpsSchema();
     if (loginEmail) {
       const [[taken]] = await conn.query(`SELECT id FROM users WHERE email = ?`, [loginEmail]);
-      if (taken) return res.status(409).json({ message: "An account with this email already exists." });
+      if (taken) return res.status(409).json({ field: "email", message: `${loginEmail} is already used by another login. Use a different email for this driver.` });
     }
     await conn.beginTransaction();
 
@@ -2235,7 +2235,7 @@ async function updateDriverLogin(driver, body) {
   const email = String(body.email || "").trim().toLowerCase();
   if (!password) return {};
   if (password.length < MIN_DRIVER_PASSWORD) {
-    return { status: 400, error: `Password must be at least ${MIN_DRIVER_PASSWORD} characters.` };
+    return { status: 400, field: "password", error: `Password must be at least ${MIN_DRIVER_PASSWORD} characters. It has ${password.length}.` };
   }
   const hash = await bcrypt.hash(password, 10);
 
@@ -2245,9 +2245,11 @@ async function updateDriverLogin(driver, body) {
     return { message: "Password reset; the driver must sign in again." };
   }
 
-  if (!EMAIL_PATTERN.test(email)) return { status: 400, error: "Enter a valid email to create the driver login." };
+  if (!EMAIL_PATTERN.test(email)) {
+    return { status: 400, field: "email", error: email ? `"${email}" is not an email address. It should look like name@company.co.uk.` : "Enter a login email to create the driver login." };
+  }
   const [[taken]] = await db.query(`SELECT id FROM users WHERE email = ?`, [email]);
-  if (taken) return { status: 409, error: "An account with this email already exists." };
+  if (taken) return { status: 409, field: "email", error: `${email} is already used by another login. Use a different email for this driver.` };
   const [created] = await db.query(
     `INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, 'driver')`,
     [driver.full_name, email, hash]
@@ -2282,7 +2284,7 @@ exports.updateDriver = async (req, res) => {
   try {
     await ensureDriverOpsSchema();
     const contactError = tidyDriverContact(req.body, { phone: "phone", emergency: "emergency_contact_phone", name: "full_name" });
-    if (contactError) return res.status(400).json({ message: contactError });
+    if (contactError) return res.status(400).json(contactError);
     const { id } = req.params;
     const [[existing]] = await db.query(`SELECT * FROM drivers WHERE id = ?`, [id]);
     if (!existing) return res.status(404).json({ message: "Driver not found." });
@@ -2349,7 +2351,7 @@ exports.updateDriver = async (req, res) => {
     if (licenceCheck) return res.status(400).json({ message: licenceCheck });
 
     const loginResult = await updateDriverLogin(existing, req.body);
-    if (loginResult.error) return res.status(loginResult.status).json({ message: loginResult.error });
+    if (loginResult.error) return res.status(loginResult.status).json({ field: loginResult.field, message: loginResult.error });
 
     const [[updated]] = await db.query(`SELECT * FROM drivers WHERE id = ?`, [id]);
     if (updated.user_id) {
@@ -2465,9 +2467,8 @@ exports.addDocument = async (req, res) => {
     const { id } = req.params;
     const { document_type, document_number, expiry_date, verification_status } = req.body;
 
-    if (!document_type || !expiry_date) {
-      return res.status(400).json({ message: "document_type and expiry_date are required." });
-    }
+    const missingDoc = firstMissing(req.body, [["document_type", "Choose the document type."], ["expiry_date", "Enter the expiry date."]]);
+    if (missingDoc) return res.status(400).json(missingDoc);
 
     const days = daysUntil(expiry_date);
     const autoStatus = days < 0 ? "expired" : days < 30 ? "expiring" : verification_status || "pending";

@@ -5,6 +5,7 @@ import { DeleteReasonModal } from "../../../components/DeleteReasonModal";
 import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { ukNow } from "../../../utils/ukJobTime";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 function DetailBlock({ label, value }) {
   return (
@@ -51,7 +52,7 @@ export function InvoiceDetailPage() {
       await updateInvoiceStatus(id, { payment_status });
       load();
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Invoice status could not be updated.");
+      setActionError(apiErrorMessage(err, "Invoice status could not be updated."));
     }
   }
 
@@ -61,7 +62,7 @@ export function InvoiceDetailPage() {
       await updateInvoiceStatus(id, { pod_verified: !invoice.podVerified });
       load();
     } catch (err) {
-      setActionError(err?.response?.data?.message || "POD status could not be updated.");
+      setActionError(apiErrorMessage(err, "POD status could not be updated."));
     }
   }
 
@@ -72,7 +73,7 @@ export function InvoiceDetailPage() {
       await deleteInvoice(id, payload);
       navigate("/admin/billing");
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Invoice could not be deleted.");
+      setActionError(apiErrorMessage(err, "Invoice could not be deleted."));
     } finally {
       setDeleting(false);
     }
@@ -87,7 +88,7 @@ export function InvoiceDetailPage() {
       setPayment(prev => ({ ...prev, amount_gbp: "", payment_reference: "", notes: "" }));
       load();
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Payment could not be recorded.");
+      setActionError(apiErrorMessage(err, "Payment could not be recorded."));
     } finally {
       setRecordingPayment(false);
     }

@@ -125,4 +125,10 @@ async function manualVehicleStatusBlock(conn, vehicleId, nextStatus) {
   return null;
 }
 
-module.exports = { manualVehicleStatusBlock, bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, returnTrailerToRoad, returnVehicleToRoad, setTrailerStatus, setVehicleStatus };
+// Only an articulated truck (tractor unit) pulls a trailer; a rigid HGV, box van, tipper etc. carries its own load.
+function vehicleNeedsTrailer(truckType) {
+  return /artic|tractor/i.test(String(truckType || ""));
+}
+
+module.exports = {
+  vehicleNeedsTrailer, manualVehicleStatusBlock, bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, returnTrailerToRoad, returnVehicleToRoad, setTrailerStatus, setVehicleStatus };

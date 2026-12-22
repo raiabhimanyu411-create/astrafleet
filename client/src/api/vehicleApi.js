@@ -7,8 +7,8 @@ export const createTrolley          = (data)              => api.post("/api/vehi
 export const updateVehicle          = (id, data)          => api.put(`/api/vehicles/${id}`, data);
 export const updateVehicleInline    = (id, data)          => api.patch(`/api/vehicles/${id}/inline`, data);
 export const updateVehicleStatus    = (id, data)          => api.patch(`/api/vehicles/${id}/status`, data);
-export const deleteVehicle          = (id)                => api.delete(`/api/vehicles/${id}`);
-export const deleteTrolley          = (id)                => api.delete(`/api/vehicles/trolleys/${id}`);
+export const deleteVehicle          = (id, reason)        => api.delete(`/api/vehicles/${id}`, { data: { reason } });
+export const deleteTrolley          = (id, reason)        => api.delete(`/api/vehicles/trolleys/${id}`, { data: { reason } });
 export const updateTrolleyInline    = (id, data)          => api.patch(`/api/vehicles/trolleys/${id}`, data);
 
 export const addVehicleDocument     = (id, data)          => api.post(`/api/vehicles/${id}/documents`, data);

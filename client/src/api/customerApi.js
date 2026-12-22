@@ -7,3 +7,4 @@ export const updateCustomer    = (id, data) => api.put(`/api/customers/${id}`, d
 export const updateCustomerInline = (id, data) => api.patch(`/api/customers/${id}/inline`, data);
 export const updateCustomerStatus = (id, data) => api.patch(`/api/customers/${id}/status`, data);
 export const deleteCustomer    = (id)     => api.delete(`/api/customers/${id}`);
+export const removeCustomer    = (id, reason) => api.delete(`/api/customers/${id}/permanent`, { data: { reason } });
