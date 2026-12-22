@@ -6,6 +6,7 @@ import { confirmDialog } from "../../components/AppDialog";
 import { DeleteReasonModal } from "../../components/DeleteReasonModal";
 import { StatusPill } from "../../components/StatusPill";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
+import { apiErrorMessage } from "../../utils/apiError";
 
 const STATUS_OPTIONS = [
   ["planned", "Planned"],
@@ -63,7 +64,7 @@ export function AdminTripDetailPage() {
       await withComplianceOverride(extra => updateAdminTripStatus(id, { status, ...extra }));
       loadTrip();
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Trip status could not be updated.");
+      setActionError(apiErrorMessage(err, "Trip status could not be updated."));
     }
   }
 
@@ -74,7 +75,7 @@ export function AdminTripDetailPage() {
       await deleteAdminTrip(id, payload);
       navigate("/admin/trips");
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Trip could not be deleted.");
+      setActionError(apiErrorMessage(err, "Trip could not be deleted."));
     } finally {
       setDeleting(false);
     }

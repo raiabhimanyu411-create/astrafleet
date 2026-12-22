@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { deleteCustomer, getCustomers, updateCustomerInline } from "../../../api/customerApi";
+import { deleteCustomer, getCustomers, removeCustomer, updateCustomerInline } from "../../../api/customerApi";
 import { StateNotice } from "../../../components/StateNotice";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import "./CustomersListPage.css";
-import { confirmDialog } from "../../../components/AppDialog";
+import { confirmDialog, promptDialog } from "../../../components/AppDialog";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 function exportCsv(name, rows) {
   const csv = rows
@@ -31,7 +32,7 @@ function blank(value) {
 }
 
 // Edits save field by field on blur, as before; the panel only reshapes the layout.
-function CustomerPanel({ customer: c, savingCell, onClose, saveOnBlur, updateCell, closeAccount, navigate }) {
+function CustomerPanel({ customer: c, savingCell, onClose, saveOnBlur, updateCell, closeAccount, removeAccount, navigate }) {
   useEffect(() => {
     function onKey(e) {
       if (e.key === "Escape") onClose();
@@ -160,6 +161,9 @@ function CustomerPanel({ customer: c, savingCell, onClose, saveOnBlur, updateCel
               Close account
             </button>
           )}
+          <button className="cu-btn danger" disabled={savingCell === `${c.id}-delete`} type="button" onClick={() => removeAccount(c)}>
+            Delete customer
+          </button>
         </footer>
       </aside>
     </div>
@@ -235,7 +239,7 @@ export function CustomersListPage() {
       await updateCustomerInline(customer.id, { [field]: value });
       await load();
     } catch (err) {
-      setError(err?.response?.data?.message || "Customer could not be updated.");
+      setError(apiErrorMessage(err, "Customer could not be updated."));
     } finally {
       setSavingCell("");
     }
@@ -258,7 +262,39 @@ export function CustomersListPage() {
       await deleteCustomer(customer.id);
       await load();
     } catch (err) {
-      setError(err?.response?.data?.message || "Customer could not be closed.");
+      setError(apiErrorMessage(err, "Customer could not be closed."));
+    } finally {
+      setSavingCell("");
+    }
+  }
+
+  // Delete is only for a customer added by mistake (no jobs or invoices); otherwise offer Close account.
+  async function removeAccount(customer) {
+    const reason = await promptDialog({
+      title: `Delete ${customer.companyName}?`,
+      message: "Only a customer added by mistake, with no jobs or invoices, can be deleted. A customer you have worked with should be closed instead. The deleted record is kept in the activity report.",
+      label: "Reason for deleting",
+      minLength: 5,
+      placeholder: "e.g. Added twice by mistake",
+      confirmLabel: "Delete customer",
+      tone: "danger"
+    });
+    if (!reason) return;
+    setError("");
+    setSavingCell(`${customer.id}-delete`);
+    try {
+      await removeCustomer(customer.id, reason);
+      setOpenId(null);
+      await load();
+    } catch (err) {
+      const body = err?.response?.data;
+      if (body?.code === "CUSTOMER_HAS_HISTORY" && customer.status !== "closed") {
+        if (await confirmDialog({ title: `${customer.companyName} cannot be deleted`, message: `${body.message}`, confirmLabel: "Close account" })) {
+          await deleteCustomer(customer.id).then(load).catch(closeErr => setError(apiErrorMessage(closeErr, "Customer could not be closed.")));
+        }
+      } else {
+        setError(apiErrorMessage(err, "Customer could not be deleted."));
+      }
     } finally {
       setSavingCell("");
     }
@@ -416,6 +452,7 @@ export function CustomersListPage() {
           saveOnBlur={saveOnBlur}
           updateCell={updateCell}
           closeAccount={closeAccount}
+          removeAccount={removeAccount}
           navigate={navigate}
         />
       )}

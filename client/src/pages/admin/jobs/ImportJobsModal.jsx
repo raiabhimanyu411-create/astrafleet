@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { createJob, getJobFormData } from "../../../api/jobApi";
 import { csvRowsToJobs, downloadJobCsvTemplate } from "../../../utils/jobCsvImport";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 const REQUIRED = ["client_name", "pickup_address", "drop_address", "planned_departure", "loading_done_time", "load_description"];
 const assetMatch = (items, query, fields) => { const q = String(query || "").trim().toLowerCase(); return q && items.find(item => fields.some(field => String(item[field] || "").trim().toLowerCase() === q)); };
@@ -54,7 +55,7 @@ export function ImportJobsModal({ existingJobs = [], onClose, onComplete }) {
       try {
         await createJob({ client_name: row.client_name, client_phone: row.client_phone || null, reference: row.reference || null, load_id: row.load_id || null, pickup_address: row.pickup_address, drop_address: row.drop_address, planned_departure: row.planned_departure, loading_done_time: row.loading_done_time, load_description: row.load_description, load_type: "general", freight_amount: row.freight_amount === "" ? null : Number(row.freight_amount), priority_level: row.priority_level, driver_id: row.driver_id ? Number(row.driver_id) : null, vehicle_id: row.vehicle_id ? Number(row.vehicle_id) : null, trailer_id: row.trailer_id ? Number(row.trailer_id) : null, loading_duration_mins: Number(row.loading_duration_mins || 90), unloading_duration_mins: Number(row.unloading_duration_mins || 90), stops: [] });
         next[index] = { ...row, _status: "created", _serverError: "" }; count += 1;
-      } catch (error) { next[index] = { ...row, _status: "failed", _serverError: error?.response?.data?.message || "Could not create job" }; }
+      } catch (error) { next[index] = { ...row, _status: "failed", _serverError: apiErrorMessage(error, "Could not create job") }; }
       setRows([...next]);
     }
     setCreating(false); setMessage(count ? `${count} job${count === 1 ? "" : "s"} created successfully.` : "No valid jobs were available to create."); if (count) onComplete?.();

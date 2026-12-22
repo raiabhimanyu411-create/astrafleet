@@ -29,6 +29,7 @@ import { StatusPill } from "../../components/StatusPill";
 import { clearAuthSession, firstNameOf, getAuthSession } from "../../utils/authSession";
 import { gpsErrorMessage, positionToPayload, requestDriverGpsAccess, watchDriverGps } from "../../utils/driverGps";
 import { formDialog } from "../../components/AppDialog";
+import { apiErrorMessage } from "../../utils/apiError";
 
 const WALKAROUND_CHECKS = [
   { key: "tyres",       label: "Tyres – pressure and condition" },
@@ -381,7 +382,7 @@ export function DriverPanel() {
       setError("");
       setSelectedJobId(nextSelectedId || res.data.activeJob?.id || res.data.todayJobs?.[0]?.id || res.data.upcomingJobs?.[0]?.id || null);
     } catch (err) {
-      if (version === panelLoadVersionRef.current) setError(err.response?.data?.message || "Could not load driver panel.");
+      if (version === panelLoadVersionRef.current) setError(apiErrorMessage(err, "Could not load driver panel."));
     } finally {
       if (version === panelLoadVersionRef.current) setLoading(false);
     }
@@ -656,7 +657,7 @@ export function DriverPanel() {
       setNewMessage("");
       await loadMessages();
     } catch (err) {
-      setNotice(err.response?.data?.message || "Message failed to send.");
+      setNotice(apiErrorMessage(err, "Message failed to send."));
       setNoticeError(true);
     } finally {
       setMsgSending(false);

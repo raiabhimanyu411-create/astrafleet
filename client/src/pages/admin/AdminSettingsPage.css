@@ -279,3 +279,23 @@
 
 /* Account card, moved here from the Overview page */
 .st-account .admin-profile-card { border-radius: 12px; }
+
+/* Text settings (Your company): wider box than the number fields */
+.st-row.st-row-text-setting { grid-template-columns: minmax(0, 1fr) minmax(260px, 420px); }
+.st-row-text-setting .st-text {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.st-row-text-setting .st-text:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+.st-row-text-setting .st-text[aria-invalid="true"] { border-color: var(--danger); }
+@media (max-width: 720px) {
+  .st-row.st-row-text-setting { grid-template-columns: minmax(0, 1fr); }
+}

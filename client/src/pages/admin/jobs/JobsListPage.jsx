@@ -11,7 +11,7 @@ import { StatusPill } from "../../../components/StatusPill";
 import { DriverChatWidget } from "../DriverChatWidget";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { getAuthSession } from "../../../utils/authSession";
-import { dispatchBlockLabel, withComplianceOverride } from "../../../utils/complianceOverride";
+import { assetStateText, dispatchBlockLabel, withComplianceOverride } from "../../../utils/complianceOverride";
 import { formatUkWall, ukMinutes, ukNow } from "../../../utils/ukJobTime";
 import JobRouteMapModal from "./JobRouteMapModal";
 import "./JobsListPage.css";
@@ -19,6 +19,7 @@ import { ImportJobsModal } from "./ImportJobsModal";
 import { JobStopsEditor } from "./JobStopsEditor";
 import { confirmDialog, promptDialog } from "../../../components/AppDialog";
 import { clashFor, describeBooking } from "../../../utils/schedule";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
@@ -252,7 +253,7 @@ function JobDetailsModal({ job, onClose }) {
       setNoteText("");
       setShowForm(false);
     } catch (err) {
-      setNoteError(err?.response?.data?.message || "Could not add note.");
+      setNoteError(apiErrorMessage(err, "Could not add note."));
     } finally {
       setSaving(false);
     }
@@ -420,7 +421,7 @@ function JobNotesSection({ jobId }) {
       setNotes(res.data.notes || []);
       setNoteText("");
     } catch (err) {
-      setError(err?.response?.data?.message || "Could not add note.");
+      setError(apiErrorMessage(err, "Could not add note."));
     } finally {
       setSaving(false);
     }
@@ -475,7 +476,8 @@ export function JobsListPage() {
   // "Find a load" on the dashboard opens this page with ?q=<text>.
   const [search, setSearch] = useState(() => searchParams.get("q") || "");
   const [tab, setTab] = useState("upcoming");
-  const [weekOffset, setWeekOffset] = useState(0);
+  // null = all weeks (Upcoming used to show only this week, so next week's jobs looked missing).
+  const [weekOffset, setWeekOffset] = useState(null);
   const [selectedDate, setSelectedDate] = useState("");
   const [showUnassignedOnly, setShowUnassignedOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
@@ -534,7 +536,7 @@ export function JobsListPage() {
     };
   }, []);
 
-  const weekRange = useMemo(() => getWeekRange(weekOffset), [weekOffset]);
+  const weekRange = useMemo(() => (weekOffset == null ? null : getWeekRange(weekOffset)), [weekOffset]);
 
   function toggleExpanded(id) {
     setExpandedIds(prev => {
@@ -577,7 +579,7 @@ export function JobsListPage() {
     if (tabId === "overdue") return isOverdueToStart(job) && (!selectedDate || jobDate === selectedDate);
     if (tabId === "upcoming" && isOverdueToStart(job)) return false;
     if (selectedDate) return jobDate === selectedDate;
-    if (jobDate && tabId !== "completed" && tabId !== "history") {
+    if (jobDate && weekRange && tabId !== "completed" && tabId !== "history") {
       return jobDate >= weekRange.start && jobDate <= weekRange.end;
     }
     return true;
@@ -651,7 +653,7 @@ export function JobsListPage() {
       await withComplianceOverride(extra => updateJobAssignment(job.id, { ...payload, ...extra }));
       await load();
     } catch (err) {
-      setError(err?.response?.data?.message || fallbackMessage);
+      setError(apiErrorMessage(err, fallbackMessage));
     } finally {
       setBusyId(null);
     }
@@ -679,7 +681,7 @@ export function JobsListPage() {
       await withComplianceOverride(extra => updateJobStatus(job.id, { status, reason, ...extra }));
       await load();
     } catch (err) {
-      setError(err?.response?.data?.message || "Job status could not be updated.");
+      setError(apiErrorMessage(err, "Job status could not be updated."));
     } finally {
       setBusyId(null);
     }
@@ -694,7 +696,7 @@ export function JobsListPage() {
       setBlockTarget(null);
       await load();
     } catch (err) {
-      setError(err?.response?.data?.message || "Job could not be blocked.");
+      setError(apiErrorMessage(err, "Job could not be blocked."));
     } finally {
       setBusyId(null);
     }
@@ -709,7 +711,7 @@ export function JobsListPage() {
       setDeleteTarget(null);
       await load();
     } catch (err) {
-      setError(err?.response?.data?.message || "Job could not be deleted.");
+      setError(apiErrorMessage(err, "Job could not be deleted."));
       setDeleteTarget(null);
     } finally {
       setBusyId(null);
@@ -726,7 +728,7 @@ export function JobsListPage() {
       setDelayReason("");
       await load();
     } catch (err) {
-      setError(err?.response?.data?.message || "Delay could not be reported.");
+      setError(apiErrorMessage(err, "Delay could not be reported."));
     } finally {
       setBusyId(null);
     }
@@ -743,7 +745,7 @@ export function JobsListPage() {
       setReplaceReason("");
       await load();
     } catch (err) {
-      setReplaceErr(err?.response?.data?.message || "Vehicle could not be replaced.");
+      setReplaceErr(apiErrorMessage(err, "Vehicle could not be replaced."));
     } finally {
       setBusyId(null);
     }
@@ -759,7 +761,7 @@ export function JobsListPage() {
     ]);
   }
 
-  const weekLabel = fmtWeekLabel(weekRange.start, weekRange.end);
+  const weekLabel = weekRange ? fmtWeekLabel(weekRange.start, weekRange.end) : "All weeks";
 
   const ATTENTION_CHIPS = [
     { key: "eta_risk",    label: "ETA risk",     tone: "danger"  },
@@ -831,10 +833,15 @@ export function JobsListPage() {
 
           {["upcoming", "intransit"].includes(tab) && (
             <div className="jb-week" aria-label="Week">
-              <button type="button" aria-label="Previous week" onClick={() => { setSelectedDate(""); setWeekOffset(o => o - 1); }}>‹</button>
+              <button type="button" aria-label="Previous week" onClick={() => { setSelectedDate(""); setWeekOffset(o => (o == null ? 0 : o - 1)); }}>‹</button>
               <span>{selectedDate ? fmtDateInputLabel(selectedDate) : weekLabel}</span>
-              <button type="button" aria-label="Next week" onClick={() => { setSelectedDate(""); setWeekOffset(o => o + 1); }}>›</button>
+              <button type="button" aria-label="Next week" onClick={() => { setSelectedDate(""); setWeekOffset(o => (o == null ? 0 : o + 1)); }}>›</button>
             </div>
+          )}
+          {["upcoming", "intransit"].includes(tab) && (weekOffset != null || selectedDate) && (
+            <button type="button" className="header-action-button" onClick={() => { setSelectedDate(""); setWeekOffset(null); }}>
+              All weeks
+            </button>
           )}
 
           <input
@@ -910,7 +917,7 @@ export function JobsListPage() {
               <p>
                 {hasActiveFilters
                   ? "No jobs match your current filters."
-                  : tab === "upcoming" ? "No upcoming jobs this week."
+                  : tab === "upcoming" ? (weekRange ? "No upcoming jobs this week. Use All weeks to see later ones." : "No upcoming jobs.")
                   : tab === "overdue" ? "No overdue jobs. Every planned job is still ahead of its collection date."
                   : tab === "intransit" ? "No jobs currently in transit."
                   : tab === "completed" ? "No completed jobs."
@@ -1580,7 +1587,7 @@ export function JobsListPage() {
                               const busyElsewhere = clashFor(driver, job);
                               return (
                                 <option key={driver.id} value={driver.id} disabled={busyElsewhere}>
-                                  {driver.full_name} · {busyElsewhere ? `booked ${describeBooking(busyElsewhere)}` : driver.shift_status}{dispatchBlockLabel(driver)}
+                                  {driver.full_name} · {assetStateText(driver, busyElsewhere, driver.shift_status)}
                                 </option>
                               );
                             })}
@@ -1599,7 +1606,7 @@ export function JobsListPage() {
                               const busyElsewhere = clashFor(vehicle, job);
                               return (
                                 <option key={vehicle.id} value={vehicle.id} disabled={busyElsewhere}>
-                                  {vehicle.registration_number} · {vehicle.truck_type || vehicle.model_name || "Truck"} · {busyElsewhere ? `booked ${describeBooking(busyElsewhere)}` : vehicle.status}{dispatchBlockLabel(vehicle)}
+                                  {vehicle.registration_number} · {vehicle.truck_type || vehicle.model_name || "Truck"} · {assetStateText(vehicle, busyElsewhere, vehicle.status)}
                                 </option>
                               );
                             })}
@@ -1618,7 +1625,7 @@ export function JobsListPage() {
                               const busyElsewhere = clashFor(trailer, job);
                               return (
                                 <option key={trailer.id} value={trailer.id} disabled={busyElsewhere}>
-                                  {trailer.trailer_code || trailer.registration_number} · {trailer.trailer_type || "Trailer"} · {busyElsewhere ? `booked ${describeBooking(busyElsewhere)}` : trailer.status}{dispatchBlockLabel(trailer)}
+                                  {trailer.trailer_code || trailer.registration_number} · {trailer.trailer_type || "Trailer"} · {assetStateText(trailer, busyElsewhere, trailer.status)}
                                 </option>
                               );
                             })}

@@ -6,7 +6,7 @@ function tidyCustomerContact(body, keys) {
   if (!body) return null;
   if (Object.hasOwn(body, keys.phone)) {
     const result = normalizePhone(body[keys.phone]);
-    if (result.error) return result.error;
+    if (result.error) return { field: keys.phone, message: result.error };
     body[keys.phone] = result.value;
   }
   if (Object.hasOwn(body, keys.contact) && body[keys.contact]) body[keys.contact] = normalizePersonName(body[keys.contact]);
@@ -35,10 +35,15 @@ function normalisePostcode(value) {
 }
 // GB VAT number: GB + 9 or 12 digits, or GBGD / GBHA + 3 digits. Spaces are ignored.
 const UK_VAT = /^(GB)?(\d{9}|\d{12}|GD\d{3}|HA\d{3})$/;
-function customerFieldError({ postcode, vat_number }) {
-  if (postcode && !UK_POSTCODE.test(normalisePostcode(postcode))) return "Enter a valid UK postcode, e.g. DE74 2TZ.";
-  if (vat_number && !UK_VAT.test(String(vat_number).toUpperCase().replace(/\s+/g, ""))) return "Enter a valid UK VAT number, e.g. GB123456789.";
-  return "";
+// Returns { field, message } so the form can show the message under the right box.
+function customerFieldError({ postcode, vat_number }, keys = { postcode: "postcode", vat: "vat_number" }) {
+  if (postcode && !UK_POSTCODE.test(normalisePostcode(postcode))) {
+    return { field: keys.postcode, message: `"${String(postcode).trim()}" is not a UK postcode. Use the format DE74 2TZ.` };
+  }
+  if (vat_number && !UK_VAT.test(String(vat_number).toUpperCase().replace(/\s+/g, ""))) {
+    return { field: keys.vat, message: "A UK VAT number is GB followed by 9 digits, e.g. GB123456789." };
+  }
+  return null;
 }
 
 async function addColumnIfMissing(table, column, definition) {
@@ -200,7 +205,7 @@ exports.updateCustomerInline = async (req, res) => {
   try {
     await ensureCustomerSchema();
     const contactError = tidyCustomerContact(req.body, { phone: "phone", contact: "contactName" });
-    if (contactError) return res.status(400).json({ message: contactError });
+    if (contactError) return res.status(400).json(contactError);
     const { id } = req.params;
     const [[existing]] = await db.query(`SELECT * FROM customers WHERE id = ?`, [id]);
     if (!existing) return res.status(404).json({ message: "Customer not found." });
@@ -225,8 +230,8 @@ exports.updateCustomerInline = async (req, res) => {
     const validStatus = ["active", "suspended", "closed"];
     const updates = [];
     const values = [];
-    const fieldError = customerFieldError({ postcode: req.body?.postcode, vat_number: req.body?.vatNumber });
-    if (fieldError) return res.status(400).json({ message: fieldError });
+    const fieldError = customerFieldError({ postcode: req.body?.postcode, vat_number: req.body?.vatNumber }, { postcode: "postcode", vat: "vatNumber" });
+    if (fieldError) return res.status(400).json(fieldError);
     if (req.body?.postcode) req.body.postcode = normalisePostcode(req.body.postcode);
 
     Object.entries(req.body || {}).forEach(([field, value]) => {
@@ -342,7 +347,7 @@ exports.createCustomer = async (req, res) => {
   try {
     await ensureCustomerSchema();
     const contactError = tidyCustomerContact(req.body, { phone: "phone", contact: "contact_name" });
-    if (contactError) return res.status(400).json({ message: contactError });
+    if (contactError) return res.status(400).json(contactError);
     const {
       company_name, contact_name, email, phone,
       address, billing_address, saved_pickup_addresses, saved_drop_addresses,
@@ -350,10 +355,10 @@ exports.createCustomer = async (req, res) => {
     } = req.body;
 
     if (!company_name) {
-      return res.status(400).json({ message: "Company name is required." });
+      return res.status(400).json({ field: "company_name", message: "Enter the company name." });
     }
     const fieldError = customerFieldError({ postcode, vat_number });
-    if (fieldError) return res.status(400).json({ message: fieldError });
+    if (fieldError) return res.status(400).json(fieldError);
 
     const [result] = await db.query(
       `INSERT INTO customers
@@ -400,7 +405,7 @@ exports.updateCustomer = async (req, res) => {
   try {
     await ensureCustomerSchema();
     const contactError = tidyCustomerContact(req.body, { phone: "phone", contact: "contact_name" });
-    if (contactError) return res.status(400).json({ message: contactError });
+    if (contactError) return res.status(400).json(contactError);
     const { id } = req.params;
     const {
       company_name, contact_name, email, phone,
@@ -409,10 +414,10 @@ exports.updateCustomer = async (req, res) => {
     } = req.body;
 
     if (!company_name) {
-      return res.status(400).json({ message: "Company name is required." });
+      return res.status(400).json({ field: "company_name", message: "Enter the company name." });
     }
     const fieldError = customerFieldError({ postcode, vat_number });
-    if (fieldError) return res.status(400).json({ message: fieldError });
+    if (fieldError) return res.status(400).json(fieldError);
 
     const [[existing]] = await db.query(`SELECT * FROM customers WHERE id = ?`, [id]);
     if (!existing) return res.status(404).json({ message: "Customer not found." });
@@ -455,6 +460,36 @@ exports.updateCustomer = async (req, res) => {
     res.json({ message: "Customer updated.", customer: updated });
   } catch (err) {
     res.status(500).json({ message: "Customer update error", error: err.message });
+  }
+};
+
+// DELETE /api/customers/:id/permanent — only a customer added by mistake: no jobs and no invoices (also
+// deleted ones), because those records must be kept. Needs a reason; the full record goes into the activity log.
+// A customer with history is closed instead (DELETE /api/customers/:id).
+exports.removeCustomer = async (req, res) => {
+  try {
+    await ensureCustomerSchema();
+    const { id } = req.params;
+    const reason = String(req.body?.reason || "").trim();
+    if (reason.length < 5) return res.status(400).json({ field: "reason", message: "Give a reason for deleting this customer (at least 5 characters)." });
+    const [[existing]] = await db.query(`SELECT * FROM customers WHERE id = ?`, [id]);
+    if (!existing) return res.status(404).json({ message: "Customer not found." });
+    const [[jobs]] = await db.query(`SELECT COUNT(*) AS n FROM trips WHERE customer_id = ? OR client_name = ?`, [id, existing.company_name]);
+    const [[invoices]] = await db.query(`SELECT COUNT(*) AS n FROM invoices WHERE client_name = ?`, [existing.company_name]);
+    if (Number(jobs.n) || Number(invoices.n)) {
+      return res.status(409).json({
+        code: "CUSTOMER_HAS_HISTORY",
+        message: `${existing.company_name} has ${Number(jobs.n)} job(s) and ${Number(invoices.n)} invoice(s), which must be kept for your records. Close the account instead: they will no longer be offered when booking.`
+      });
+    }
+    await db.query(`DELETE FROM customers WHERE id = ?`, [id]);
+    await logActivity(req, {
+      module: "customers", action: "delete", entityType: "customer", entityId: id, entityLabel: existing.company_name,
+      details: { reason, deleted_record: existing }
+    });
+    res.json({ message: "Customer deleted." });
+  } catch (err) {
+    res.status(500).json({ message: "Customer delete error", error: err.message });
   }
 };
 

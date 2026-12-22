@@ -1,20 +1,27 @@
-// Truck counts shown on Overview, Vehicles and Live tracking. One definition, so the pages always agree:
-//   free       not VOR, road-legal (utils/dispatchCompliance.js) and no job today
-//   onJob      has a job today: loading or on the road, or planned to collect today (or earlier, not started)
-//   onRoad     its job is loading or on the road
-//   booked     its job today is planned but not started yet
-// Forward planning: a truck booked only for a later day is still free today.
+// Truck counts shown on Overview, Vehicles and Live tracking. One definition, so the pages always agree.
+// Every truck is in exactly ONE bucket, so the buckets always add up to the total (a truck that was both
+// "on a job" and "not road-legal" used to be counted twice: 12 trucks showed as 14). First match wins:
 //   offRoad    VOR (maintenance / stopped)
-//   notLegal   not VOR, but fails a legal check (MOT, insurance, road tax, PMI, serious defect)
+//   onRoad     its job is loading or on the road
+//   notLegal   fails a legal check (MOT, insurance, road tax, PMI, serious defect): do not dispatch
+//   booked     a job today that has not started (planned to collect today, or earlier and not started)
+//   free       everything else: road-legal with no job today
+// onJob = onRoad + booked. Forward planning: a truck booked only for a later day is still free today.
 // Deleted jobs never count.
 const { assetBlockers } = require("./dispatchCompliance");
+
+// A planned job that has not started holds its truck / driver from its collection day, and for one day after
+// (a late start). Older ones are stuck records (e.g. June jobs never started) and must not keep a truck
+// "booked" for months; they are listed under Jobs → Overdue / missed instead.
+const HOLDS_TODAY_SQL = `(t.dispatch_status IN ('loading','active')
+  OR (t.dispatch_status = 'planned' AND (t.planned_departure IS NULL
+      OR DATE(t.planned_departure) BETWEEN CURDATE() - INTERVAL 1 DAY AND CURDATE())))`;
 
 async function fleetCounts(conn) {
   const [rows] = await conn.query(
     `SELECT v.id, v.status,
             EXISTS (SELECT 1 FROM trips t WHERE t.vehicle_id = v.id AND t.deleted_at IS NULL
-                      AND (t.dispatch_status IN ('loading','active')
-                           OR (t.dispatch_status = 'planned' AND (t.planned_departure IS NULL OR DATE(t.planned_departure) <= CURDATE())))) AS on_job,
+                      AND ${HOLDS_TODAY_SQL}) AS on_job,
             EXISTS (SELECT 1 FROM trips t WHERE t.vehicle_id = v.id AND t.deleted_at IS NULL
                       AND t.dispatch_status IN ('loading','active')) AS on_road
      FROM vehicles v`
@@ -27,17 +34,17 @@ async function fleetCounts(conn) {
     const onJob = Boolean(Number(row.on_job));
     const onRoad = Boolean(Number(row.on_road));
     const blocked = blockers.has(Number(row.id));
-    if (onJob) counts.onJob += 1;
-    if (onRoad) counts.onRoad += 1;
-    else if (onJob) counts.booked += 1;
     if (isVor(row)) counts.offRoad += 1;
+    else if (onRoad) counts.onRoad += 1;
     else if (blocked) counts.notLegal += 1;
-    if (["available", "planned"].includes(row.status) && !onJob && !blocked) {
+    else if (onJob) counts.booked += 1;
+    else {
       counts.free += 1;
       freeIds.add(Number(row.id));
     }
   }
+  counts.onJob = counts.onRoad + counts.booked;
   return { ...counts, freeIds };
 }
 
-module.exports = { fleetCounts };
+module.exports = { fleetCounts, HOLDS_TODAY_SQL };

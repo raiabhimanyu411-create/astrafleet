@@ -5,6 +5,7 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
+import { apiErrorMessage } from "../../utils/apiError";
 
 function alertTarget(item) {
   if (item.tripId) return `/admin/jobs/${item.tripId}`;
@@ -72,7 +73,7 @@ export function AdminAlertsPage() {
       });
       refetch(false);
     } catch (err) {
-      setActionError(err?.response?.data?.message || "Alert status could not be updated.");
+      setActionError(apiErrorMessage(err, "Alert status could not be updated."));
     } finally {
       setSaving(false);
     }

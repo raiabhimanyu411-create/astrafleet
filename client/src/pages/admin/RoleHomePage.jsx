@@ -5,6 +5,7 @@ import { NotificationBell } from "../../components/NotificationBell";
 import { firstNameOf, useAuthSession } from "../../utils/authSession";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import "./RoleHomePage.css";
+import { apiErrorMessage } from "../../utils/apiError";
 
 // "My dashboard": one home screen per office role (server: backend/utils/homeDashboard.js).
 // Reading order: the headline (hero, when the role has one) and what needs you now, side by side;
@@ -402,7 +403,7 @@ export function RoleHomePage() {
       setSyncedAt(new Date());
     } catch (err) {
       if (request !== requestRef.current) return;
-      setError(err?.response?.data?.message || "The dashboard could not be loaded.");
+      setError(apiErrorMessage(err, "The dashboard could not be loaded."));
     } finally {
       if (request === requestRef.current) setLoading(false);
     }

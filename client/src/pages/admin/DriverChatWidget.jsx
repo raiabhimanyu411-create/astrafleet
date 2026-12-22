@@ -3,6 +3,7 @@ import { getDriverChatMessages, getDriverChats, sendDriverChatMessage } from "..
 import { getRealtimeSocket, joinAdminChatRoom, leaveAdminChatRoom } from "../../api/realtime";
 import { StatusPill } from "../../components/StatusPill";
 import { getAuthSession } from "../../utils/authSession";
+import { apiErrorMessage } from "../../utils/apiError";
 
 function getInitials(name = "") {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -51,7 +52,7 @@ export function DriverChatWidget({ compact = false, initialDriverId = null, hide
         return current || nextDrivers[0] || null;
       });
     } catch (err) {
-      setError(err?.response?.data?.message || "Could not load driver chats.");
+      setError(apiErrorMessage(err, "Could not load driver chats."));
     } finally {
       if (showLoading) setLoading(false);
     }
@@ -65,7 +66,7 @@ export function DriverChatWidget({ compact = false, initialDriverId = null, hide
       setMessages(res.data.messages || []);
       setDrivers(prev => prev.map(item => item.id === driver.id ? { ...item, unreadCount: 0 } : item));
     } catch (err) {
-      setError(err?.response?.data?.message || "Could not load this chat.");
+      setError(apiErrorMessage(err, "Could not load this chat."));
     } finally {
       setThreadLoading(false);
     }
@@ -147,7 +148,7 @@ export function DriverChatWidget({ compact = false, initialDriverId = null, hide
       }
       await loadChats(false);
     } catch (err) {
-      setError(err?.response?.data?.message || "Message could not be sent.");
+      setError(apiErrorMessage(err, "Message could not be sent."));
     } finally {
       setSending(false);
     }

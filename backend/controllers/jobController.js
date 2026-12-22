@@ -116,6 +116,9 @@ function optionalNonNegativeNumber(value) {
 }
 
 const MAX_DWELL_MINS = 12 * 60;
+// Longest gap from leaving collection to arriving at delivery (same limit in JobFormPage.jsx). More is almost
+// always a wrong date, and every hour is costed for driver and truck (an 18-day typo showed a £13k loss).
+const MAX_TRAVEL_MINS = 4 * 24 * 60;
 
 function validateJobTiming(body) {
   const fields = [
@@ -135,6 +138,13 @@ function validateJobTiming(body) {
   ];
   for (const [message, start, end] of ordered) {
     if (start && end && wallMinutesBetween(start, end) < 0) return message;
+  }
+  if (body.loading_done_time && body.calculated_arrival) {
+    const travelMins = wallMinutesBetween(body.loading_done_time, body.calculated_arrival);
+    if (travelMins > MAX_TRAVEL_MINS) {
+      const days = Math.round(travelMins / 1440);
+      return `Delivery arrival is about ${days} days after collection departure. Check the delivery date: a job can be at most 4 days from collection to delivery.`;
+    }
   }
   for (const [index, stop] of (Array.isArray(body.stops) ? body.stops : []).entries()) {
     if (stop.planned_arrival && !isDateTimeKey(stop.planned_arrival)) return `Stop ${index + 2} arrival must contain a valid UK date and time.`;
@@ -748,8 +758,11 @@ exports.estimateRouteFromAddresses = async (req, res) => {
       .map(stop => extractUkPostcode(stop?.address || stop))
       .filter(Boolean);
 
-    if (!pickupPostcode || !dropPostcode) {
-      return res.status(400).json({ message: "Pickup and delivery addresses need valid UK postcodes." });
+    if (!pickupPostcode) {
+      return res.status(400).json({ field: "pickup_address", message: "The collection address has no UK postcode. Add the postcode at the end, e.g. \"Unit 4, Derby DE74 2TZ\"." });
+    }
+    if (!dropPostcode) {
+      return res.status(400).json({ field: "drop_address", message: "The delivery address has no UK postcode. Add the postcode at the end, e.g. \"Unit 4, Derby DE74 2TZ\"." });
     }
 
     const settingsMap = await getSettingsMap();
@@ -1677,7 +1690,7 @@ exports.createJob = async (req, res) => {
 
     if (!customer_id && !resolvedClientName) {
       await conn.rollback();
-      return res.status(400).json({ message: "Select a customer or enter a client name." });
+      return res.status(400).json({ field: "client_name", message: "Select a customer or enter a client name." });
     }
 
     // Forward planning: a driver / truck / trailer may hold several jobs as long as the times do not overlap.
@@ -1871,7 +1884,7 @@ exports.updateJob = async (req, res) => {
 
     if (!customer_id && !resolvedClientName) {
       await conn.rollback();
-      return res.status(400).json({ message: "Select a customer or enter a client name." });
+      return res.status(400).json({ field: "client_name", message: "Select a customer or enter a client name." });
     }
 
     // Forward planning: a driver / truck / trailer may hold several jobs as long as the times do not overlap.

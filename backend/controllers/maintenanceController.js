@@ -3545,9 +3545,9 @@ exports.createJob = async (req, res) => {
     if (job.asset_type === "trailer" && !isTrailerMaintenanceTypeAllowed(job.service_type)) {
       return res.status(400).json({ message: "Trailers only support MOT and safety inspection." });
     }
-    if (!assetId || !job.service_type || !job.due_date) {
-      return res.status(400).json({ message: "Asset, service type, and due date are required." });
-    }
+    if (!assetId) return res.status(400).json({ field: "asset_id", message: "Choose the truck or trailer." });
+    if (!job.service_type) return res.status(400).json({ field: "service_type", message: "Choose the service type." });
+    if (!job.due_date) return res.status(400).json({ field: "due_date", message: "Enter the due date." });
     if (job.status === "completed") {
       if (!job.service_date) {
         return res.status(400).json({ message: "Completed date is required." });
@@ -3644,9 +3644,8 @@ exports.createBulkJobs = async (req, res) => {
       });
     }
     const assetId = base.trailer_id || base.vehicle_id;
-    if (!assetId || items.length === 0) {
-      return res.status(400).json({ message: "Asset and at least one maintenance item are required." });
-    }
+    if (!assetId) return res.status(400).json({ field: "asset_id", message: "Choose the truck or trailer." });
+    if (items.length === 0) return res.status(400).json({ field: "items", message: "Tick at least one maintenance item." });
 
     const assetTable = base.asset_type === "trailer" ? "trailers" : "vehicles";
     const [[asset]] = await db.query(
@@ -3828,9 +3827,10 @@ exports.updateJob = async (req, res) => {
     if (job.asset_type === "trailer" && !isTrailerMaintenanceTypeAllowed(job.service_type)) {
       return res.status(400).json({ message: "Trailers only support MOT and safety inspection." });
     }
-    if (!id || !assetId || !job.service_type || !job.due_date) {
-      return res.status(400).json({ message: "Valid job, asset, service type, and due date are required." });
-    }
+    if (!id) return res.status(400).json({ message: "This maintenance job could not be found. Reload the page and try again." });
+    if (!assetId) return res.status(400).json({ field: "asset_id", message: "Choose the truck or trailer." });
+    if (!job.service_type) return res.status(400).json({ field: "service_type", message: "Choose the service type." });
+    if (!job.due_date) return res.status(400).json({ field: "due_date", message: "Enter the due date." });
 
     if (existingJob.status === "completed" && job.status !== "completed") {
       return res.status(409).json({
@@ -4681,9 +4681,8 @@ exports.completeEventFromSchedule = async (req, res) => {
       : null;
     const completedJobId = Number(req.body.completed_job_id || req.body.completedJobId || 0);
 
-    if (!assetNumericId || !serviceType) {
-      return res.status(400).json({ message: "Asset and service type are required." });
-    }
+    if (!assetNumericId) return res.status(400).json({ field: "asset_id", message: "Choose the truck or trailer." });
+    if (!serviceType) return res.status(400).json({ field: "service_type", message: "Choose the service type." });
     if (assetType === "trailer" && !isTrailerMaintenanceTypeAllowed(serviceType)) {
       return res.status(400).json({ message: "Trailers only support MOT and safety inspection." });
     }

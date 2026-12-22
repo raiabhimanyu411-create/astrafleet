@@ -3,6 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { createCustomer, getCustomerById, updateCustomer } from "../../../api/customerApi";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { FormField } from "../../../components/FormField";
+import { FormErrorSummary } from "../../../components/FormErrorSummary";
+import { emailError, postcodeError, useFormErrors, vatError } from "../../../utils/formErrors";
 
 const PAYMENT_TERMS = [
   { value: 7,  label: "Net 7 days" },
@@ -14,6 +16,29 @@ const PAYMENT_TERMS = [
 ];
 
 const Field = FormField;
+
+// Names as they appear on screen, for the error summary.
+const LABELS = {
+  company_name: "Company name", vat_number: "VAT number", tax_details: "Tax details",
+  contact_name: "Contact name", phone: "Phone number", email: "Email address",
+  address: "Full address", billing_address: "Billing address", postcode: "Postcode",
+  saved_pickup_addresses: "Saved pickup addresses", saved_drop_addresses: "Saved drop addresses",
+  payment_terms_days: "Payment terms", credit_limit_gbp: "Credit limit", rate_contract: "Rate contract",
+  account_status: "Account status"
+};
+
+function validateCustomer(fields) {
+  const errors = {};
+  if (!fields.company_name.trim()) errors.company_name = "Enter the company name.";
+  const vat = vatError(fields.vat_number);
+  if (vat) errors.vat_number = vat;
+  const email = emailError(fields.email);
+  if (email) errors.email = email;
+  const postcode = postcodeError(fields.postcode);
+  if (postcode) errors.postcode = postcode;
+  if (fields.credit_limit_gbp !== "" && !(Number(fields.credit_limit_gbp) >= 0)) errors.credit_limit_gbp = "Enter the credit limit as a number of pounds, e.g. 25000.";
+  return errors;
+}
 
 const empty = {
   company_name: "", contact_name: "", email: "", phone: "",
@@ -31,7 +56,8 @@ export function CustomerFormPage() {
   const [loading, setLoading]   = useState(isEdit);
   const [loadErr, setLoadErr]   = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [submitErr, setSubmitErr]   = useState("");
+  const formErrors = useFormErrors();
+  const { errors } = formErrors;
 
   useEffect(() => {
     if (!isEdit) return;
@@ -62,16 +88,17 @@ export function CustomerFormPage() {
 
   function set(key, val) {
     setFields(prev => ({ ...prev, [key]: val }));
+    formErrors.clear(key);
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setSubmitErr("");
-
-    if (!fields.company_name.trim()) {
-      setSubmitErr("Company name is required.");
+    const found = validateCustomer(fields);
+    if (Object.keys(found).length) {
+      formErrors.show(found);
       return;
     }
+    formErrors.reset();
 
     setSubmitting(true);
     try {
@@ -83,7 +110,7 @@ export function CustomerFormPage() {
         navigate(`/admin/customers/${res.data.customer.id}`);
       }
     } catch (err) {
-      setSubmitErr(err?.response?.data?.message || "Could not save. Please try again.");
+      formErrors.showServer(err, "Could not save the customer.");
     } finally {
       setSubmitting(false);
     }
@@ -122,38 +149,38 @@ export function CustomerFormPage() {
             <div><strong>Loading...</strong><p>Fetching customer data</p></div>
           </div>
         ) : (
-          <form className="af-form" onSubmit={handleSubmit}>
+          <form className="af-form" onSubmit={handleSubmit} noValidate ref={formErrors.formRef}>
 
             {/* Company details */}
             <div className="af-section">
               <p className="af-section-title">Company details</p>
               <div className="af-grid-2">
-                <Field label="Company name *">
+                <Field label="Company name" required error={errors.company_name}>
                   <input
                     className="af-input"
                     type="text"
                     placeholder="e.g. Northline Retail Ltd"
                     value={fields.company_name}
-                    onChange={e => set("company_name", e.target.value)}
+                    name="company_name" onChange={e => set("company_name", e.target.value)}
                     required
                   />
                 </Field>
-                <Field label="VAT Number" hint="UK format: GB 123 4567 89">
+                <Field label="VAT Number" hint="UK format: GB 123 4567 89" error={errors.vat_number}>
                   <input
                     className="af-input"
                     type="text"
                     placeholder="e.g. GB 123 4567 89"
                     value={fields.vat_number}
-                    onChange={e => set("vat_number", e.target.value)}
+                    name="vat_number" onChange={e => set("vat_number", e.target.value)}
                   />
                 </Field>
-                <Field label="GST / VAT / company tax details">
+                <Field label="GST / VAT / company tax details" error={errors.tax_details}>
                   <input
                     className="af-input"
                     type="text"
                     placeholder="e.g. GSTIN, VAT registration, company tax ID"
                     value={fields.tax_details}
-                    onChange={e => set("tax_details", e.target.value)}
+                    name="tax_details" onChange={e => set("tax_details", e.target.value)}
                   />
                 </Field>
               </div>
@@ -163,31 +190,31 @@ export function CustomerFormPage() {
             <div className="af-section">
               <p className="af-section-title">Contact details</p>
               <div className="af-grid-2">
-                <Field label="Contact name">
+                <Field label="Contact name" error={errors.contact_name}>
                   <input
                     className="af-input"
                     type="text"
                     placeholder="e.g. James Williams"
                     value={fields.contact_name}
-                    onChange={e => set("contact_name", e.target.value)}
+                    name="contact_name" onChange={e => set("contact_name", e.target.value)}
                   />
                 </Field>
-                <Field label="Phone number">
+                <Field label="Phone number" error={errors.phone}>
                   <input
                     className="af-input"
                     type="tel"
-                    placeholder="e.g. 07700 900000"
+                    placeholder="e.g. 07911 123456"
                     value={fields.phone}
-                    onChange={e => set("phone", e.target.value)}
+                    name="phone" onChange={e => set("phone", e.target.value)}
                   />
                 </Field>
-                <Field label="Email address">
+                <Field label="Email address" error={errors.email}>
                   <input
                     className="af-input"
                     type="email"
                     placeholder="e.g. accounts@company.co.uk"
                     value={fields.email}
-                    onChange={e => set("email", e.target.value)}
+                    name="email" onChange={e => set("email", e.target.value)}
                   />
                 </Field>
               </div>
@@ -197,38 +224,38 @@ export function CustomerFormPage() {
             <div className="af-section">
               <p className="af-section-title">Address details</p>
               <div className="af-grid-2">
-                <Field label="Full address">
+                <Field label="Full address" error={errors.address}>
                   <textarea
                     className="af-input"
                     style={{ minHeight: 80, resize: "vertical" }}
                     placeholder="e.g. 12 Warehouse Lane, Manchester"
                     value={fields.address}
-                    onChange={e => set("address", e.target.value)}
+                    name="address" onChange={e => set("address", e.target.value)}
                   />
                 </Field>
-                <Field label="Billing address">
+                <Field label="Billing address" error={errors.billing_address}>
                   <textarea
                     className="af-input"
                     style={{ minHeight: 80, resize: "vertical" }}
                     placeholder="Billing address if different"
                     value={fields.billing_address}
-                    onChange={e => set("billing_address", e.target.value)}
+                    name="billing_address" onChange={e => set("billing_address", e.target.value)}
                   />
                 </Field>
-                <Field label="Postcode">
+                <Field label="Postcode" error={errors.postcode}>
                   <input
                     className="af-input"
                     type="text"
                     placeholder="e.g. M1 2AB"
                     value={fields.postcode}
-                    onChange={e => set("postcode", e.target.value)}
+                    name="postcode" onChange={e => set("postcode", e.target.value)}
                   />
                 </Field>
-                <Field label="Saved pickup addresses" hint="One address per line">
-                  <textarea className="af-input" style={{ minHeight: 90, resize: "vertical" }} value={fields.saved_pickup_addresses} onChange={e => set("saved_pickup_addresses", e.target.value)} />
+                <Field label="Saved pickup addresses" hint="One address per line" error={errors.saved_pickup_addresses}>
+                  <textarea className="af-input" style={{ minHeight: 90, resize: "vertical" }} value={fields.saved_pickup_addresses} name="saved_pickup_addresses" onChange={e => set("saved_pickup_addresses", e.target.value)} />
                 </Field>
-                <Field label="Saved drop addresses" hint="One address per line">
-                  <textarea className="af-input" style={{ minHeight: 90, resize: "vertical" }} value={fields.saved_drop_addresses} onChange={e => set("saved_drop_addresses", e.target.value)} />
+                <Field label="Saved drop addresses" hint="One address per line" error={errors.saved_drop_addresses}>
+                  <textarea className="af-input" style={{ minHeight: 90, resize: "vertical" }} value={fields.saved_drop_addresses} name="saved_drop_addresses" onChange={e => set("saved_drop_addresses", e.target.value)} />
                 </Field>
               </div>
             </div>
@@ -237,31 +264,31 @@ export function CustomerFormPage() {
             <div className="af-section">
               <p className="af-section-title">Billing settings</p>
               <div className="af-grid-2">
-                <Field label="Payment terms" hint="Number of days allowed for invoice payment">
+                <Field label="Payment terms" hint="Number of days allowed for invoice payment" error={errors.payment_terms_days}>
                   <select
                     className="af-select"
                     value={fields.payment_terms_days}
-                    onChange={e => set("payment_terms_days", Number(e.target.value))}
+                    name="payment_terms_days" onChange={e => set("payment_terms_days", Number(e.target.value))}
                   >
                     {PAYMENT_TERMS.map(t => (
                       <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
                   </select>
                 </Field>
-                <Field label="Credit limit (£)">
-                  <input className="af-input" type="number" min="0" step="0.01" placeholder="e.g. 25000" value={fields.credit_limit_gbp} onChange={e => set("credit_limit_gbp", e.target.value)} />
+                <Field label="Credit limit (£)" error={errors.credit_limit_gbp}>
+                  <input className="af-input" type="number" min="0" step="0.01" placeholder="e.g. 25000" value={fields.credit_limit_gbp} name="credit_limit_gbp" onChange={e => set("credit_limit_gbp", e.target.value)} />
                 </Field>
                 <div style={{ gridColumn: "1 / -1" }}>
-                  <Field label="Rate contract per customer">
-                    <textarea className="af-input" style={{ minHeight: 90, resize: "vertical" }} placeholder="Lane rates, per-tonne rates, minimum charges, fuel surcharge rules..." value={fields.rate_contract} onChange={e => set("rate_contract", e.target.value)} />
+                  <Field label="Rate contract per customer" error={errors.rate_contract}>
+                    <textarea className="af-input" style={{ minHeight: 90, resize: "vertical" }} placeholder="Lane rates, per-tonne rates, minimum charges, fuel surcharge rules..." value={fields.rate_contract} name="rate_contract" onChange={e => set("rate_contract", e.target.value)} />
                   </Field>
                 </div>
                 {isEdit && (
-                  <Field label="Account status">
+                  <Field label="Account status" error={errors.account_status}>
                     <select
                       className="af-select"
                       value={fields.account_status}
-                      onChange={e => set("account_status", e.target.value)}
+                      name="account_status" onChange={e => set("account_status", e.target.value)}
                     >
                       <option value="active">Active</option>
                       <option value="suspended">Suspended</option>
@@ -272,12 +299,7 @@ export function CustomerFormPage() {
               </div>
             </div>
 
-            {submitErr && (
-              <div className="state-card error">
-                <span className="state-dot error" />
-                <div><strong>Error</strong><p>{submitErr}</p></div>
-              </div>
-            )}
+            <FormErrorSummary errors={errors} general={formErrors.general} labels={LABELS} onPick={formErrors.focusField} />
 
             <div className="af-actions">
               <button

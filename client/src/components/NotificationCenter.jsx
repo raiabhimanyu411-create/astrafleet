@@ -6,6 +6,7 @@ import { SeverityIcon } from "./SeverityIcon";
 import { StatusPill } from "./StatusPill";
 import { confirmDialog } from "./AppDialog";
 import { refreshNotifications, subscribeNotifications } from "../utils/notificationsFeed";
+import { apiErrorMessage } from "../utils/apiError";
 
 // "Urgent", not "Critical": Critical is an alert severity on the Alerts page, a different count.
 const toneLabel = { danger: "Urgent", warning: "Warning", info: "Info" };
@@ -89,7 +90,7 @@ export function NotificationCenter({
       await load(false);
       window.dispatchEvent(new CustomEvent("admin-notification:refresh"));
     } catch (err) {
-      setError(err?.response?.data?.message || "Notification action could not be completed.");
+      setError(apiErrorMessage(err, "Notification action could not be completed."));
     } finally {
       setBusyId("");
     }
@@ -127,7 +128,7 @@ export function NotificationCenter({
       await load(false);
       window.dispatchEvent(new CustomEvent("admin-notification:refresh"));
     } catch (err) {
-      setError(err?.response?.data?.message || "Notifications could not be marked as read.");
+      setError(apiErrorMessage(err, "Notifications could not be marked as read."));
     } finally {
       setBusyId("");
     }

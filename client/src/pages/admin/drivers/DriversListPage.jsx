@@ -6,6 +6,7 @@ import { DriverChatWidget } from "../DriverChatWidget";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import "./DriversListPage.css";
 import { confirmDialog } from "../../../components/AppDialog";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 const SHIFT_LABEL = { ready: "Ready", on_trip: "On trip", rest: "Resting", review: "In review" };
 const SHIFT_TONE = { ready: "success", on_trip: "info", rest: "neutral", review: "warning" };
@@ -357,7 +358,7 @@ export function DriversListPage() {
       await updateDriverInline(driver.id, { [field]: value });
       await load();
     } catch (err) {
-      setError(err?.response?.data?.message || "Driver could not be updated.");
+      setError(apiErrorMessage(err, "Driver could not be updated."));
       await load();
     } finally {
       setBusyId(null);
@@ -377,7 +378,7 @@ export function DriversListPage() {
       setOpenId(null);
       setNotice(res.data?.message || (archived ? "Driver archived." : "Driver restored."));
     } catch (err) {
-      setError(err?.response?.data?.message || "Driver could not be updated.");
+      setError(apiErrorMessage(err, "Driver could not be updated."));
     } finally {
       setBusyId(null);
     }
@@ -403,7 +404,7 @@ export function DriversListPage() {
             setOpenId(null);
             setNotice(res.data?.message || "Driver archived.");
           } catch (archiveErr) {
-            setError(archiveErr?.response?.data?.message || "Driver could not be archived.");
+            setError(apiErrorMessage(archiveErr, "Driver could not be archived."));
           }
         }
       } else {

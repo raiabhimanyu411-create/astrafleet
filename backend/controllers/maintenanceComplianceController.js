@@ -652,7 +652,8 @@ exports.reviewInspection = async (req, res) => {
   const qaSignature = clean(req.body.qa_signature || req.body.qaSignature);
   const qaNotes = clean(req.body.qa_notes || req.body.qaNotes);
   if (!["approve", "reject"].includes(action)) return res.status(400).json({ message: "Review action must be approve or reject." });
-  if (!qaBy || qaSignature.length < 2) return res.status(400).json({ message: "Reviewer name and signature are required." });
+  if (!qaBy) return res.status(400).json({ field: "qa_by", message: "Enter the reviewer’s name." });
+  if (qaSignature.length < 2) return res.status(400).json({ field: "qa_signature", message: "Add the reviewer’s signature." });
   if (action === "reject" && qaNotes.length < 3) return res.status(400).json({ message: "Explain why the inspection was rejected." });
   const connection = await db.getConnection();
   try {
@@ -837,9 +838,12 @@ exports.updateInspectionFrequency = async (req, res) => {
   const licenceReference = clean(req.body.licence_reference || req.body.licenceReference);
   const changeReason = clean(req.body.change_reason || req.body.changeReason);
   const effectiveFrom = clean(req.body.effective_from || req.body.effectiveFrom);
-  if (!assetId || !Number.isInteger(weeks) || weeks < 2 || weeks > 13 || !sourceName || !licenceReference || changeReason.length < 5 || !validDate(effectiveFrom)) {
-    return res.status(400).json({ message: "Asset, 2-13 week frequency, VOL source/reference, effective date and change reason are required." });
-  }
+  if (!assetId) return res.status(400).json({ field: "asset_id", message: "Choose the truck or trailer." });
+  if (!Number.isInteger(weeks) || weeks < 2 || weeks > 13) return res.status(400).json({ field: "weeks", message: "Inspection frequency must be a whole number of weeks from 2 to 13." });
+  if (!sourceName) return res.status(400).json({ field: "source_name", message: "Enter where this frequency comes from (e.g. your operator licence)." });
+  if (!licenceReference) return res.status(400).json({ field: "licence_reference", message: "Enter the operator licence (VOL) reference." });
+  if (!validDate(effectiveFrom)) return res.status(400).json({ field: "effective_from", message: "Enter the date this frequency starts." });
+  if (changeReason.length < 5) return res.status(400).json({ field: "change_reason", message: "Give a reason for the change (at least 5 characters)." });
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
@@ -883,10 +887,13 @@ exports.createProvider = async (req, res) => {
   const lastQualityAudit = clean(req.body.last_quality_audit || req.body.lastQualityAudit);
   const nextQualityAudit = clean(req.body.next_quality_audit || req.body.nextQualityAudit);
   const volDeclared = Boolean(req.body.vol_declared ?? req.body.volDeclared);
-  if (!providerName || !contractReference || !validDate(contractStart) || (contractEnd && !validDate(contractEnd))
-      || !validDate(lastQualityAudit) || !validDate(nextQualityAudit) || !volDeclared) {
-    return res.status(400).json({ message: "Provider, contract, audit dates and VOL declaration confirmation are required." });
-  }
+  if (!providerName) return res.status(400).json({ field: "provider_name", message: "Enter the maintenance provider’s name." });
+  if (!contractReference) return res.status(400).json({ field: "contract_reference", message: "Enter the contract reference." });
+  if (!validDate(contractStart)) return res.status(400).json({ field: "contract_start", message: "Enter the contract start date." });
+  if (contractEnd && !validDate(contractEnd)) return res.status(400).json({ field: "contract_end", message: "The contract end date is not a valid date." });
+  if (!validDate(lastQualityAudit)) return res.status(400).json({ field: "last_quality_audit", message: "Enter the date of the last quality audit." });
+  if (!validDate(nextQualityAudit)) return res.status(400).json({ field: "next_quality_audit", message: "Enter the date of the next quality audit." });
+  if (!volDeclared) return res.status(400).json({ field: "vol_declared", message: "Tick to confirm this provider is declared on your operator licence (VOL)." });
   if ((contractEnd && contractEnd < contractStart) || nextQualityAudit <= lastQualityAudit) {
     return res.status(400).json({ message: "Contract end cannot precede its start, and next quality audit must be after the last audit." });
   }
@@ -918,10 +925,13 @@ exports.createRecall = async (req, res) => {
   const description = clean(req.body.description);
   const issuedDate = clean(req.body.issued_date || req.body.issuedDate);
   const dueDate = clean(req.body.due_date || req.body.dueDate);
-  if (!assetId || !reference || description.length < 3 || !validDate(issuedDate) || !validDate(dueDate)
-      || issuedDate > ukDateKey() || dueDate < issuedDate) {
-    return res.status(400).json({ message: "Asset, recall reference, description, issue date and due date are required." });
-  }
+  if (!assetId) return res.status(400).json({ field: "asset_id", message: "Choose the truck or trailer." });
+  if (!reference) return res.status(400).json({ field: "recall_reference", message: "Enter the recall reference." });
+  if (description.length < 3) return res.status(400).json({ field: "description", message: "Describe the recall." });
+  if (!validDate(issuedDate)) return res.status(400).json({ field: "issued_date", message: "Enter the date the recall was issued." });
+  if (issuedDate > ukDateKey()) return res.status(400).json({ field: "issued_date", message: "The issue date is in the future. Use today or an earlier date." });
+  if (!validDate(dueDate)) return res.status(400).json({ field: "due_date", message: "Enter the date the recall work is due." });
+  if (dueDate < issuedDate) return res.status(400).json({ field: "due_date", message: "The due date is before the issue date. It must be on or after it." });
   try {
     const asset = await readAsset(db, assetType, assetId);
     if (!asset) return res.status(404).json({ message: "Vehicle or trailer was not found." });
@@ -948,10 +958,12 @@ exports.verifyRecall = async (req, res) => {
   const verifiedBy = clean(req.body.verified_by || req.body.verifiedBy);
   const signature = clean(req.body.verifier_signature || req.body.verifierSignature);
   const evidence = req.body.evidence;
-  if (actionDetails.length < 3 || !validDate(actionedAt) || actionedAt > ukDateKey()
-      || !verifiedBy || signature.length < 2 || !isDataUrl(evidence)) {
-    return res.status(400).json({ message: "Recall action, date, verifier signature and evidence are required." });
-  }
+  if (actionDetails.length < 3) return res.status(400).json({ field: "action_details", message: "Describe the work done for the recall." });
+  if (!validDate(actionedAt)) return res.status(400).json({ field: "actioned_at", message: "Enter the date the work was done." });
+  if (actionedAt > ukDateKey()) return res.status(400).json({ field: "actioned_at", message: "That date is in the future. Use today or an earlier date." });
+  if (!verifiedBy) return res.status(400).json({ field: "verified_by", message: "Enter the name of the person who checked the work." });
+  if (signature.length < 2) return res.status(400).json({ field: "verifier_signature", message: "Add the checker’s signature." });
+  if (!isDataUrl(evidence)) return res.status(400).json({ field: "evidence", message: "Attach a photo or file as evidence." });
   try {
     const [result] = await db.query(
       `UPDATE compliance_recalls SET status='verified',action_details=?,actioned_at=?,verified_by=?,verifier_signature=?,
@@ -978,11 +990,14 @@ exports.createDailyCheck = async (req, res) => {
   const defectDetails = clean(req.body.defect_details || req.body.defectDetails);
   const declaration = Boolean(req.body.declaration);
   const signature = clean(req.body.signature);
-  if (!assetId || !validDate(checkDate) || checkDate > ukDateKey() || !driverName
-      || !["nil_defect", "defect"].includes(result) || !declaration || signature.length < 2
-      || (result === "defect" && defectDetails.length < 3)) {
-    return res.status(400).json({ message: "Asset, date, driver, result, declaration and signature are required; describe any defect." });
-  }
+  if (!assetId) return res.status(400).json({ field: "asset_id", message: "Choose the truck or trailer." });
+  if (!validDate(checkDate)) return res.status(400).json({ field: "check_date", message: "Enter the date of the check." });
+  if (checkDate > ukDateKey()) return res.status(400).json({ field: "check_date", message: "The check date is in the future. Use today or an earlier date." });
+  if (!driverName) return res.status(400).json({ field: "driver_name", message: "Enter the driver’s name." });
+  if (!["nil_defect", "defect"].includes(result)) return res.status(400).json({ field: "result", message: "Choose the result: no defects, or defect found." });
+  if (result === "defect" && defectDetails.length < 3) return res.status(400).json({ field: "defect_details", message: "Describe the defect that was found." });
+  if (!declaration) return res.status(400).json({ field: "declaration", message: "Tick the declaration to confirm the check was done." });
+  if (signature.length < 2) return res.status(400).json({ field: "signature", message: "Add the signature." });
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
@@ -1026,9 +1041,11 @@ exports.recordMissedInspection = async (req, res) => {
   const dueDate = clean(req.body.due_date || req.body.dueDate);
   const reason = clean(req.body.reason);
   const correctiveAction = clean(req.body.corrective_action || req.body.correctiveAction);
-  if (!assetId || !validDate(dueDate) || dueDate > ukDateKey() || reason.length < 5 || correctiveAction.length < 5) {
-    return res.status(400).json({ message: "Asset, missed due date, reason and corrective action are required." });
-  }
+  if (!assetId) return res.status(400).json({ field: "asset_id", message: "Choose the truck or trailer." });
+  if (!validDate(dueDate)) return res.status(400).json({ field: "due_date", message: "Enter the date the inspection was due." });
+  if (dueDate > ukDateKey()) return res.status(400).json({ field: "due_date", message: "That due date is in the future, so it has not been missed yet." });
+  if (reason.length < 5) return res.status(400).json({ field: "reason", message: "Explain why it was missed (at least 5 characters)." });
+  if (correctiveAction.length < 5) return res.status(400).json({ field: "corrective_action", message: "Describe what is being done to stop it happening again (at least 5 characters)." });
   try {
     const asset = await readAsset(db, assetType, assetId);
     if (!asset) return res.status(404).json({ message: "Vehicle or trailer was not found." });

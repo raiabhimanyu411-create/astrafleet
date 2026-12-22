@@ -1,10 +1,11 @@
+const { firstMissing } = require("../utils/fieldErrors");
 const { manualVehicleStatusBlock } = require("../utils/assetStatus");
 const db = require("../db/connection");
 const { ukDaysUntil } = require("../utils/maintenanceDates");
 const { buildChangeSet, logActivity } = require("../utils/auditLogger");
 const { settingNumber } = require("./settingsController");
 const { assetBlockers } = require("../utils/dispatchCompliance");
-const { fleetCounts } = require("../utils/fleetCounts");
+const { fleetCounts, HOLDS_TODAY_SQL } = require("../utils/fleetCounts");
 
 const vehicleColumns = [
   ["make", "make VARCHAR(80) DEFAULT NULL"],
@@ -280,22 +281,63 @@ const NUMBER_LIMITS = {
   fuel_mpg: { label: "Fuel economy", unit: "mpg", min: 0.1, max: 60 }
 };
 
-function numberFieldError(values) {
+// { field, message } for the first number outside its limits, so the form can point at that box.
+function numberFieldIssue(values) {
   for (const [column, rule] of Object.entries(NUMBER_LIMITS)) {
     const raw = values[column];
     if (raw === undefined || raw === null || raw === "") continue;
     const value = Number(raw);
-    const range = `${rule.min}–${rule.max}${rule.unit ? ` ${rule.unit}` : ""}`;
+    const range = `from ${rule.min} to ${rule.max}${rule.unit ? ` ${rule.unit}` : ""}`;
     if (!Number.isFinite(value) || value < rule.min || value > rule.max || (rule.integer && !Number.isInteger(value))) {
-      return `${rule.label} must be ${rule.integer ? "a whole number " : ""}between ${range}.`;
+      return { field: column, message: `${rule.label} must be ${rule.integer ? "a whole number " : ""}${range}. You entered "${raw}".` };
     }
   }
   return null;
 }
 
+function numberFieldError(values) {
+  return numberFieldIssue(values)?.message || null;
+}
+
+// Which unique column a duplicate-entry error hit, e.g. "registration_number".
+function duplicateColumn(err) {
+  const match = /for key '(?:\w+\.)?(\w+)'/.exec(String(err?.sqlMessage || err?.message || ""));
+  return match ? match[1] : "";
+}
+
+function trailerDuplicate(err, body = {}) {
+  if (duplicateColumn(err) === "trailer_code") {
+    const code = body.trailer_code || body.trailerCode;
+    return { field: "trailer_code", message: `${code ? `Trailer code ${code}` : "That trailer code"} is already used by another trailer. Choose a different code, or leave it blank to make one automatically.` };
+  }
+  const reg = normalizeRegistration(body.registration_number ?? body.registrationNumber);
+  return { field: "registration_number", message: `${reg ? `A trailer with registration ${reg}` : "A trailer with that registration"} is already in AstraFleet.` };
+}
+
+function vehicleDuplicate(err, registration, fleetCode) {
+  if (duplicateColumn(err) === "fleet_code") {
+    const code = fleetCode ? `Fleet code ${fleetCode}` : "That fleet code";
+    return { field: "fleet_code", message: `${code} is already used by another vehicle. Choose a different code, or leave it blank to make one automatically.` };
+  }
+  const reg = registration ? `A vehicle with registration ${registration}` : "A vehicle with that registration";
+  return { field: "registration_number", message: `${reg} is already in AstraFleet. Search the vehicles list instead of adding it again.` };
+}
+
 // A value the database cannot store is the user's input, not a server fault.
 function inputErrorStatus(err) {
   return ["ER_WARN_DATA_OUT_OF_RANGE", "ER_DATA_TOO_LONG", "ER_TRUNCATED_WRONG_VALUE", "ER_TRUNCATED_WRONG_VALUE_FOR_FIELD", "WARN_DATA_TRUNCATED"].includes(err?.code);
+}
+
+// A plate is letters and numbers only (UK "AB12 CDE", or an EU truck's plate). Symbols such as "<" or "-"
+// came from test entries ("QA-TEST<X>") and break searching and DVLA checks. Returns a message or null.
+function registrationError(raw, label = "Registration") {
+  const text = String(raw ?? "").trim();
+  if (!text) return null;
+  const compact = text.toUpperCase().replace(/\s+/g, "");
+  if (!/^[A-Z0-9]+$/.test(compact)) return `${label} can only contain letters and numbers, e.g. AB12 CDE. "${text}" has other characters.`;
+  if (compact.length < 2 || compact.length > 10) return `${label} must be 2 to 10 letters and numbers, e.g. AB12 CDE. "${text}" has ${compact.length}.`;
+  if (!/\d/.test(compact)) return `${label} must contain at least one number, e.g. AB12 CDE.`;
+  return null;
 }
 
 function normalizeRegistration(value) {
@@ -382,6 +424,8 @@ exports.listVehicles = async (req, res) => {
       `SELECT v.*,
               COALESCE(trip.total_trips, 0) AS total_trips,
               COALESCE(trip.open_trips, 0) AS open_trips,
+              EXISTS (SELECT 1 FROM trips t WHERE t.vehicle_id = v.id AND t.deleted_at IS NULL AND ${HOLDS_TODAY_SQL}) AS on_job_today,
+              EXISTS (SELECT 1 FROM trips t WHERE t.vehicle_id = v.id AND t.deleted_at IS NULL AND t.dispatch_status IN ('loading','active')) AS on_road_now,
               COALESCE(def.open_defects, 0) AS open_defects,
               COALESCE(def.critical_defects, 0) AS critical_defects,
               maint.mot_last_done,
@@ -463,9 +507,10 @@ exports.listVehicles = async (req, res) => {
     res.json({
       stats: [
         { label: "Total vehicles", value: counts.total, description: "All fleet assets.", change: "Live from database", tone: "neutral" },
-        { label: "Available", value: readyVehicles, description: "Free and road-legal (MOT, tax, insurance, inspection, no serious defect).", change: "Fleet ready", tone: "success" },
-        { label: "On a job", value: fleet.onJob, description: "Planned, loading or on the road.", change: "Live fleet", tone: "warning" },
-        { label: "Maintenance", value: fleet.offRoad, description: "Off road (VOR): maintenance or stopped.", change: "Workshop queue", tone: "danger" }
+        { label: "Available", value: readyVehicles, description: "Free today and road-legal. Available + On a job + Do not dispatch + Off road = Total.", change: "Fleet ready", tone: "success" },
+        { label: "On a job", value: fleet.onJob, description: "Booked today, loading or on the road.", change: "Live fleet", tone: "warning" },
+        { label: "Do not dispatch", value: fleet.notLegal, description: "Not on a job, but fails a legal check (MOT, insurance, road tax, PMI, serious defect).", change: "Fix records", tone: fleet.notLegal ? "danger" : "success" },
+        { label: "Off road (VOR)", value: fleet.offRoad, description: "In the workshop or stopped.", change: "Workshop queue", tone: "danger" }
       ],
       fleetHealth: [
         { label: "Blocked compliance", value: blockedVehicles, description: "Expired, missing core records, or critical defects.", change: "Do not dispatch", tone: blockedVehicles ? "danger" : "success" },
@@ -545,6 +590,9 @@ exports.listVehicles = async (req, res) => {
         lastServiceDone: fmtDate(v.service_last_done),
         totalTrips: Number(v.total_trips || 0),
         openTrips: Number(v.open_trips || 0),
+        // Same rule as the Overview fleet counts (utils/fleetCounts.js): a job today, not an old stuck one.
+        onJobToday: Boolean(Number(v.on_job_today)),
+        onRoadNow: Boolean(Number(v.on_road_now)),
         openDefects: Number(v.open_defects || 0),
         criticalDefects: Number(v.critical_defects || 0),
         lastActivity: fmtDate(v.last_trip_at || v.created_at),
@@ -747,12 +795,13 @@ exports.createVehicle = async (req, res) => {
     } = req.body;
     const finalModelName = combinedModelName(make, model, model_name);
     const registration = normalizeRegistration(registration_number);
-    const numberError = numberFieldError(req.body);
-    if (numberError) return res.status(400).json({ message: numberError });
+    const numberIssue = numberFieldIssue(req.body);
+    if (numberIssue) return res.status(400).json(numberIssue);
 
-    if (!registration || !truck_type) {
-      return res.status(400).json({ message: "Registration number and vehicle type are required." });
-    }
+    if (!registration) return res.status(400).json({ field: "registration_number", message: "Enter the registration number, e.g. AB12 CDE." });
+    const regError = registrationError(registration_number);
+    if (regError) return res.status(400).json({ field: "registration_number", message: regError });
+    if (!truck_type) return res.status(400).json({ field: "truck_type", message: "Choose the vehicle type." });
     const finalFleetCode = fleet_code || nextFleetCode(registration);
 
     const [result] = await db.query(
@@ -784,7 +833,7 @@ exports.createVehicle = async (req, res) => {
     res.status(201).json({ message: "Vehicle created.", id: result.insertId });
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({ message: "Registration number or fleet code already exists." });
+      return res.status(409).json(vehicleDuplicate(err, normalizeRegistration(req.body?.registration_number ?? req.body?.registrationNumber), req.body?.fleet_code ?? req.body?.fleetCode));
     }
     if (inputErrorStatus(err)) return res.status(400).json({ message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
     res.status(500).json({ message: "Vehicle create error", error: err.message });
@@ -803,12 +852,13 @@ exports.createTrolley = async (req, res) => {
     } = req.body;
 
     const registration = normalizeRegistration(registration_number);
-    if (!registration || !trailer_type) {
-      return res.status(400).json({ message: "Trailer registration and type are required." });
-    }
-    const numberError = numberFieldError({ capacity_tonnes });
-    if (numberError) return res.status(400).json({ message: numberError });
-    if (!TRAILER_STATUSES.includes(status)) return res.status(400).json({ message: "Invalid trailer status." });
+    if (!registration) return res.status(400).json({ field: "registration_number", message: "Enter the trailer registration or ID." });
+    const trailerRegError = registrationError(registration_number, "Trailer registration");
+    if (trailerRegError) return res.status(400).json({ field: "registration_number", message: trailerRegError });
+    if (!trailer_type) return res.status(400).json({ field: "trailer_type", message: "Choose the trailer type." });
+    const numberIssue = numberFieldIssue({ capacity_tonnes });
+    if (numberIssue) return res.status(400).json(numberIssue);
+    if (!TRAILER_STATUSES.includes(status)) return res.status(400).json({ field: "status", message: "Choose a trailer status from the list." });
 
     const finalCode = String(trailer_code || "").trim() || nextTrolleyCode(registration);
     const [result] = await db.query(
@@ -828,7 +878,7 @@ exports.createTrolley = async (req, res) => {
     res.status(201).json({ message: "Trailer created.", id: result.insertId });
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({ message: "Trailer code or registration already exists." });
+      return res.status(409).json(trailerDuplicate(err, req.body));
     }
     if (inputErrorStatus(err)) return res.status(400).json({ message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
     res.status(500).json({ message: "Trailer create error", error: err.message });
@@ -848,10 +898,20 @@ exports.updateVehicle = async (req, res) => {
       mot_expiry, insurance_expiry, road_tax_expiry, permit_expiry, pollution_expiry, fitness_expiry,
       odometer_reading, next_service_due, current_location, company_name, inspection_frequency_weeks
     } = req.body;
-    const numberError = numberFieldError(req.body);
-    if (numberError) return res.status(400).json({ message: numberError });
+    const numberIssue = numberFieldIssue(req.body);
+    if (numberIssue) return res.status(400).json(numberIssue);
+    // Same rule as the status buttons: an off-road (VOR) or on-job truck can't be switched here.
+    const nextStatus = status || existing.status;
+    if (nextStatus !== existing.status) {
+      const blocked = await manualVehicleStatusBlock(db, id, nextStatus);
+      if (blocked) return res.status(409).json({ field: "status", message: blocked });
+    }
     const finalModelName = combinedModelName(make, model, model_name);
     const registration = normalizeRegistration(registration_number) || existing.registration_number;
+    if (registration !== existing.registration_number) {
+      const regError = registrationError(registration_number);
+      if (regError) return res.status(400).json({ field: "registration_number", message: regError });
+    }
 
     await db.query(
       `UPDATE vehicles SET
@@ -863,7 +923,7 @@ exports.updateVehicle = async (req, res) => {
        WHERE id=?`,
       [
         registration, fleet_code || existing.fleet_code, make || null, model || null, finalModelName, truck_type || existing.truck_type,
-        status || "available",
+        nextStatus,
         String(fuel_type || existing.fuel_type || "diesel").toLowerCase(), capacity_tonnes || null, year_of_manufacture || null, colour || null,
         mot_expiry || null, insurance_expiry || null, road_tax_expiry || null,
         permit_expiry || null, pollution_expiry || null, fitness_expiry || null, odometer_reading || null,
@@ -885,7 +945,7 @@ exports.updateVehicle = async (req, res) => {
     res.json({ message: "Vehicle updated." });
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({ message: "Registration number or fleet code already exists." });
+      return res.status(409).json(vehicleDuplicate(err, normalizeRegistration(req.body?.registration_number ?? req.body?.registrationNumber), req.body?.fleet_code ?? req.body?.fleetCode));
     }
     if (inputErrorStatus(err)) return res.status(400).json({ message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
     res.status(500).json({ message: "Vehicle update error", error: err.message });
@@ -933,9 +993,15 @@ exports.updateVehicleInline = async (req, res) => {
       if (!column) continue;
       let value = rawValue;
       if (field === "status" && !validStatus.includes(value)) continue;
+      if (field === "status" && value !== existing.status) {
+        const blocked = await manualVehicleStatusBlock(db, id, value);
+        if (blocked) return res.status(409).json({ field: "status", message: blocked });
+      }
       if (field === "registrationNumber") {
         value = normalizeRegistration(value);
-        if (!value) return res.status(400).json({ message: "Registration number cannot be empty." });
+        if (!value) return res.status(400).json({ field: "registrationNumber", message: "Enter the registration number, e.g. AB12 CDE." });
+        const regError = value !== existing.registration_number ? registrationError(rawValue) : null;
+        if (regError) return res.status(400).json({ field: "registrationNumber", message: regError });
       }
       if (["fleetCode", "truckType"].includes(field) && !String(value || "").trim()) {
         return res.status(400).json({ message: field === "fleetCode" ? "Fleet code cannot be empty." : "Vehicle type cannot be empty." });
@@ -978,7 +1044,7 @@ exports.updateVehicleInline = async (req, res) => {
     res.json({ message: "Vehicle updated." });
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({ message: "Registration number or fleet code already exists." });
+      return res.status(409).json(vehicleDuplicate(err, normalizeRegistration(req.body?.registration_number ?? req.body?.registrationNumber), req.body?.fleet_code ?? req.body?.fleetCode));
     }
     if (inputErrorStatus(err)) return res.status(400).json({ message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
     res.status(500).json({ message: "Vehicle inline update error", error: err.message });
@@ -1018,9 +1084,8 @@ exports.addDocument = async (req, res) => {
   try {
     const { id } = req.params;
     const { document_type, document_number, expiry_date } = req.body;
-    if (!document_type || !expiry_date) {
-      return res.status(400).json({ message: "document_type and expiry_date are required." });
-    }
+    const missingDoc = firstMissing(req.body, [["document_type", "Choose the document type."], ["expiry_date", "Enter the expiry date."]]);
+    if (missingDoc) return res.status(400).json(missingDoc);
     const days = daysUntil(expiry_date);
     const autoStatus = days < 0 ? "expired" : days < 30 ? "expiring" : "pending";
     const [result] = await db.query(
@@ -1071,9 +1136,8 @@ exports.addMaintenance = async (req, res) => {
   try {
     const { id } = req.params;
     const { service_date, service_type, description, cost_gbp, mileage, next_due_date, garage_name } = req.body;
-    if (!service_date || !service_type) {
-      return res.status(400).json({ message: "service_date and service_type are required." });
-    }
+    const missingService = firstMissing(req.body, [["service_date", "Enter the service date."], ["service_type", "Enter the service type, e.g. Full service."]]);
+    if (missingService) return res.status(400).json(missingService);
     if (next_due_date) {
       const normalizedType = String(service_type).trim().toLowerCase();
       const dueColumn = normalizedType === "mot" ? "mot_expiry"
@@ -1137,9 +1201,8 @@ exports.addInspection = async (req, res) => {
   try {
     const { id } = req.params;
     const { inspection_date, inspection_type, inspector_name, result, notes, next_due } = req.body;
-    if (!inspection_date || !result) {
-      return res.status(400).json({ message: "inspection_date and result are required." });
-    }
+    const missingInspection = firstMissing(req.body, [["inspection_date", "Enter the inspection date."], ["result", "Choose the inspection result."]]);
+    if (missingInspection) return res.status(400).json(missingInspection);
     const [ins] = await db.query(
       `INSERT INTO vehicle_inspections (vehicle_id, inspection_date, inspection_type, inspector_name, result, notes, next_due)
        VALUES (?,?,?,?,?,?,?)`,
@@ -1158,7 +1221,7 @@ exports.addDefect = async (req, res) => {
     const { id } = req.params;
     const { defect_type, description, severity, reported_by } = req.body;
     if (!defect_type) {
-      return res.status(400).json({ message: "defect_type is required." });
+      return res.status(400).json({ field: "defect_type", message: "Choose or enter the defect type, e.g. Lights or Tyres." });
     }
     const [result] = await db.query(
       `INSERT INTO defect_reports (vehicle_id, defect_type, description, severity, reported_by, status)
@@ -1193,7 +1256,10 @@ exports.updateDefectStatus = async (req, res) => {
 exports.deleteVehicle = async (req, res) => {
   try {
     const { id } = req.params;
-    const [[existing]] = await db.query(`SELECT registration_number FROM vehicles WHERE id = ?`, [id]);
+    // A reason is required, and the full record goes into the activity log so it can be re-created.
+    const reason = String(req.body?.reason || "").trim();
+    if (reason.length < 5) return res.status(400).json({ field: "reason", message: "Give a reason for deleting this truck (at least 5 characters)." });
+    const [[existing]] = await db.query(`SELECT * FROM vehicles WHERE id = ?`, [id]);
     if (!existing) return res.status(404).json({ message: "Vehicle not found." });
     const [[usage]] = await db.query(
       `SELECT COUNT(*) AS trip_count,
@@ -1214,7 +1280,7 @@ exports.deleteVehicle = async (req, res) => {
       });
     }
     await db.query(`DELETE FROM vehicles WHERE id = ?`, [id]);
-    await logActivity(req, { module: "vehicles", action: "delete", entityType: "vehicle", entityId: id, entityLabel: existing.registration_number, details: { registration_number: existing.registration_number } });
+    await logActivity(req, { module: "vehicles", action: "delete", entityType: "vehicle", entityId: id, entityLabel: existing.registration_number, details: { reason, deleted_record: existing } });
     res.json({ message: "Vehicle deleted." });
   } catch (err) {
     res.status(500).json({ message: "Vehicle delete error", error: err.message });
@@ -1242,7 +1308,11 @@ exports.updateTrolleyInline = async (req, res) => {
       const column = fieldMap[field];
       if (!column) continue;
       let value = typeof rawValue === "string" ? rawValue.trim() : rawValue;
-      if (field === "registrationNumber") value = normalizeRegistration(value);
+      if (field === "registrationNumber") {
+        value = normalizeRegistration(value);
+        const trailerRegError = value ? registrationError(rawValue, "Trailer registration") : null;
+        if (trailerRegError) return res.status(400).json({ field: "registrationNumber", message: trailerRegError });
+      }
       if (["registrationNumber", "trailerCode", "trailerType"].includes(field) && !value) {
         return res.status(400).json({ message: "Registration, code and type cannot be empty." });
       }
@@ -1270,7 +1340,7 @@ exports.updateTrolleyInline = async (req, res) => {
     });
     res.json({ message: "Trailer updated." });
   } catch (err) {
-    if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ message: "Trailer code or registration already exists." });
+    if (err.code === "ER_DUP_ENTRY") return res.status(409).json(trailerDuplicate(err, req.body));
     if (inputErrorStatus(err)) return res.status(400).json({ message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
     res.status(500).json({ message: "Trailer update error", error: err.message });
   }
@@ -1280,7 +1350,9 @@ exports.updateTrolleyInline = async (req, res) => {
 exports.deleteTrolley = async (req, res) => {
   try {
     const { id } = req.params;
-    const [[existing]] = await db.query(`SELECT registration_number, trailer_code FROM trailers WHERE id = ?`, [id]);
+    const reason = String(req.body?.reason || "").trim();
+    if (reason.length < 5) return res.status(400).json({ field: "reason", message: "Give a reason for deleting this trailer (at least 5 characters)." });
+    const [[existing]] = await db.query(`SELECT * FROM trailers WHERE id = ?`, [id]);
     if (!existing) return res.status(404).json({ message: "Trailer not found." });
     // trips.trailer_id has no foreign key, so a deleted trailer used to leave jobs pointing at nothing.
     const [[usage]] = await db.query(
@@ -1302,7 +1374,7 @@ exports.deleteTrolley = async (req, res) => {
       });
     }
     await db.query(`DELETE FROM trailers WHERE id = ?`, [id]);
-    await logActivity(req, { module: "vehicles", action: "delete", entityType: "trolley", entityId: id, entityLabel: existing.registration_number, details: { registration_number: existing.registration_number, trailer_code: existing.trailer_code } });
+    await logActivity(req, { module: "vehicles", action: "delete", entityType: "trolley", entityId: id, entityLabel: existing.registration_number, details: { reason, deleted_record: existing } });
     res.json({ message: "Trailer deleted." });
   } catch (err) {
     res.status(500).json({ message: "Trailer delete error", error: err.message });

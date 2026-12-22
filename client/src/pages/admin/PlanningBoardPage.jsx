@@ -7,6 +7,7 @@ import { clashFor, describeBooking } from "../../utils/schedule";
 import { ukNow } from "../../utils/ukJobTime";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import "./PlanningBoardPage.css";
+import { apiErrorMessage } from "../../utils/apiError";
 
 // Planning board: one day's jobs on the left, free trucks / drivers / trailers on the right.
 // Drag a resource onto a job to assign it, or use "Assign" on the card (keyboard, touch, screen readers).
@@ -200,7 +201,7 @@ export function PlanningBoardPage() {
       setResources({ drivers: formRes.data.drivers || [], vehicles: formRes.data.vehicles || [], trailers: formRes.data.trailers || [] });
       setError("");
     } catch (err) {
-      if (request === loadRef.current) setError(err?.response?.data?.message || "The planning board could not be loaded.");
+      if (request === loadRef.current) setError(apiErrorMessage(err, "The planning board could not be loaded."));
     } finally {
       if (request === loadRef.current) setLoading(false);
     }
@@ -262,7 +263,7 @@ export function PlanningBoardPage() {
       toast(`${label} assigned to ${job.code}.`, "success");
       await load();
     } catch (err) {
-      toast(err?.response?.data?.message || "The assignment could not be saved.", "danger");
+      toast(apiErrorMessage(err, "The assignment could not be saved."), "danger");
     } finally {
       setBusyId(null);
     }

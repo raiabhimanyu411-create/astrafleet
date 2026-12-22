@@ -4,6 +4,7 @@ import { getJobDropPod, updateJob } from "../../../api/jobApi";
 import { toast } from "../../../components/AppDialog";
 import { formatUkWall } from '../../../utils/ukJobTime';
 import { DelayTag, PointWarnings, punctualityPoint } from "./punctuality";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 const clean = value => value && value !== "—" ? value : "";
 const toDraft = job => ({
@@ -105,7 +106,7 @@ export function JobStopsEditor({ job, drivers = [], vehicles = [], trailers = []
       const src = kind === "signature" ? data.signatureData : data.photoData;
       if (src) setProof({ title: `${job.code} · ${label} ${kind}`, src });
       else toast(`No ${kind} is saved for this drop.`, "danger");
-    } catch (err) { toast(err?.response?.data?.message || "Could not load the proof of delivery.", "danger"); }
+    } catch (err) { toast(apiErrorMessage(err, "Could not load the proof of delivery."), "danger"); }
     finally { setPodBusy(false); }
   }
 
@@ -145,7 +146,7 @@ export function JobStopsEditor({ job, drivers = [], vehicles = [], trailers = []
         stops: draft.stops.map(stop => ({ id: stop.id, address: stop.address.trim(), stop_type: stop.stop_type, contact_name: stop.contact_name || null, contact_phone: stop.contact_phone || null, planned_arrival: stop.planned_arrival || null, planned_departure: stop.planned_departure || null, notes: stop.notes || null }))
       });
       setEditing(false); await onSaved?.();
-    } catch (err) { setError(err?.response?.data?.message || "Could not update this job."); }
+    } catch (err) { setError(apiErrorMessage(err, "Could not update this job.")); }
     finally { setSaving(false); }
   }
 

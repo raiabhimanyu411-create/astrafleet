@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getJobDeletePreview } from "../../../api/jobApi";
 import { DeleteReasonModal } from "../../../components/DeleteReasonModal";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 const gbp = value => `£${Number(value || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -19,7 +20,7 @@ export function JobDeleteModal({ job, loading, onCancel, onConfirm }) {
     setError("");
     getJobDeletePreview(jobId)
       .then(res => { if (alive) setPreview(res.data); })
-      .catch(err => { if (alive) setError(err?.response?.data?.message || "Linked records could not be loaded."); });
+      .catch(err => { if (alive) setError(apiErrorMessage(err, "Linked records could not be loaded.")); });
     return () => { alive = false; };
   }, [jobId]);
 

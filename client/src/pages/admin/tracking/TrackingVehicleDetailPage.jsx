@@ -6,6 +6,7 @@ import { getTrackingVehicleById, updateTrackingVehicle } from "../../../api/admi
 import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { addBaseTiles } from "../../../utils/mapTiles";
+import { apiErrorMessage } from "../../../utils/apiError";
 
 function DetailBlock({ label, value }) {
   return (
@@ -104,7 +105,7 @@ export function TrackingVehicleDetailPage() {
       });
       load();
     } catch (err) {
-      setSubmitError(err?.response?.data?.message || "Tracking update could not be saved.");
+      setSubmitError(apiErrorMessage(err, "Tracking update could not be saved."));
     } finally {
       setSaving(false);
     }

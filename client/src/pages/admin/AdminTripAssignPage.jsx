@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { createAdminTrip, getAdminTripById, getTripFormData, updateAdminTrip } from "../../api/adminApi";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
-import { dispatchBlockLabel, withComplianceOverride } from "../../utils/complianceOverride";
+import { assetStateText, withComplianceOverride } from "../../utils/complianceOverride";
 import { clashFor, describeBooking } from "../../utils/schedule";
 import { FormField } from "../../components/FormField";
+import { FormErrorSummary } from "../../components/FormErrorSummary";
+import { useFormErrors } from "../../utils/formErrors";
 
 const PRIORITY_OPTIONS = [
   { value: "standard", label: "Standard" },
@@ -13,6 +15,15 @@ const PRIORITY_OPTIONS = [
 ];
 
 const Field = FormField;
+
+// Only an articulated truck (tractor unit) pulls a trailer; same rule as vehicleNeedsTrailer on the server.
+const needsTrailer = truckType => /artic|tractor/i.test(String(truckType || ""));
+
+const LABELS = {
+  route_id: "Saved route", client_name: "Client name", pickup_address: "Collection address", drop_address: "Delivery address",
+  driver_id: "Driver", vehicle_id: "Vehicle / truck", trailer_id: "Trailer", planned_departure: "Planned departure",
+  dock_window: "Dock window", priority_level: "Priority level", freight_amount: "Freight amount", dispatcher_notes: "Dispatcher notes"
+};
 
 export function AdminTripAssignPage() {
   const navigate = useNavigate();
@@ -39,7 +50,8 @@ export function AdminTripAssignPage() {
   });
 
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
+  const formErrors = useFormErrors();
+  const { errors } = formErrors;
 
   useEffect(() => {
     Promise.all([
@@ -81,22 +93,30 @@ export function AdminTripAssignPage() {
   const hasSavedAddresses = isEdit && Boolean(fields.pickup_address || fields.drop_address);
   const suggestedVehicle = formData.vehicles.find(v => ["available", "planned"].includes(v.status) && !(v.dispatch_blockers || []).length && !clashFor(v, tripTiming));
 
+  const pickedTruck = formData.vehicles.find(v => String(v.id) === String(fields.vehicle_id));
+  const trailerRequired = Boolean(pickedTruck && needsTrailer(pickedTruck.truck_type));
+
   function set(key, val) {
     setFields(prev => ({ ...prev, [key]: val }));
+    formErrors.clear(key);
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setSubmitError("");
-
-    if (!fields.vehicle_id || !fields.trailer_id || !fields.driver_id || !fields.planned_departure) {
-      setSubmitError("Truck, trailer, driver, and departure date/time are required.");
+    const found = {};
+    if (usesAddresses && !hasSavedAddresses) {
+      if (!fields.pickup_address.trim()) found.pickup_address = "Enter the collection address, or choose a saved route above.";
+      if (!fields.drop_address.trim()) found.drop_address = "Enter the delivery address, or choose a saved route above.";
+    }
+    if (!fields.driver_id) found.driver_id = "Choose the driver.";
+    if (!fields.vehicle_id) found.vehicle_id = "Choose the truck.";
+    if (!fields.trailer_id && trailerRequired) found.trailer_id = `${pickedTruck.registration_number} is an articulated truck, so it needs a trailer. Choose the trailer.`;
+    if (!fields.planned_departure) found.planned_departure = "Enter the planned departure date and time (UK time).";
+    if (Object.keys(found).length) {
+      formErrors.show(found);
       return;
     }
-    if (usesAddresses && !hasSavedAddresses && (!fields.pickup_address.trim() || !fields.drop_address.trim())) {
-      setSubmitError("Choose a saved route, or enter the collection and delivery addresses.");
-      return;
-    }
+    formErrors.reset();
 
     setSubmitting(true);
     try {
@@ -105,7 +125,7 @@ export function AdminTripAssignPage() {
         pickup_address: usesAddresses && !hasSavedAddresses ? fields.pickup_address.trim() : undefined,
         drop_address: usesAddresses && !hasSavedAddresses ? fields.drop_address.trim() : undefined,
         vehicle_id: Number(fields.vehicle_id),
-        trailer_id: Number(fields.trailer_id),
+        trailer_id: fields.trailer_id ? Number(fields.trailer_id) : null,
         driver_id: Number(fields.driver_id),
         client_name: fields.client_name || null,
         planned_departure: fields.planned_departure,
@@ -123,7 +143,7 @@ export function AdminTripAssignPage() {
         navigate(`/admin/trips/${res.data.trip.id}`);
       }
     } catch (err) {
-      setSubmitError(err?.response?.data?.message || `Trip could not be ${isEdit ? "updated" : "assigned"}. Please try again.`);
+      formErrors.showServer(err, `Could not ${isEdit ? "update" : "assign"} the trip.`);
     } finally {
       setSubmitting(false);
     }
@@ -156,17 +176,17 @@ export function AdminTripAssignPage() {
             <div><strong>Loading...</strong><p>Loading form data</p></div>
           </div>
         ) : (
-          <form className="af-form" onSubmit={handleSubmit}>
+          <form className="af-form" onSubmit={handleSubmit} noValidate ref={formErrors.formRef}>
 
             {/* ── Section: Route ── */}
             <div className="af-section">
               <p className="af-section-title">Route</p>
               <div className="af-grid-2">
-                <Field label="Saved route (optional)" hint={selectedRoute ? `${Math.round(selectedRoute.distance_km * 0.621371)} mi · Est. ${selectedRoute.standard_eta_hours}h · Toll ~£${Number(selectedRoute.toll_estimate_gbp).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : hasSavedAddresses ? "This job uses its own collection and delivery addresses." : formData.routes.length ? null : "No saved routes yet: enter the addresses below."}>
+                <Field label="Saved route (optional)" hint={selectedRoute ? `${Math.round(selectedRoute.distance_km * 0.621371)} mi · Est. ${selectedRoute.standard_eta_hours}h · Toll ~£${Number(selectedRoute.toll_estimate_gbp).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : hasSavedAddresses ? "This job uses its own collection and delivery addresses." : formData.routes.length ? null : "No saved routes yet: enter the addresses below."} error={errors.route_id}>
                   <select
                     className="af-select"
                     value={fields.route_id}
-                    onChange={e => set("route_id", e.target.value)}
+                    name="route_id" onChange={e => set("route_id", e.target.value)}
                   >
                     <option value="">{hasSavedAddresses ? "— Use the job's own addresses —" : "— No saved route: use addresses —"}</option>
                     {formData.routes.map(r => (
@@ -177,13 +197,13 @@ export function AdminTripAssignPage() {
                   </select>
                 </Field>
 
-                <Field label="Client name (optional)">
+                <Field label="Client name (optional)" error={errors.client_name}>
                   <input
                     className="af-input"
                     type="text"
                     placeholder="e.g. Northline Retail"
                     value={fields.client_name}
-                    onChange={e => set("client_name", e.target.value)}
+                    name="client_name" onChange={e => set("client_name", e.target.value)}
                   />
                 </Field>
               </div>
@@ -194,11 +214,11 @@ export function AdminTripAssignPage() {
               )}
               {usesAddresses && !hasSavedAddresses && (
                 <div className="af-grid-2" style={{ marginTop: 12 }}>
-                  <Field label="Collection address (with UK postcode)">
-                    <input className="af-input" type="text" placeholder="e.g. Unit 4, Trafford Park, M17 1PG" value={fields.pickup_address} onChange={e => set("pickup_address", e.target.value)} />
+                  <Field label="Collection address (with UK postcode)" error={errors.pickup_address}>
+                    <input className="af-input" type="text" placeholder="e.g. Unit 4, Trafford Park, M17 1PG" value={fields.pickup_address} name="pickup_address" onChange={e => set("pickup_address", e.target.value)} />
                   </Field>
-                  <Field label="Delivery address (with UK postcode)">
-                    <input className="af-input" type="text" placeholder="e.g. Hams Hall, B46 1AL" value={fields.drop_address} onChange={e => set("drop_address", e.target.value)} />
+                  <Field label="Delivery address (with UK postcode)" error={errors.drop_address}>
+                    <input className="af-input" type="text" placeholder="e.g. Hams Hall, B46 1AL" value={fields.drop_address} name="drop_address" onChange={e => set("drop_address", e.target.value)} />
                   </Field>
                 </div>
               )}
@@ -224,11 +244,11 @@ export function AdminTripAssignPage() {
                 </button>
               </div>
               <div className="af-grid-3">
-                <Field label="Driver">
+                <Field label="Driver" required error={errors.driver_id}>
                   <select
                     className="af-select"
                     value={fields.driver_id}
-                    onChange={e => set("driver_id", e.target.value)}
+                    name="driver_id" onChange={e => set("driver_id", e.target.value)}
                     required
                   >
                     <option value="">— Select driver —</option>
@@ -236,18 +256,18 @@ export function AdminTripAssignPage() {
                       const clash = clashFor(d, tripTiming);
                       return (
                         <option key={d.id} value={d.id} disabled={Boolean(clash) && String(d.id) !== String(fields.driver_id)}>
-                          {d.full_name} ({d.employee_code}) · {clash ? `booked ${describeBooking(clash)}` : d.shift_status}{dispatchBlockLabel(d)}
+                          {d.full_name} ({d.employee_code}) · {assetStateText(d, clash, d.shift_status)}
                         </option>
                       );
                     })}
                   </select>
                 </Field>
 
-                <Field label="Vehicle / truck">
+                <Field label="Vehicle / truck" required error={errors.vehicle_id}>
                   <select
                     className="af-select"
                     value={fields.vehicle_id}
-                    onChange={e => set("vehicle_id", e.target.value)}
+                    name="vehicle_id" onChange={e => set("vehicle_id", e.target.value)}
                     required
                   >
                     <option value="">— Select vehicle —</option>
@@ -255,26 +275,30 @@ export function AdminTripAssignPage() {
                       const clash = clashFor(v, tripTiming);
                       return (
                         <option key={v.id} value={v.id} disabled={Boolean(clash) && String(v.id) !== String(fields.vehicle_id)}>
-                          {v.registration_number} · {v.model_name} ({v.truck_type}) · {clash ? `booked ${describeBooking(clash)}` : v.status}{dispatchBlockLabel(v)}
+                          {v.registration_number} · {v.model_name} ({v.truck_type}) · {assetStateText(v, clash, v.status)}
                         </option>
                       );
                     })}
                   </select>
                 </Field>
 
-                <Field label="Trailer">
+                <Field
+                  label="Trailer"
+                  required={trailerRequired}
+                  error={errors.trailer_id}
+                  hint={pickedTruck && !trailerRequired ? `${pickedTruck.truck_type} carries its own load, so a trailer is optional.` : undefined}
+                >
                   <select
                     className="af-select"
                     value={fields.trailer_id}
-                    onChange={e => set("trailer_id", e.target.value)}
-                    required
+                    name="trailer_id" onChange={e => set("trailer_id", e.target.value)}
                   >
-                    <option value="">— Select trailer —</option>
+                    <option value="">{trailerRequired || !pickedTruck ? "— Select trailer —" : "No trailer"}</option>
                     {formData.trailers.map(t => {
                       const clash = clashFor(t, tripTiming);
                       return (
                         <option key={t.id} value={t.id} disabled={Boolean(clash) && String(t.id) !== String(fields.trailer_id)}>
-                          {t.registration_number} · {t.trailer_type} ({t.trailer_code}) · {clash ? `booked ${describeBooking(clash)}` : t.status}{dispatchBlockLabel(t)}
+                          {t.registration_number} · {t.trailer_type} ({t.trailer_code}) · {assetStateText(t, clash, t.status)}
                         </option>
                       );
                     })}
@@ -287,31 +311,31 @@ export function AdminTripAssignPage() {
             <div className="af-section">
               <p className="af-section-title">Schedule and dispatch details</p>
               <div className="af-grid-3">
-                <Field label="Planned departure" hint="ETA will be calculated automatically from the selected route">
+                <Field label="Planned departure" required hint="ETA will be calculated automatically from the selected route" error={errors.planned_departure}>
                   <input
                     className="af-input"
                     type="datetime-local"
                     value={fields.planned_departure}
-                    onChange={e => set("planned_departure", e.target.value)}
+                    name="planned_departure" onChange={e => set("planned_departure", e.target.value)}
                     required
                   />
                 </Field>
 
-                <Field label="Dock window (optional)" hint="e.g. 07:00 – 09:00 AM">
+                <Field label="Dock window (optional)" hint="e.g. 07:00 – 09:00 AM" error={errors.dock_window}>
                   <input
                     className="af-input"
                     type="text"
                     placeholder="e.g. 07:00 – 09:00 AM"
                     value={fields.dock_window}
-                    onChange={e => set("dock_window", e.target.value)}
+                    name="dock_window" onChange={e => set("dock_window", e.target.value)}
                   />
                 </Field>
 
-                <Field label="Priority level">
+                <Field label="Priority level" error={errors.priority_level}>
                   <select
                     className="af-select"
                     value={fields.priority_level}
-                    onChange={e => set("priority_level", e.target.value)}
+                    name="priority_level" onChange={e => set("priority_level", e.target.value)}
                   >
                     {PRIORITY_OPTIONS.map(o => (
                       <option key={o.value} value={o.value}>{o.label}</option>
@@ -325,7 +349,7 @@ export function AdminTripAssignPage() {
             <div className="af-section">
               <p className="af-section-title">Freight payout</p>
               <div className="af-grid-2">
-                <Field label="Freight amount (£)" hint="Driver payout for this trip">
+                <Field label="Freight amount (£)" hint="What the customer pays for this job, excluding VAT.">
                   <div className="af-input-prefix-wrap">
                     <span className="af-prefix">£</span>
                     <input
@@ -335,7 +359,7 @@ export function AdminTripAssignPage() {
                       step="100"
                       placeholder="e.g. 18000"
                       value={fields.freight_amount}
-                      onChange={e => set("freight_amount", e.target.value)}
+                      name="freight_amount" onChange={e => set("freight_amount", e.target.value)}
                     />
                   </div>
                 </Field>
@@ -344,17 +368,12 @@ export function AdminTripAssignPage() {
 
             <div className="af-section">
               <p className="af-section-title">Trip sheet and dispatcher notes</p>
-              <Field label="Dispatcher notes" hint="Printed on the trip sheet and used for reassignment or reschedule context">
-                <textarea className="af-input" style={{ minHeight: 86, resize: "vertical" }} value={fields.dispatcher_notes} onChange={e => set("dispatcher_notes", e.target.value)} />
+              <Field label="Dispatcher notes" hint="Printed on the trip sheet and used for reassignment or reschedule context" error={errors.dispatcher_notes}>
+                <textarea className="af-input" style={{ minHeight: 86, resize: "vertical" }} value={fields.dispatcher_notes} name="dispatcher_notes" onChange={e => set("dispatcher_notes", e.target.value)} />
               </Field>
             </div>
 
-            {submitError && (
-              <div className="state-card error">
-                <span className="state-dot error" />
-                <div><strong>Submit error</strong><p>{submitError}</p></div>
-              </div>
-            )}
+            <FormErrorSummary errors={errors} general={formErrors.general} labels={LABELS} onPick={formErrors.focusField} />
 
             <div className="af-actions">
               <button
