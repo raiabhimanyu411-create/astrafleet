@@ -34,6 +34,7 @@ import "./AdminMaintenancePage.css";
 import { MaintenanceDocumentThumbnail } from "./MaintenanceDocumentThumbnail";
 import { documentSubmission, filterMaintenanceDocuments, formatUkDateTime } from "./maintenanceDocuments";
 import { confirmDialog, formDialog, toast } from "../../components/AppDialog";
+import { askRepairDetails } from "../../utils/defectRepair";
 import { apiErrorMessage } from "../../utils/apiError";
 
 // The client plans inspections by week number: the inspection week counts as week 1, so a 6-week
@@ -2818,11 +2819,15 @@ export function AdminMaintenancePage() {
             : "Leave empty if the bill has not arrived yet."
         },
         { name: "serviceDate", label: "Date completed", type: "date", required: true, defaultValue: job.serviceDateRaw || ukDateKey(), max: ukDateKey() },
-        { name: "completionNotes", label: "Completion notes", type: "textarea", defaultValue: job.completionNotes === "-" ? "" : job.completionNotes || "", placeholder: "What was done, parts fitted, advisories" }
+        ...(job.defectId ? [{
+          name: "repairedBy", label: "Repaired by", required: true, minLength: 2, placeholder: "Mechanic or garage name",
+          defaultValue: [job.assignedMechanic, job.garageName].find((name) => name && !["-", "—"].includes(name)) || ""
+        }] : []),
+        { name: "completionNotes", label: job.defectId ? "Repair done" : "Completion notes", type: "textarea", required: Boolean(job.defectId), minLength: job.defectId ? 5 : 0, defaultValue: job.completionNotes === "-" ? "" : job.completionNotes || "", placeholder: "What was done, parts fitted, advisories" }
       ]
     });
     if (!values) return;
-    const { finalCost, serviceDate, completionNotes } = values;
+    const { finalCost, serviceDate, completionNotes, repairedBy } = values;
     setSavingAction(job.id);
     try {
       await completeMaintenanceJob(job.id, {
@@ -2831,7 +2836,8 @@ export function AdminMaintenancePage() {
         completed_mileage_km: job.completedMileageKm,
         next_due_mileage_km: job.nextDueMileageKm,
         bill_amount_gbp: job.billAmountGbp,
-        completion_notes: completionNotes
+        completion_notes: completionNotes,
+        repaired_by: repairedBy
       });
       await load();
       setDrawerJob(null);
@@ -2868,9 +2874,11 @@ export function AdminMaintenancePage() {
   }
 
   async function handleDefectWorkflow(defect, workflowStatus) {
+    const repair = ["fixed", "verified"].includes(workflowStatus) ? await askRepairDetails(defect.defectType) : {};
+    if (!repair) return;
     setSavingAction(`defect-flow-${defect.id}`);
     try {
-      await updateDefectWorkflow(defect.id, { workflow_status: workflowStatus });
+      await updateDefectWorkflow(defect.id, { workflow_status: workflowStatus, ...repair });
       await load();
     } catch (err) {
       setError(apiErrorMessage(err, "Could not update defect workflow."));

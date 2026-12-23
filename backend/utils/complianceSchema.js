@@ -54,6 +54,13 @@ async function run() {
     if (result.affectedRows) cleared.driver_job_status = result.affectedRows;
   }
   await upgradeLegacyDefectReports();
+  // What was repaired, by whom, and who signed it off (utils/defectClosure.js).
+  if (await columnInfo("defect_reports", "id")) {
+    await addColumnIfMissing("defect_reports", "workflow_status", "ENUM('reported','reviewed','booked','fixed','verified') NOT NULL DEFAULT 'reported'");
+    await addColumnIfMissing("defect_reports", "repair_notes", "TEXT DEFAULT NULL");
+    await addColumnIfMissing("defect_reports", "repaired_by", "VARCHAR(120) DEFAULT NULL");
+    await addColumnIfMissing("defect_reports", "verified_by", "VARCHAR(120) DEFAULT NULL");
+  }
   // Older databases also have driver_expenses.expense_date (required, no default). The app records the
   // time in expense_at, so every expense a driver submitted failed in strict mode.
   const expenseDate = await columnInfo("driver_expenses", "expense_date");

@@ -4,7 +4,7 @@
 // shows the same answer and a page can never offer something the server will refuse.
 //
 // Truck / trailer blocks: off road (VOR), MOT / insurance / road tax expired OR not recorded, safety
-// inspection (PMI) overdue, open high or critical defect.
+// inspection (PMI) overdue or never recorded, open high or critical defect.
 // Driver blocks: compliance blocked or archived (hard); compliance under review, onboarding not finished,
 // licence / D4 medical / driver CPC / tacho card expired or not recorded, DVLA licence check overdue or
 // not recorded, 12+ penalty points.
@@ -31,7 +31,8 @@ const withFlags = (inner) => `
     (inspection_due IS NOT NULL AND ${INSPECTION_OVERDUE}) AS inspection_overdue,
     (mot_due IS NULL) AS mot_missing,
     (insurance_due IS NULL) AS insurance_missing,
-    (road_tax_due IS NULL) AS road_tax_missing
+    (road_tax_due IS NULL) AS road_tax_missing,
+    (inspection_due IS NULL) AS inspection_missing
   FROM (${inner}) x`;
 
 const VEHICLE_SQL = withFlags(`
@@ -73,6 +74,8 @@ const TRAILER_SQL = withFlags(`
     FROM trailers t
     WHERE t.id IN (?)`);
 
+const INSPECTION_MISSING = "Safety inspection not recorded";
+
 function blockersFor(row, type) {
   const vorStatuses = type === "trailer" ? ["maintenance"] : ["maintenance", "stopped"];
   const hard = vorStatuses.includes(row.status) ? ["Off road (VOR)"] : [];
@@ -85,6 +88,7 @@ function blockersFor(row, type) {
   if (Number(row.road_tax_expired)) hard.push("Road tax expired");
   else if (Number(row.road_tax_missing) && !Number(row.no_road_tax)) soft.push("Road tax not recorded");
   if (Number(row.inspection_overdue)) soft.push("Safety inspection overdue");
+  else if (Number(row.inspection_missing)) soft.push(INSPECTION_MISSING);
   if (Number(row.serious_defects)) soft.push(`${row.serious_defects} open high/critical defect${Number(row.serious_defects) === 1 ? "" : "s"}`);
   return { hard, soft, all: [...hard, ...soft] };
 }
@@ -124,15 +128,25 @@ async function annotateDispatchBlockers(conn, type, rows) {
   return rows.map(row => ({ ...row, dispatch_blockers: blockers.get(Number(row.id))?.all || [], dispatch_hard_blockers: blockers.get(Number(row.id))?.hard || [] }));
 }
 
+// Only an admin may override a compliance block, whatever pages an employee has.
+function canOverride(req) {
+  return req.sessionUser?.role === "admin";
+}
+
 // Checks the truck / trailer about to be put on a job. Returns null when allowed, otherwise
-// { status, body } for the caller to send. A written override reason lets the soft blockers through.
-async function checkAssetsDispatchable(conn, req, { vehicleId, trailerId, driverId = null, jobId = null, allowOverride = true }) {
-  const overrideReason = allowOverride ? String(req.body?.compliance_override_reason || "").trim() : "";
+// { status, body } for the caller to send. A written override reason from an admin lets the soft blockers
+// through. approvedReason: an override already approved on this job (see checkJobStartable).
+// ignore: soft reasons that do not count for this check.
+async function checkAssetsDispatchable(conn, req, { vehicleId, trailerId, driverId = null, jobId = null, allowOverride = true, approvedReason = "", ignore = [] }) {
+  const requestedReason = allowOverride ? String(req.body?.compliance_override_reason || "").trim() : "";
+  const overrideReason = approvedReason || requestedReason;
   const found = [];
   for (const [type, id] of [["vehicle", vehicleId], ["trailer", trailerId]]) {
     if (!id) continue;
     const blockers = (await assetBlockers(conn, type, [id])).get(Number(id));
-    if (blockers) found.push({ type, id: Number(id), ...blockers });
+    if (!blockers) continue;
+    const soft = blockers.soft.filter(reason => !ignore.includes(reason));
+    if (blockers.hard.length || soft.length) found.push({ type, id: Number(id), ...blockers, soft });
   }
   if (driverId) {
     const blockers = (await driverBlockers(conn, [driverId])).get(Number(driverId));
@@ -159,6 +173,12 @@ async function checkAssetsDispatchable(conn, req, { vehicleId, trailerId, driver
   const summary = found.map(item => `${item.registration}: ${item.soft.join(", ")}`).join("; ");
   if (!allowOverride) {
     return { status: 409, body: { code: "COMPLIANCE_BLOCKED", message: `Do not dispatch. ${summary}. Ask the office to fix the records or approve an override.` } };
+  }
+  if (!approvedReason && !canOverride(req)) {
+    return {
+      status: 409,
+      body: { code: "COMPLIANCE_ADMIN_REQUIRED", message: `Do not dispatch. ${summary}. Fix the record, or ask an admin to approve an override.` }
+    };
   }
   if (overrideReason.length < 5) {
     return {
@@ -332,10 +352,11 @@ async function checkJobStartable(conn, req, jobId, { allowOverride = true } = {}
   if (!job) return null;
   const ids = { vehicleId: job.vehicle_id, trailerId: job.trailer_id, driverId: job.driver_id, jobId: job.id };
   if (job.compliance_override_reason) {
-    const result = await checkAssetsDispatchable(conn, { ...req, body: { compliance_override_reason: job.compliance_override_reason } }, { ...ids, jobId: null });
-    return result && ["ASSET_OFF_ROAD", "DRIVER_BLOCKED"].includes(result.body.code) ? result : null;
+    return checkAssetsDispatchable(conn, req, { ...ids, jobId: null, approvedReason: job.compliance_override_reason });
   }
-  return checkAssetsDispatchable(conn, req, { ...ids, allowOverride });
+  // A missing safety inspection is refused when the job is assigned. Jobs assigned before that rule are
+  // not stopped at the gate for it; anything that expired since then still is.
+  return checkAssetsDispatchable(conn, req, { ...ids, allowOverride, ignore: [INSPECTION_MISSING] });
 }
 
 // Truck ids that are not road-legal right now (VOR or any blocker). Used by fleet counts on every page.
@@ -346,6 +367,6 @@ async function notRoadLegalVehicleIds(conn) {
 
 module.exports = {
   assetBlockers, annotateDispatchBlockers, checkAssetsDispatchable, overdueInspections,
-  driverBlockers, annotateDriverBlockers, jobComplianceIssues, notRoadLegalVehicleIds, recordOverride, checkJobStartable,
+  driverBlockers, annotateDriverBlockers, jobComplianceIssues, notRoadLegalVehicleIds, recordOverride, checkJobStartable, canOverride,
   __test: { driverBlockersFor, maxMedicalExpiry, blockersFor }
 };

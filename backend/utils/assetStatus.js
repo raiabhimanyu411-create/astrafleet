@@ -59,17 +59,59 @@ async function setTrailerStatus(conn, trailerId, status, tripId) {
   await conn.query(`UPDATE trailers SET status=? WHERE id=? AND status <> 'maintenance'`, [busy ? "in_use" : status, trailerId]);
 }
 
+async function firstRow(conn, sql, params) {
+  try {
+    const [[row]] = await conn.query(sql, params);
+    return row || null;
+  } catch (error) {
+    // The DVSA compliance tables are created the first time Maintenance is opened.
+    if (error.code === "ER_NO_SUCH_TABLE") return null;
+    throw error;
+  }
+}
+
+// Why an off-road truck / trailer may not go back on the road yet, or null. Applies whether or not a VOR
+// date was recorded: an open serious defect, a failed DVSA inspection or a missed one with no approved
+// inspection since.
+async function roadworthinessBlock(conn, assetType, assetId) {
+  const idField = assetType === "trailer" ? "trailer_id" : "vehicle_id";
+  const defects = await firstRow(conn,
+    `SELECT COUNT(*) AS total FROM defect_reports WHERE ${idField}=? AND status<>'resolved' AND severity IN ('high','critical')`,
+    [assetId]
+  );
+  if (Number(defects?.total)) return "It has an open high or critical defect. Record the repair first.";
+  const failed = await firstRow(conn,
+    `SELECT f.id FROM compliance_inspections f
+     WHERE f.asset_type=? AND f.asset_id=? AND (f.overall_result='fail' OR f.brake_result='fail') AND f.qa_status<>'approved'
+       AND NOT EXISTS (SELECT 1 FROM compliance_inspections ok
+         WHERE ok.asset_type=f.asset_type AND ok.asset_id=f.asset_id AND ok.qa_status='approved'
+           AND (ok.inspection_date>f.inspection_date OR (ok.inspection_date=f.inspection_date AND ok.id>f.id)))
+     LIMIT 1`,
+    [assetType, assetId]
+  );
+  if (failed) return "Its last DVSA inspection failed. An approved inspection is needed first.";
+  const missed = await firstRow(conn,
+    `SELECT m.id FROM compliance_missed_inspections m
+     WHERE m.asset_type=? AND m.asset_id=?
+       AND NOT EXISTS (SELECT 1 FROM compliance_inspections ok
+         WHERE ok.asset_type=m.asset_type AND ok.asset_id=m.asset_id AND ok.qa_status='approved' AND ok.inspection_date>=m.due_date)
+     LIMIT 1`,
+    [assetType, assetId]
+  );
+  return missed ? "It missed a safety inspection. An approved inspection is needed first." : null;
+}
+
 // Maintenance / VOR is over: back to what its open jobs say (planned, in transit / in use), else available.
 async function returnVehicleToRoad(conn, vehicleId, fromStatuses = ["maintenance"]) {
-  if (!vehicleId) return;
+  if (!vehicleId || (await roadworthinessBlock(conn, "vehicle", vehicleId))) return;
   const next = vehicleStatusFor(await busiestOtherJob(conn, "vehicle_id", vehicleId, 0));
-  await conn.query(`UPDATE vehicles SET status=? WHERE id=? AND status IN (?)`, [next, vehicleId, fromStatuses]);
+  await conn.query(`UPDATE vehicles SET status=? WHERE id=? AND vor_marked_at IS NULL AND status IN (?)`, [next, vehicleId, fromStatuses]);
 }
 
 async function returnTrailerToRoad(conn, trailerId) {
-  if (!trailerId) return;
+  if (!trailerId || (await roadworthinessBlock(conn, "trailer", trailerId))) return;
   const next = trailerStatusFor(await busiestOtherJob(conn, "trailer_id", trailerId, 0));
-  await conn.query(`UPDATE trailers SET status=? WHERE id=? AND status='maintenance'`, [next, trailerId]);
+  await conn.query(`UPDATE trailers SET status=? WHERE id=? AND vor_marked_at IS NULL AND status='maintenance'`, [next, trailerId]);
 }
 
 // A truck / trailer was put on a job. With forward planning it may already be on another job (even on
@@ -111,6 +153,12 @@ async function manualVehicleStatusBlock(conn, vehicleId, nextStatus) {
   if (vehicle.status === "maintenance" && vehicle.vor_marked_at && nextStatus !== "maintenance") {
     return `${vehicle.registration_number} is off road (VOR). Put it back on the road from Maintenance.`;
   }
+  if (["maintenance", "stopped"].includes(vehicle.status) && !["maintenance", "stopped"].includes(nextStatus)) {
+    const reason = vehicle.vor_marked_at
+      ? "It is off road (VOR). Put it back on the road from Maintenance."
+      : await roadworthinessBlock(conn, "vehicle", vehicleId);
+    if (reason) return `${vehicle.registration_number} cannot go back on the road yet. ${reason}`;
+  }
   // A truck that is loading or on the road cannot be marked free or off road behind dispatch's back.
   if (["available", "maintenance", "stopped"].includes(nextStatus)) {
     const [[onJob]] = await conn.query(
@@ -125,10 +173,19 @@ async function manualVehicleStatusBlock(conn, vehicleId, nextStatus) {
   return null;
 }
 
+// The same rule for a trailer's status on the Vehicles page.
+async function manualTrailerStatusBlock(conn, trailer, nextStatus) {
+  if (trailer.status !== "maintenance" || nextStatus === "maintenance") return null;
+  const reason = trailer.vor_marked_at
+    ? "It is off road (VOR). Put it back on the road from Maintenance."
+    : await roadworthinessBlock(conn, "trailer", trailer.id);
+  return reason ? `${trailer.registration_number || trailer.trailer_code} cannot go back on the road yet. ${reason}` : null;
+}
+
 // Only an articulated truck (tractor unit) pulls a trailer; a rigid HGV, box van, tipper etc. carries its own load.
 function vehicleNeedsTrailer(truckType) {
   return /artic|tractor/i.test(String(truckType || ""));
 }
 
 module.exports = {
-  vehicleNeedsTrailer, manualVehicleStatusBlock, bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, returnTrailerToRoad, returnVehicleToRoad, setTrailerStatus, setVehicleStatus };
+  vehicleNeedsTrailer, manualVehicleStatusBlock, manualTrailerStatusBlock, roadworthinessBlock, bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, returnTrailerToRoad, returnVehicleToRoad, setTrailerStatus, setVehicleStatus };

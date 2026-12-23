@@ -2,6 +2,8 @@ const { cleanMaintenanceHistory, maintenanceCostRows } = require("../utils/maint
 const db = require("../db/connection");
 const { returnTrailerToRoad, returnVehicleToRoad } = require("../utils/assetStatus");
 const { logActivity } = require("../utils/auditLogger");
+const { closeDefect, inspectionDefectBlock, readRepairDetails } = require("../utils/defectClosure");
+const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const { dateFieldError, optionalMoney, ukDaysUntil, ukDisplayDate } = require("../utils/maintenanceDates");
 const { extractDocumentFields } = require("../utils/documentExtraction");
 const { settingNumber } = require("./settingsController");
@@ -1194,6 +1196,12 @@ function cleanJobPayload(body) {
     parts_required: String(body.parts_required || body.partsRequired || "").trim() || null,
     completion_notes: String(body.completion_notes || body.completionNotes || "").trim() || null
   };
+}
+
+// Completing a repair job closes its defect, so it needs the same repair details.
+function repairForCompletion(job) {
+  if (job.status !== "completed" || !job.defect_id) return null;
+  return readRepairDetails({ notes: job.completion_notes, repairedBy: job.assigned_mechanic || job.garage_name });
 }
 
 async function setAssetWorkshopStatus(assetType, assetId, jobStatus) {
@@ -3531,6 +3539,8 @@ exports.createJob = async (req, res) => {
     if (job.status === "completed" && requiresComplianceCompletion(job.service_type)) {
       return res.status(409).json({ message: complianceCompletionMessage(job.service_type) });
     }
+    const repair = repairForCompletion(job);
+    if (repair && !repair.ok) return res.status(400).json(repair.error);
     if (job.service_type === "Road Tax" && job.service_date) {
       job.due_date = calculateNextDueDate(job.service_type, job.service_date, job.road_tax_interval_months);
     } else if (!job.due_date && job.service_date) {
@@ -3611,7 +3621,10 @@ exports.createJob = async (req, res) => {
     if (job.status === "completed") {
       await applyCompletedMaintenance({ id: result.insertId, ...job });
       if (job.defect_id) {
-        await db.query(`UPDATE defect_reports SET status='resolved', resolved_at=NOW() WHERE id=?`, [job.defect_id]);
+        await ensureComplianceSchema();
+        await closeDefect(db, req, job.defect_id, repair);
+        if (job.asset_type === "trailer") await returnTrailerToRoad(db, assetId);
+        else await returnVehicleToRoad(db, assetId);
       }
     }
     await setAssetWorkshopStatus(job.asset_type, assetId, job.status);
@@ -3809,6 +3822,8 @@ exports.updateJob = async (req, res) => {
     if (job.status === "completed" && requiresComplianceCompletion(job.service_type)) {
       return res.status(409).json({ message: complianceCompletionMessage(job.service_type) });
     }
+    const repair = existingJob.status === "completed" ? null : repairForCompletion(job);
+    if (repair && !repair.ok) return res.status(400).json(repair.error);
     // The list endpoint intentionally omits the large attachment body. An edit
     // without a newly uploaded file must therefore retain the existing file;
     // explicit removal uses DELETE /jobs/:id/document and remains audited.
@@ -4002,10 +4017,8 @@ exports.updateJob = async (req, res) => {
     if (job.status === "completed" && existingJob.status !== "completed") {
       await applyCompletedMaintenance({ ...existingJob, ...job, id });
       if (job.defect_id) {
-        await db.query(
-          `UPDATE defect_reports SET status='resolved', workflow_status='verified', resolved_at=NOW() WHERE id=?`,
-          [job.defect_id]
-        );
+        await ensureComplianceSchema();
+        await closeDefect(db, req, job.defect_id, repair);
       }
       const idField = job.asset_type === "trailer" ? "trailer_id" : "vehicle_id";
       const [[open]] = await db.query(
@@ -4065,13 +4078,19 @@ exports.updateDefectWorkflow = async (req, res) => {
     if (!defectId || !valid.includes(workflowStatus)) {
       return res.status(400).json({ message: "Valid defect workflow status is required." });
     }
-    await db.query(
-      `UPDATE defect_reports
-       SET workflow_status=?, status=CASE WHEN ? IN ('fixed','verified') THEN 'resolved' ELSE status END,
-           resolved_at=CASE WHEN ? IN ('fixed','verified') THEN COALESCE(resolved_at, NOW()) ELSE resolved_at END
-       WHERE id=?`,
-      [workflowStatus, workflowStatus, workflowStatus, defectId]
-    );
+    const [[defect]] = await db.query(`SELECT id, defect_type FROM defect_reports WHERE id=?`, [defectId]);
+    if (!defect) return res.status(404).json({ message: "Defect not found." });
+    if (["fixed", "verified"].includes(workflowStatus)) {
+      const repair = readRepairDetails({ notes: req.body.repair_notes, repairedBy: req.body.repaired_by });
+      if (!repair.ok) return res.status(400).json(repair.error);
+      const inspectionBlock = await inspectionDefectBlock(db, defectId);
+      if (inspectionBlock) return res.status(409).json({ message: inspectionBlock });
+      await ensureComplianceSchema();
+      await closeDefect(db, req, defectId, repair, workflowStatus);
+    } else {
+      await db.query(`UPDATE defect_reports SET workflow_status=? WHERE id=?`, [workflowStatus, defectId]);
+    }
+    await logActivity(req, { module: "maintenance", action: "defect_workflow", entityType: "defect_report", entityId: defectId, entityLabel: defect.defect_type, details: { workflowStatus } });
     res.json({ message: "Defect workflow updated." });
   } catch (err) {
     res.status(500).json({ message: "Defect workflow update error", error: err.message });
@@ -4098,6 +4117,11 @@ exports.completeJob = async (req, res) => {
         final_cost_gbp: optionalMoney(req.body.final_cost_gbp ?? req.body.finalCostGbp ?? job.final_cost_gbp)
       });
     if (serviceDateError) return res.status(400).json({ message: serviceDateError });
+    const repair = job.defect_id ? readRepairDetails({
+      notes: req.body.completion_notes || req.body.completionNotes || job.completion_notes,
+      repairedBy: req.body.repaired_by || job.assigned_mechanic || job.garage_name
+    }) : null;
+    if (repair && !repair.ok) return res.status(400).json(repair.error);
 
     await applyCompletedMaintenance(job, {
       finalCost: optionalMoney(req.body.final_cost_gbp ?? req.body.finalCostGbp ?? job.final_cost_gbp),
@@ -4109,7 +4133,8 @@ exports.completeJob = async (req, res) => {
       billAmountGbp: req.body.bill_amount_gbp || req.body.billAmountGbp || job.bill_amount_gbp || null
     });
     if (job.defect_id) {
-      await db.query(`UPDATE defect_reports SET status='resolved', workflow_status='verified', resolved_at=NOW() WHERE id=?`, [job.defect_id]);
+      await ensureComplianceSchema();
+      await closeDefect(db, req, job.defect_id, repair);
     }
     const [[open]] = await db.query(
       `SELECT COUNT(*) AS count FROM maintenance_jobs

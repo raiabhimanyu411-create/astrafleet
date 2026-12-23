@@ -1,7 +1,10 @@
 const { firstMissing } = require("../utils/fieldErrors");
-const { manualVehicleStatusBlock } = require("../utils/assetStatus");
+const { manualTrailerStatusBlock, manualVehicleStatusBlock } = require("../utils/assetStatus");
+const { LEGAL_DATES, legalDateChangeBlock } = require("../utils/complianceDates");
+const { closeDefect, inspectionDefectBlock, readRepairDetails } = require("../utils/defectClosure");
+const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const db = require("../db/connection");
-const { ukDaysUntil } = require("../utils/maintenanceDates");
+const { dateFieldError, ukDaysUntil } = require("../utils/maintenanceDates");
 const { buildChangeSet, logActivity } = require("../utils/auditLogger");
 const { settingNumber } = require("./settingsController");
 const { assetBlockers } = require("../utils/dispatchCompliance");
@@ -756,7 +759,10 @@ exports.getVehicleById = async (req, res) => {
         statusTone: defectStatusTone[d.status] || "neutral",
         reportedBy: d.reported_by || "—",
         reportedAt: fmtDateTime(d.reported_at),
-        resolvedAt: d.resolved_at ? fmtDateTime(d.resolved_at) : null
+        resolvedAt: d.resolved_at ? fmtDateTime(d.resolved_at) : null,
+        repairNotes: d.repair_notes || null,
+        repairedBy: d.repaired_by || null,
+        verifiedBy: d.verified_by || null
       })),
 
       trips: trips.map(t => ({
@@ -906,6 +912,8 @@ exports.updateVehicle = async (req, res) => {
       const blocked = await manualVehicleStatusBlock(db, id, nextStatus);
       if (blocked) return res.status(409).json({ field: "status", message: blocked });
     }
+    const dateBlock = await legalDateChangeBlock(db, req, existing, { mot_expiry, insurance_expiry, road_tax_expiry });
+    if (dateBlock) return res.status(dateBlock.status).json(dateBlock.body);
     const finalModelName = combinedModelName(make, model, model_name);
     const registration = normalizeRegistration(registration_number) || existing.registration_number;
     if (registration !== existing.registration_number) {
@@ -987,6 +995,10 @@ exports.updateVehicleInline = async (req, res) => {
     const validStatus = ["available", "planned", "in_transit", "maintenance", "stopped"];
     const updates = [];
     const values = [];
+    const dateBlock = await legalDateChangeBlock(db, req, existing, {
+      mot_expiry: req.body?.motExpiry, insurance_expiry: req.body?.insuranceExpiry, road_tax_expiry: req.body?.roadTaxExpiry
+    });
+    if (dateBlock) return res.status(dateBlock.status).json(dateBlock.body);
 
     for (const [field, rawValue] of Object.entries(req.body || {})) {
       const column = fieldMap[field];
@@ -1144,6 +1156,12 @@ exports.addMaintenance = async (req, res) => {
         : normalizedType === "insurance" ? "insurance_expiry"
           : ["road tax", "road_tax"].includes(normalizedType) ? "road_tax_expiry"
             : "next_service_due";
+      if (LEGAL_DATES[dueColumn]) {
+        const [[vehicle]] = await db.query(`SELECT * FROM vehicles WHERE id=?`, [id]);
+        if (!vehicle) return res.status(404).json({ message: "Vehicle not found." });
+        const dateBlock = await legalDateChangeBlock(db, req, vehicle, { [dueColumn]: next_due_date });
+        if (dateBlock) return res.status(dateBlock.status).json({ ...dateBlock.body, field: "next_due_date" });
+      }
       await db.query(`UPDATE vehicles SET ${dueColumn}=? WHERE id=?`, [next_due_date, id]);
     }
     const [result] = await db.query(
@@ -1201,15 +1219,34 @@ exports.addInspection = async (req, res) => {
   try {
     const { id } = req.params;
     const { inspection_date, inspection_type, inspector_name, result, notes, next_due } = req.body;
-    const missingInspection = firstMissing(req.body, [["inspection_date", "Enter the inspection date."], ["result", "Choose the inspection result."]]);
+    const missingInspection = firstMissing(req.body, [["inspection_date", "Enter the inspection date."], ["result", "Choose the inspection result."], ["inspector_name", "Enter the inspector's name."]]);
     if (missingInspection) return res.status(400).json(missingInspection);
+    const dateError = dateFieldError(inspection_date, "Inspection date", { required: true, future: false });
+    if (dateError) return res.status(400).json({ field: "inspection_date", message: dateError });
+    if (!["pass", "advisory", "fail"].includes(result)) return res.status(400).json({ field: "result", message: "Choose the inspection result." });
+    const failNotes = String(notes || "").trim();
+    if (result === "fail" && failNotes.length < 3) return res.status(400).json({ field: "notes", message: "Write what failed in the notes." });
+    const [[vehicle]] = await db.query(`SELECT id FROM vehicles WHERE id=?`, [id]);
+    if (!vehicle) return res.status(404).json({ message: "Vehicle not found." });
     const [ins] = await db.query(
       `INSERT INTO vehicle_inspections (vehicle_id, inspection_date, inspection_type, inspector_name, result, notes, next_due)
        VALUES (?,?,?,?,?,?,?)`,
       [id, inspection_date, inspection_type || "Routine", inspector_name || null, result, notes || null, next_due || null]
     );
+    // A failed inspection takes the truck off the road until the repair is recorded on its defect.
+    if (result === "fail") {
+      await db.query(
+        `INSERT INTO defect_reports (vehicle_id, defect_type, description, severity, reported_by, status)
+         VALUES (?,'Failed inspection',?,'high',?,'open')`,
+        [id, `${inspection_type || "Routine"} inspection ${inspection_date}: ${failNotes}`, inspector_name]
+      );
+      await db.query(`UPDATE vehicles SET status='maintenance' WHERE id=?`, [id]);
+    }
     await logActivity(req, { module: "vehicles", action: "create", entityType: "vehicle_inspection", entityId: ins.insertId, details: { vehicle_id: id, result } });
-    res.status(201).json({ message: "Inspection added.", id: ins.insertId });
+    res.status(201).json({
+      message: result === "fail" ? "Failed inspection recorded. The vehicle is off the road until the defect is repaired." : "Inspection added.",
+      id: ins.insertId
+    });
   } catch (err) {
     res.status(500).json({ message: "Inspection add error", error: err.message });
   }
@@ -1240,11 +1277,19 @@ exports.updateDefectStatus = async (req, res) => {
   try {
     const { id, defId } = req.params;
     const { status } = req.body;
-    const resolvedAt = status === "resolved" ? new Date() : null;
-    await db.query(
-      `UPDATE defect_reports SET status=?, resolved_at=? WHERE id=? AND vehicle_id=?`,
-      [status, resolvedAt, defId, id]
-    );
+    if (!["open", "in_progress", "resolved"].includes(status)) return res.status(400).json({ message: "Choose a valid defect status." });
+    const [[defect]] = await db.query(`SELECT id FROM defect_reports WHERE id=? AND vehicle_id=?`, [defId, id]);
+    if (!defect) return res.status(404).json({ message: "Defect not found." });
+    if (status === "resolved") {
+      const repair = readRepairDetails({ notes: req.body.repair_notes, repairedBy: req.body.repaired_by });
+      if (!repair.ok) return res.status(400).json(repair.error);
+      const inspectionBlock = await inspectionDefectBlock(db, defId);
+      if (inspectionBlock) return res.status(409).json({ message: inspectionBlock });
+      await ensureComplianceSchema();
+      await closeDefect(db, req, defId, repair);
+    } else {
+      await db.query(`UPDATE defect_reports SET status=?, resolved_at=NULL WHERE id=?`, [status, defId]);
+    }
     await logActivity(req, { module: "vehicles", action: "status_update", entityType: "defect_report", entityId: defId, details: { vehicle_id: id, status } });
     res.json({ message: "Defect status updated." });
   } catch (err) {
@@ -1317,6 +1362,10 @@ exports.updateTrolleyInline = async (req, res) => {
         return res.status(400).json({ message: "Registration, code and type cannot be empty." });
       }
       if (field === "status" && !TRAILER_STATUSES.includes(value)) return res.status(400).json({ message: "Invalid trailer status." });
+      if (field === "status") {
+        const blocked = await manualTrailerStatusBlock(db, existing, value);
+        if (blocked) return res.status(409).json({ field: "status", message: blocked });
+      }
       if (field === "capacityTonnes" && numberFieldError({ capacity_tonnes: value })) {
         return res.status(400).json({ message: numberFieldError({ capacity_tonnes: value }) });
       }

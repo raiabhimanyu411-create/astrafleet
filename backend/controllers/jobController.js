@@ -32,7 +32,7 @@ function guardMoney(req, res) {
   res.json = (body) => send(withoutMoney(body));
 }
 const maintenanceController = require("./maintenanceController");
-const { annotateDispatchBlockers, annotateDriverBlockers, checkAssetsDispatchable, checkJobStartable, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
+const { annotateDispatchBlockers, annotateDriverBlockers, canOverride, checkAssetsDispatchable, checkJobStartable, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const {
   addWallMinutes,
   dateTimeKey,
@@ -1779,7 +1779,7 @@ exports.createJob = async (req, res) => {
       await conn.rollback();
       return res.status(400).json({ message: chargesError });
     }
-    if (String(req.body.compliance_override_reason || "").trim().length >= 5 && (vehicle_id || trailer_id || driver_id)) {
+    if (canOverride(req) && String(req.body.compliance_override_reason || "").trim().length >= 5 && (vehicle_id || trailer_id || driver_id)) {
       await recordOverride(conn, jobId, String(req.body.compliance_override_reason).trim());
     }
 
@@ -2657,7 +2657,17 @@ exports.replaceJobVehicle = async (req, res) => {
     await conn.query(`UPDATE trips SET vehicle_id = ? WHERE id = ? AND deleted_at IS NULL`, [newVehicleId, id]);
     // The replacement takes over this job as it stands: on the road (in transit) or still planned.
     await bookVehicle(conn, newVehicleId, job.dispatch_status, id);
-    await conn.query(`UPDATE vehicles SET status = 'maintenance' WHERE id = ?`, [job.vehicle_id]);
+    // Same as a breakdown reported in Maintenance: the old truck is VOR until a return-to-service inspection.
+    const vorReason = `Breakdown: ${reason}`.slice(0, 250);
+    const vorSince = ukNowDateTimeKey().slice(0, 10);
+    await conn.query(
+      `UPDATE vehicles SET status='maintenance', vor_reason=?, vor_marked_at=COALESCE(vor_marked_at, ?) WHERE id=?`,
+      [vorReason, vorSince, job.vehicle_id]
+    );
+    await conn.query(
+      `INSERT INTO vor_history (asset_type, asset_id, reason, since_date, expected_till_date) VALUES ('vehicle', ?, ?, ?, NULL)`,
+      [job.vehicle_id, vorReason, vorSince]
+    );
 
     const reportedBy = req.sessionUser?.name || "Dispatch";
     const [defectResult] = await conn.query(

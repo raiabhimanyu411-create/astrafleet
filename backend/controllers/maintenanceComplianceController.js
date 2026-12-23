@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { ukDisplayDate } = require("../utils/maintenanceDates");
 const db = require("../db/connection");
+const { roadworthinessBlock } = require("../utils/assetStatus");
 const { settingNumber } = require("./settingsController");
 const { overdueInspections } = require("../utils/dispatchCompliance");
 const { logActivity } = require("../utils/auditLogger");
@@ -1070,6 +1071,8 @@ async function canReturnAssetToRoad(assetType, assetId) {
   await ensureComplianceSchema();
   const asset = await readAsset(db, assetType, assetId);
   if (!asset) return { ok: false, status: 404, message: "Vehicle or trailer was not found." };
+  const notRoadworthy = await roadworthinessBlock(db, assetType, assetId);
+  if (notRoadworthy) return { ok: false, status: 409, message: `This cannot go back on the road yet. ${notRoadworthy}` };
   const vorStart = rawDate(asset.vor_marked_at);
   if (!vorStart) return { ok: true, asset };
   const [[inspection]] = await db.query(

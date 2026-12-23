@@ -6,7 +6,7 @@ const { bookTrailer, bookVehicle, manualVehicleStatusBlock, releaseTrailer, rele
 const { checkScheduleClashes } = require("../utils/scheduleConflicts");
 const { addWallMinutes, dateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = require("../utils/jobDateTimes");
 const { fleetCounts } = require("../utils/fleetCounts");
-const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, checkAssetsDispatchable, driverBlockers, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
+const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, canOverride, checkAssetsDispatchable, driverBlockers, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const { ensureEmployeeAuthSchema, employeeModules, parseAccessModules } = require("./authController");
 const { isWorkspaceRole, WORKSPACE_ROLES, workspaceRoleList } = require("../utils/workspaceRoles");
 const { emitDriverChatMessage, emitDriverLocationUpdate } = require("../realtime");
@@ -2450,7 +2450,7 @@ exports.createTrip = async (req, res) => {
       [result.insertId]
     );
 
-    if (String(req.body.compliance_override_reason || "").trim().length >= 5) {
+    if (canOverride(req) && String(req.body.compliance_override_reason || "").trim().length >= 5) {
       await recordOverride(db, result.insertId, String(req.body.compliance_override_reason).trim());
     }
     await logActivity(req, {

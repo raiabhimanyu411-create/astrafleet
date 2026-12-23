@@ -9,6 +9,7 @@ import { StateNotice } from "../../../components/StateNotice";
 import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { confirmDialog, toast } from "../../../components/AppDialog";
+import { askRepairDetails } from "../../../utils/defectRepair";
 import { apiErrorMessage } from "../../../utils/apiError";
 
 function DetailField({ label, value, tone }) {
@@ -189,9 +190,11 @@ export function VehicleDetailPage() {
     }
   }
 
-  async function handleDefectStatus(defId, status) {
+  async function handleDefectStatus(defect, status) {
+    const repair = status === "resolved" ? await askRepairDetails(defect.defectType) : {};
+    if (!repair) return;
     try {
-      await updateDefectStatus(id, defId, { status });
+      await updateDefectStatus(id, defect.id, { status, ...repair });
       load();
     } catch (err) {
       toast(apiErrorMessage(err, "Could not update defect."), "danger");
@@ -466,7 +469,7 @@ export function VehicleDetailPage() {
                   <div className="af-grid-3" style={{ gap: 12 }}>
                     <label className="af-field">
                       <span className="af-label">Inspection date <span style={{ color: "#C62828" }}>*</span></span>
-                      <input className="af-input" type="date" value={inspForm.inspection_date} onChange={e => setInspForm(p => ({ ...p, inspection_date: e.target.value }))} required />
+                      <input className="af-input" type="date" max={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" })} value={inspForm.inspection_date} onChange={e => setInspForm(p => ({ ...p, inspection_date: e.target.value }))} required />
                     </label>
                     <label className="af-field">
                       <span className="af-label">Type</span>
@@ -483,8 +486,8 @@ export function VehicleDetailPage() {
                       </select>
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Inspector name</span>
-                      <input className="af-input" type="text" placeholder="e.g. John Smith" value={inspForm.inspector_name} onChange={e => setInspForm(p => ({ ...p, inspector_name: e.target.value }))} />
+                      <span className="af-label">Inspector name <span style={{ color: "#C62828" }}>*</span></span>
+                      <input className="af-input" type="text" placeholder="e.g. John Smith" value={inspForm.inspector_name} onChange={e => setInspForm(p => ({ ...p, inspector_name: e.target.value }))} required />
                     </label>
                     <label className="af-field">
                       <span className="af-label">Next inspection due</span>
@@ -492,8 +495,8 @@ export function VehicleDetailPage() {
                     </label>
                   </div>
                   <div className="af-field" style={{ marginTop: 12 }}>
-                    <label className="af-label">Notes</label>
-                    <textarea className="af-input" style={{ minHeight: 60, resize: "vertical" }} placeholder="Inspection notes..." value={inspForm.notes} onChange={e => setInspForm(p => ({ ...p, notes: e.target.value }))} />
+                    <label className="af-label">{inspForm.result === "fail" ? "What failed" : "Notes"}{inspForm.result === "fail" && <span style={{ color: "#C62828" }}> *</span>}</label>
+                    <textarea className="af-input" required={inspForm.result === "fail"} style={{ minHeight: 60, resize: "vertical" }} placeholder={inspForm.result === "fail" ? "What failed. The vehicle goes off the road until this is repaired." : "Inspection notes..."} value={inspForm.notes} onChange={e => setInspForm(p => ({ ...p, notes: e.target.value }))} />
                   </div>
                   <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                     <button type="submit" className="af-submit-btn" style={{ height: 34, padding: "0 18px", fontSize: "var(--fs-12)" }} disabled={savingInsp}>
@@ -590,16 +593,16 @@ export function VehicleDetailPage() {
                         {d.status !== "resolved" && (
                           <div style={{ display: "flex", gap: 5 }}>
                             {d.status === "open" && (
-                              <button className="header-action-button" style={{ height: 24, padding: "0 7px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleDefectStatus(d.id, "in_progress")}>
+                              <button className="header-action-button" style={{ height: 24, padding: "0 7px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleDefectStatus(d, "in_progress")}>
                                 In progress
                               </button>
                             )}
-                            <button className="header-action-button" style={{ height: 24, padding: "0 7px", fontSize: "var(--fs-12)", background: "#F2FCF3", color: "#1A7F37", border: "1px solid #A3DEA7" }} type="button" onClick={() => handleDefectStatus(d.id, "resolved")}>
+                            <button className="header-action-button" style={{ height: 24, padding: "0 7px", fontSize: "var(--fs-12)", background: "#F2FCF3", color: "#1A7F37", border: "1px solid #A3DEA7" }} type="button" onClick={() => handleDefectStatus(d, "resolved")}>
                               Resolve
                             </button>
                           </div>
                         )}
-                        {d.resolvedAt && <span style={{ fontSize: "var(--fs-12)", color: "#5F6B7A" }}>Resolved {d.resolvedAt}</span>}
+                        {d.resolvedAt && <span style={{ fontSize: "var(--fs-12)", color: "#5F6B7A" }}>Resolved {d.resolvedAt}{d.repairedBy ? ` · Repaired by ${d.repairedBy}` : ""}{d.verifiedBy ? ` · Signed off by ${d.verifiedBy}` : ""}</span>}
                       </div>
                     </div>
                   ))}
