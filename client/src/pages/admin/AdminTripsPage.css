@@ -216,3 +216,10 @@
   .dp-nowrap { white-space: normal; }
   .dp-empty-row td { display: block; }
 }
+
+/* Phones: the tabs and buttons rows stay inside the command bar (their padding used to add to the width). */
+@media (max-width: 640px) {
+  .dp-command-bar > .dp-tabs,
+  .dp-command-bar > .dp-actions { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; }
+  .dp-actions .dp-btn { flex: 0 1 auto; min-width: 0; }
+}

@@ -6,6 +6,7 @@ const { bookTrailer, bookVehicle, manualVehicleStatusBlock, releaseTrailer, rele
 const { checkScheduleClashes } = require("../utils/scheduleConflicts");
 const { addWallMinutes, dateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = require("../utils/jobDateTimes");
 const { fleetCounts } = require("../utils/fleetCounts");
+const { ukDateKey } = require("../utils/maintenanceDates");
 const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, canOverride, checkAssetsDispatchable, driverBlockers, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const { ensureEmployeeAuthSchema, employeeModules, parseAccessModules } = require("./authController");
 const { isWorkspaceRole, WORKSPACE_ROLES, workspaceRoleList } = require("../utils/workspaceRoles");
@@ -1134,7 +1135,24 @@ function invoiceFieldIssue(v) {
       return { field: "supplier_vat_number", message: "Enter the supplier VAT number. It is required when VAT is charged." };
     }
   }
+  for (const [field, value, whose] of [["supplier_vat_number", v.supplier_vat_number, "supplier"], ["customer_vat_number", v.customer_vat_number, "customer"]]) {
+    if (value?.trim() && !UK_VAT_NUMBER.test(value.toUpperCase().replace(/\s+/g, ""))) {
+      return { field, message: `"${value.trim()}" is not a UK VAT number. Enter the ${whose} VAT number as GB followed by 9 digits, e.g. GB123456789.` };
+    }
+  }
   return null;
+}
+
+// Same format as Settings and Customers: GB + 9 or 12 digits, or a government (GD) / health (HA) number.
+const UK_VAT_NUMBER = /^(GB)?(\d{9}|\d{12}|GD\d{3}|HA\d{3})$/;
+
+// One invoice per job: a second one would bill the customer twice. Returns the invoice number or null.
+async function invoiceForJob(tripId, exceptInvoiceId = 0) {
+  const [[row]] = await db.query(
+    "SELECT invoice_no FROM invoices WHERE trip_id=? AND deleted_at IS NULL AND id<>? LIMIT 1",
+    [tripId, exceptInvoiceId]
+  );
+  return row?.invoice_no || null;
 }
 
 exports.createInvoice = async (req, res) => {
@@ -1169,8 +1187,10 @@ exports.createInvoice = async (req, res) => {
       if (trip.dispatch_status !== "completed") {
         return res.status(409).json({ message: `Only completed jobs can be invoiced. This job is ${trip.dispatch_status}.` });
       }
+      const already = await invoiceForJob(trip_id);
+      if (already) return res.status(409).json({ field: "trip_id", message: `This job is already billed on invoice ${already}. Open that invoice instead of creating a second one.` });
     }
-    const invoiceIssue = invoiceFieldIssue({ invoiceNo, client_name, netAmount, issued_at, due_date, validStatuses, status, vatRate, supply_date, customer_address, supplier_name, supplier_address, service_description, supplier_vat_number });
+    const invoiceIssue = invoiceFieldIssue({ invoiceNo, client_name, netAmount, issued_at, due_date, validStatuses, status, vatRate, supply_date, customer_address, supplier_name, supplier_address, service_description, supplier_vat_number, customer_vat_number });
     if (invoiceIssue) return res.status(400).json(invoiceIssue);
     if (status === "paid") {
       return res.status(400).json({ field: "payment_status", message: "Create the invoice first, then record its payment with a date and reference." });
@@ -1258,8 +1278,10 @@ exports.updateInvoice = async (req, res) => {
       if (trip.dispatch_status !== "completed") {
         return res.status(409).json({ message: `Only completed jobs can be invoiced. This job is ${trip.dispatch_status}.` });
       }
+      const already = await invoiceForJob(trip_id, id);
+      if (already) return res.status(409).json({ field: "trip_id", message: `This job is already billed on invoice ${already}. Choose another job.` });
     }
-    const invoiceIssue = invoiceFieldIssue({ invoiceNo: invoice_no?.trim(), client_name, netAmount, issued_at, due_date, validStatuses, status, vatRate, supply_date, customer_address, supplier_name, supplier_address, service_description, supplier_vat_number });
+    const invoiceIssue = invoiceFieldIssue({ invoiceNo: invoice_no?.trim(), client_name, netAmount, issued_at, due_date, validStatuses, status, vatRate, supply_date, customer_address, supplier_name, supplier_address, service_description, supplier_vat_number, customer_vat_number });
     if (invoiceIssue) return res.status(400).json(invoiceIssue);
     if (status === "paid" && existing.payment_status !== "paid") {
       const [[paymentTotal]] = await db.query("SELECT COALESCE(SUM(amount_gbp),0) AS paid FROM invoice_payments WHERE invoice_id=?", [id]);
@@ -1407,6 +1429,12 @@ exports.recordInvoicePayment = async (req, res) => {
     const amount = Number(amount_gbp);
     const validMethods = ["bank_transfer", "card", "cash", "cheque", "direct_debit", "other"];
     if (!payment_date) return res.status(400).json({ field: "payment_date", message: "Enter the date the payment was received." });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(payment_date)) || Number.isNaN(Date.parse(`${payment_date}T12:00:00Z`))) {
+      return res.status(400).json({ field: "payment_date", message: "Enter the payment date as a real date." });
+    }
+    if (String(payment_date) > ukDateKey()) {
+      return res.status(400).json({ field: "payment_date", message: "The payment date is in the future. Record a payment on or after the day the money arrives." });
+    }
     if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ field: "amount_gbp", message: "Enter the amount received in pounds. It must be more than £0." });
     if (!String(payment_reference || "").trim()) return res.status(400).json({ field: "payment_reference", message: "Enter the payment reference from the bank statement." });
     if (!validMethods.includes(payment_method || "bank_transfer")) {
@@ -1658,14 +1686,22 @@ exports.getTracking = async (req, res) => {
             tone: "danger",
             vehicleId: r.id
           })),
+        // Late and speeding are separate alerts: a late truck that is also speeding shows both.
         ...trackingRows
-          .filter(r => r.eta_risk || r.overspeed)
+          .filter(r => r.eta_risk)
           .slice(0, 4)
           .map(r => ({
-            title: r.eta_risk ? `${r.trip_code || r.registration_number} ETA risk` : `${r.registration_number} speed risk`,
-            description: r.eta_risk
-              ? `ETA has passed for an active trip. Current vehicle status is ${r.status.replace("_", " ")}.`
-              : `Current speed is ${r.speed_kph || 0} km/h, above the 90 km/h review threshold.`,
+            title: `${r.trip_code || r.registration_number} ETA risk`,
+            description: `ETA has passed for an active trip. Current vehicle status is ${r.status.replace("_", " ")}.`,
+            tone: "danger",
+            vehicleId: r.id
+          })),
+        ...trackingRows
+          .filter(r => r.overspeed)
+          .slice(0, 4)
+          .map(r => ({
+            title: `${r.registration_number} speed risk`,
+            description: `Current speed is ${r.speed_kph || 0} km/h, above the 90 km/h review threshold.`,
             tone: "danger",
             vehicleId: r.id
           })),
@@ -3327,6 +3363,7 @@ exports.getOverview = async (req, res) => {
        ORDER BY v.status IN ('in_transit','planned') DESC, v.last_ping_at DESC
        LIMIT 12`
     );
+    const trackingBlockers = await assetBlockers(db, "vehicle", trackingRows.map(v => v.id));
     const [alertRows] = await db.query(
       `SELECT title, description, severity
        FROM control_room_alerts
@@ -3499,15 +3536,21 @@ exports.getOverview = async (req, res) => {
           speed: v.speed_kph != null ? Number(v.speed_kph) : null,
           lastPing: v.last_ping_at ? fmtDateTime(v.last_ping_at) : null
         })),
-      trackingBoard: trackingRows.map(v => ({
-        truck: v.registration_number,
-        driver: v.driver_name || "Unassigned",
-        location: v.current_location || "No ping",
-        status: v.status.replace("_", " "),
-        note: v.speed_kph != null ? `${Number(v.speed_kph)} kph` : "Speed unavailable",
-        eta: v.eta ? fmtTime(v.eta) : "—",
-        tone: vehicleTone[v.status] || "neutral"
-      })),
+      // A truck marked "available" that fails the legal check (expired MOT, insurance, tax, VOR…) is shown
+      // as not road-legal, the same rule Dispatch uses, never as a green "available".
+      trackingBoard: trackingRows.map(v => {
+        const problem = trackingBlockers.get(Number(v.id));
+        const notLegal = problem && !["in_transit", "loading"].includes(v.status);
+        return {
+          truck: v.registration_number,
+          driver: v.driver_name || "Unassigned",
+          location: v.current_location || "No ping",
+          status: notLegal ? "not road-legal" : v.status.replace("_", " "),
+          note: notLegal ? problem.all.join(", ") : v.speed_kph != null ? `${Number(v.speed_kph)} kph` : "Speed unavailable",
+          eta: v.eta ? fmtTime(v.eta) : "—",
+          tone: notLegal ? "danger" : problem ? "warning" : vehicleTone[v.status] || "neutral"
+        };
+      }),
       alerts: alertRows.map(a => ({
         title: a.title,
         description: a.description,

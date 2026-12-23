@@ -61,7 +61,9 @@ const stop = id => lite.prepare("SELECT * FROM job_stops WHERE id=?").get(id);
 const ago = minutes => ukNowDateTimeKey(new Date(Date.now() - minutes * 60000));
 const status = (value, extra) => call(driver.updateMyJobStatus, { status: value, ...extra });
 const arrive = (key, extra) => key === "drop-1" ? call(driver.updatePrimaryDropStatus, { status: "arrived", ...extra }) : call(driver.updateJobStopStatus, { status: "arrived", ...extra }, { stopId: key });
-const pod = (dropKey, extra) => call(drop.submitDropPod, { signatureData: `sig-${dropKey}`, photoData: `photo-${dropKey}`, deliveryNotes: `Received by: ${dropKey}`, ...extra }, { dropKey });
+// POD evidence must be a real picture (utils/podEvidence.js); each one is tagged with its drop so the test can tell them apart.
+const img = tag => `data:image/png;base64,iVBORw0KGgo${"A".repeat(100)}${Buffer.from(tag).toString("base64")}`;
+const pod = (dropKey, extra) => call(drop.submitDropPod, { signatureData: img(`sig-${dropKey}`), photoData: img(`photo-${dropKey}`), deliveryNotes: `Received by: ${dropKey}`, ...extra }, { dropKey });
 const fail = (dropKey, reason = "Site closed", extra) => call(drop.failDrop, { reason, ...extra }, { dropKey });
 const panelJob = async () => ok(await call(driver.getMyDriverPanel)).jobs[0];
 
@@ -96,12 +98,12 @@ test("three drops: each keeps its own POD and the last one completes the job", a
   assert.deepEqual(released, []);
   assert.equal(ok(await pod("72")).jobStatus, "delivered");
   const row = trip();
-  assert.deepEqual([row.dispatch_status, row.driver_job_status, row.pod_status, row.pod_signature_data], ["completed", "delivered", "uploaded", "sig-72"]);
+  assert.deepEqual([row.dispatch_status, row.driver_job_status, row.pod_status, row.pod_signature_data], ["completed", "delivered", "uploaded", img("sig-72")]);
   assert.equal(row.delivery_notes, "Drop 1: Received by: drop-1\nDrop 2: Received by: 71\nDrop 3: Received by: 72");
   assert.deepEqual(released, ["truck:1", "trailer:5"]);
   const stops = lite.prepare("SELECT * FROM job_stops ORDER BY stop_order").all();
   const saved = await loadDropOutcomes(9, buildJobPoints(row, stops));
-  assert.deepEqual(saved.map(d => [d.label, d.outcome, d.signatureData, d.photoData]), [["Drop 1", "delivered", "sig-drop-1", "photo-drop-1"], ["Drop 2", "delivered", "sig-71", "photo-71"], ["Drop 3", "delivered", "sig-72", "photo-72"]]);
+  assert.deepEqual(saved.map(d => [d.label, d.outcome, d.signatureData, d.photoData]), [["Drop 1", "delivered", img("sig-drop-1"), img("photo-drop-1")], ["Drop 2", "delivered", img("sig-71"), img("photo-71")], ["Drop 3", "delivered", img("sig-72"), img("photo-72")]]);
 });
 
 test("route points keep planned and actual times apart; old fields stay", async () => {
@@ -149,7 +151,7 @@ test("last drop fails after others were delivered: job completes with the earlie
   assert.equal(stop(71).actual_departure, null, "never visited, so no departure time");
   ok(await arrive("72")); ok(await fail("72", "Refused"));
   const row = trip();
-  assert.deepEqual([row.dispatch_status, row.pod_status, row.pod_signature_data], ["completed", "uploaded", "sig-drop-1"]);
+  assert.deepEqual([row.dispatch_status, row.pod_status, row.pod_signature_data], ["completed", "uploaded", img("sig-drop-1")]);
   assert.equal(row.failed_delivery_reason, "Drop 2: Cancelled by phone | Drop 3: Refused");
 });
 
@@ -180,8 +182,8 @@ test("refused: other driver, off shift, closed job, unknown drop, return to yard
 test("old app and web panel still work: completed drops and one POD at the end", async () => {
   ok(await arrive("drop-1")); ok(await call(driver.updatePrimaryDropStatus, { status: "completed" }));
   for (const id of [71, 72]) { ok(await arrive(String(id))); ok(await call(driver.updateJobStopStatus, { status: "completed" }, { stopId: String(id) })); }
-  ok(await call(driver.submitMyProofOfDelivery, { signatureData: "one" }));
-  assert.deepEqual([trip().dispatch_status, trip().pod_signature_data], ["completed", "one"]);
+  ok(await call(driver.submitMyProofOfDelivery, { signatureData: img("one") }));
+  assert.deepEqual([trip().dispatch_status, trip().pod_signature_data], ["completed", img("one")]);
 });
 
 test("steps tapped without signal keep the time they were tapped", async () => {

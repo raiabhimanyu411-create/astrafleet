@@ -1,3 +1,4 @@
+const { podEvidenceIssue } = require("../utils/podEvidence");
 const { firstMissing } = require("../utils/fieldErrors");
 const db = require("../db/connection");
 const { releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus } = require("../utils/assetStatus");
@@ -22,6 +23,10 @@ function tidyDriverContact(body, keys) {
     const result = normalizePhone(body[key], label);
     if (result.error) return { field: key, message: result.error };
     body[key] = result.value;
+  }
+  if (keys.name && String(body[keys.name] || "").includes("@")) {
+    // Same rule as employee and admin names: the name greets the driver and goes on PODs and checks.
+    return { field: keys.name, message: "Enter the driver's name, not an email address. The login email goes in its own box." };
   }
   if (keys.name && body[keys.name]) body[keys.name] = normalizePersonName(body[keys.name]);
   return null;
@@ -913,6 +918,8 @@ exports.submitMyProofOfDelivery = async (req, res) => {
     if (!signatureData && !photoData) {
       return res.status(400).json({ message: "POD signature or delivery photo is required." });
     }
+    const evidenceIssue = podEvidenceIssue({ signatureData, photoData });
+    if (evidenceIssue) return res.status(400).json(evidenceIssue);
     const [[job]] = await db.query(
       `SELECT t.id, t.vehicle_id, t.trailer_id, t.dispatch_status, t.driver_job_status, t.primary_drop_status, t.primary_drop_arrived_at, t.pickup_address, r.origin_hub
        FROM trips t
@@ -1600,20 +1607,29 @@ for (const name of ['updateMyJobStatus', 'submitMyProofOfDelivery', 'updateJobEt
 }
 
 // POST /api/drivers/me/location
+// No HGV does more than this; a higher reading is a GPS glitch (UK HGV limiters are set at 90 km/h).
+const MAX_PLAUSIBLE_SPEED_KPH = 200;
+// The truck a driver's GPS moves: the job they are on now, else their next job (earliest first),
+// never a later job's truck.
 exports.updateMyLocation = async (req, res) => {
   try {
     await ensureDriverOpsSchema();
     const driver = await getDriverFromSession(req);
     if (!driver) return res.status(404).json({ message: "Driver profile not linked to this login." });
 
-    const latitude = Number(req.body.latitude);
-    const longitude = Number(req.body.longitude);
-    const accuracy = req.body.accuracy != null ? Number(req.body.accuracy) : null;
-    const speedKph = req.body.speedKph != null ? Number(req.body.speedKph) : null;
+    // A blank value is "no reading", never 0 (Number("") is 0, which is a point in the sea off Africa).
+    const reading = value => (value === null || value === undefined || String(value).trim() === "" ? NaN : Number(value));
+    const latitude = reading(req.body.latitude);
+    const longitude = reading(req.body.longitude);
+    let accuracy = reading(req.body.accuracy);
+    let speedKph = reading(req.body.speedKph);
 
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      return res.status(400).json({ message: "Valid GPS latitude and longitude are required." });
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+      return res.status(400).json({ message: "Valid GPS latitude (-90 to 90) and longitude (-180 to 180) are required." });
     }
+    // A glitchy speed or accuracy is dropped, not stored: the position itself is still worth keeping.
+    if (!(speedKph >= 0 && speedKph <= MAX_PLAUSIBLE_SPEED_KPH)) speedKph = null;
+    if (!(accuracy >= 0 && accuracy <= 100000)) accuracy = null;
 
     const [[trackingJob]] = await db.query(
       `SELECT id, vehicle_id FROM trips
@@ -1629,7 +1645,7 @@ exports.updateMyLocation = async (req, res) => {
            WHEN 'accepted' THEN 5
            ELSE 6
          END,
-         COALESCE(planned_departure, created_at) DESC
+         COALESCE(planned_departure, created_at) ASC
        LIMIT 1`,
       [driver.id]
     );

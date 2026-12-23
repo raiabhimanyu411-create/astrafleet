@@ -2,6 +2,11 @@ const express = require("express");
 const router = express.Router();
 const adminController = require("../controllers/adminController");
 const { requireAdmin, requireModuleAccess } = require("../middleware/accessControl");
+const { serialise } = require("../middleware/serialise");
+// Check-then-write requests run one at a time: bookings cannot double-book, invoices and payments
+// cannot be duplicated or overpaid by two saves at the same moment.
+const booking = serialise("bookings");
+const billing = serialise("billing");
 
 router.get("/notifications", requireAdmin, adminController.getNotifications);
 router.post("/notifications/read-all", requireAdmin, adminController.markAllNotificationsRead);
@@ -27,10 +32,10 @@ router.delete("/finance/payouts/:id", requireModuleAccess("finance"), adminContr
 router.get("/billing", requireModuleAccess("billing"), adminController.getBilling);
 router.get("/billing/form-data", requireModuleAccess("billing"), adminController.getBillingFormData);
 router.get("/billing/:id", requireModuleAccess("billing"), adminController.getInvoiceById);
-router.post("/billing", requireModuleAccess("billing"), adminController.createInvoice);
-router.put("/billing/:id", requireModuleAccess("billing"), adminController.updateInvoice);
-router.patch("/billing/:id/status", requireModuleAccess("billing"), adminController.updateInvoiceStatus);
-router.post("/billing/:id/payments", requireModuleAccess("billing"), adminController.recordInvoicePayment);
+router.post("/billing", requireModuleAccess("billing"), billing, adminController.createInvoice);
+router.put("/billing/:id", requireModuleAccess("billing"), billing, adminController.updateInvoice);
+router.patch("/billing/:id/status", requireModuleAccess("billing"), billing, adminController.updateInvoiceStatus);
+router.post("/billing/:id/payments", requireModuleAccess("billing"), billing, adminController.recordInvoicePayment);
 router.delete("/billing/:id", requireModuleAccess("billing"), adminController.deleteInvoice);
 router.get("/tracking", requireModuleAccess("tracking"), adminController.getTracking);
 router.get("/tracking/vehicles/:id", requireModuleAccess("tracking"), adminController.getTrackingVehicleById);
@@ -44,9 +49,9 @@ router.delete("/routes/:id", requireModuleAccess("trips"), adminController.delet
 router.get("/trips/form-data", requireModuleAccess("trips"), adminController.getTripFormData);
 router.get("/trips/:id", requireModuleAccess("trips"), adminController.getTripById);
 router.get("/trips", requireModuleAccess("trips"), adminController.getTrips);
-router.post("/trips", requireModuleAccess("trips"), adminController.createTrip);
-router.put("/trips/:id", requireModuleAccess("trips"), adminController.updateTrip);
-router.patch("/trips/:id/status", requireModuleAccess("trips"), adminController.updateTripStatus);
+router.post("/trips", requireModuleAccess("trips"), booking, adminController.createTrip);
+router.put("/trips/:id", requireModuleAccess("trips"), booking, adminController.updateTrip);
+router.patch("/trips/:id/status", requireModuleAccess("trips"), booking, adminController.updateTripStatus);
 router.delete("/trips/:id", requireModuleAccess("trips"), adminController.deleteTrip);
 
 module.exports = router;

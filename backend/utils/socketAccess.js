@@ -59,4 +59,9 @@ async function canJoinDriverRoom(socket, driverId) {
   return hasModule(user, ["drivers", "jobs"]);
 }
 
+if (process.env.SOCKET_LEGACY_DRIVER_JOIN !== "false") {
+  console.warn("[Realtime] SOCKET_LEGACY_DRIVER_JOIN is on: driver chat rooms can be joined without a login. "
+    + "Set SOCKET_LEGACY_DRIVER_JOIN=false once every driver phone runs an app build that sends its login token.");
+}
+
 module.exports = { ROOM_MODULES, canJoinAdminRoom, canJoinDriverRoom };

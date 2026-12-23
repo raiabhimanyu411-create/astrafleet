@@ -503,9 +503,12 @@ export function JobsListPage() {
   const [showImport, setShowImport] = useState(false);
 
   const loadVersion = useRef(0);
+  // Finished jobs older than ~60 days are only loaded on request (keeps the page fast with years of data).
+  const allHistoryRef = useRef(false);
+  const [allHistory, setAllHistory] = useState(false);
   function load() {
     const version = ++loadVersion.current;
-    return getJobs()
+    return getJobs(allHistoryRef.current ? { history: "all" } : undefined)
       .then(r => { if (version === loadVersion.current) { setData(r.data); setError(""); } })
       .catch(() => { if (version === loadVersion.current) setError("Could not load jobs. Please refresh."); })
       .finally(() => { if (version === loadVersion.current) setLoading(false); });
@@ -896,6 +899,15 @@ export function JobsListPage() {
         </div>
 
         <StateNotice loading={loading} error={error} />
+        {!allHistory && data?.history && !data.history.allLoaded && data.history.olderFinished > 0 && (
+          <p className="jb-history-note" role="status">
+            Showing every open job, and finished jobs from the last {data.history.days} days.{" "}
+            {data.history.olderFinished.toLocaleString("en-GB")} older finished {data.history.olderFinished === 1 ? "job is" : "jobs are"} not loaded.{" "}
+            <button type="button" className="jb-link-button" onClick={() => { allHistoryRef.current = true; setAllHistory(true); setLoading(true); load(); }}>
+              Load all history
+            </button>
+          </p>
+        )}
 
         {/* ── Job list ── */}
         <div className="relay-job-list">

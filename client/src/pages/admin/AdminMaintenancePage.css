@@ -4148,3 +4148,14 @@
   .maintenance-command-bar { grid-template-columns: minmax(0, 1fr); }
   .maintenance-command-bar .maintenance-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Phones: the search row stacks, full width, normal height. Placed last so the desktop rules above
+   (align-items: center, flex: 1, max-width) cannot override it: they made the box narrow and very tall. */
+@media (max-width: 640px) {
+  .schedule-search-bar,
+  .excel-schedule-view .schedule-search-bar { flex-direction: column; align-items: stretch; }
+  .schedule-search-field { flex: 0 0 auto; flex-direction: column; align-items: stretch; width: 100%; gap: 6px; }
+  .schedule-search-field .af-input,
+  .excel-schedule-view .schedule-search-field .af-input { flex: 0 0 auto; width: 100%; max-width: none; height: 40px; box-sizing: border-box; }
+  .schedule-week-select { max-width: none; width: 100%; }
+}

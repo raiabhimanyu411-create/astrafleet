@@ -1,7 +1,7 @@
 // MOT, insurance and road tax dates decide whether a truck may be dispatched, so a typed date must not
 // quietly make an expired truck legal. Extending one by hand is an admin job (logged like every edit);
 // everyone else records the renewal in Maintenance, where the date comes from the completed work.
-const { dateFieldError } = require("./maintenanceDates");
+const { dateFieldError, ukDateKey } = require("./maintenanceDates");
 
 const LEGAL_DATES = {
   mot_expiry: { label: "MOT", types: ["mot"] },
@@ -11,6 +11,23 @@ const LEGAL_DATES = {
 
 const dateKey = value => (value ? String(value).slice(0, 10) : "");
 
+// MOT and road tax last at most 12 months and insurance is renewed yearly, so a date more than two years
+// ahead is a typo (e.g. 2036 for 2026) that would keep an unchecked truck "legal" for a decade.
+const MAX_YEARS_AHEAD = 2;
+function legalDateRangeIssue(column, value) {
+  const next = dateKey(value);
+  if (!next || !LEGAL_DATES[column]) return null;
+  const { label } = LEGAL_DATES[column];
+  const invalid = dateFieldError(next, `${label} expiry`);
+  if (invalid) return { field: column, message: invalid };
+  const today = ukDateKey();
+  const limit = `${Number(today.slice(0, 4)) + MAX_YEARS_AHEAD}${today.slice(4)}`;
+  if (next > limit) {
+    return { field: column, message: `${label} expiry ${next} is more than ${MAX_YEARS_AHEAD} years away. Check the year on the certificate.` };
+  }
+  return null;
+}
+
 // values: { mot_expiry?, insurance_expiry?, road_tax_expiry? }. Only a date later than the one the
 // dispatch check already uses is refused, so saving the rest of the form keeps working.
 // Returns { status, body } or null.
@@ -18,8 +35,8 @@ async function legalDateChangeBlock(conn, req, vehicle, values) {
   for (const [column, { label, types }] of Object.entries(LEGAL_DATES)) {
     const next = dateKey(values[column]);
     if (!next || next === dateKey(vehicle[column])) continue;
-    const invalid = dateFieldError(next, `${label} expiry`);
-    if (invalid) return { status: 400, body: { field: column, message: invalid } };
+    const rangeIssue = legalDateRangeIssue(column, next);
+    if (rangeIssue) return { status: 400, body: rangeIssue };
     if (req.sessionUser?.role === "admin") continue;
     const [[record]] = await conn.query(
       "SELECT MAX(next_due_date) AS due FROM maintenance_records WHERE vehicle_id=? AND LOWER(service_type) IN (?)",
@@ -36,4 +53,4 @@ async function legalDateChangeBlock(conn, req, vehicle, values) {
   return null;
 }
 
-module.exports = { LEGAL_DATES, legalDateChangeBlock };
+module.exports = { LEGAL_DATES, legalDateChangeBlock, legalDateRangeIssue };

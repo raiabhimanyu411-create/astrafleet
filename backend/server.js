@@ -58,6 +58,8 @@ app.use(helmet({
   strictTransportSecurity: { maxAge: 31536000, includeSubDomains: true }
 }));
 app.use(cors(corsOptions));
+// gzip every response: the Jobs list and Maintenance portal are several MB of JSON, ~10x smaller zipped.
+app.use(require("compression")());
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "25mb" }));
 
 if (process.env.NODE_ENV !== "production") {
@@ -82,6 +84,9 @@ app.get("/api/health", (_req, res) => {
 app.get("/api/map/config", (_req, res) => {
   res.set("Cache-Control", "public, max-age=300").json(mapTileConfig());
 });
+
+// No raw database error text reaches the browser (middleware/safeErrors.js).
+app.use("/api", require("./middleware/safeErrors").safeErrors);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);

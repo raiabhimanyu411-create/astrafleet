@@ -71,9 +71,12 @@ async function findClash(conn, kind, resourceId, window, excludeJobId = 0) {
   return row || null;
 }
 
+// A job that ends on a later day shows the end date too ("14 Sep 08:00–16 Sep 17:00"), not just "17:00".
+const sameDay = (a, b) => toKey(a).slice(0, 10) === toKey(b).slice(0, 10);
+
 function clashMessage(kind, clash) {
   const where = clash.dispatch_status === "planned"
-    ? `${display(clash.planned_departure)}–${display(clash.planned_end).slice(-5)}`
+    ? `${display(clash.planned_departure)}–${sameDay(clash.planned_departure, clash.planned_end) ? display(clash.planned_end).slice(-5) : display(clash.planned_end)}`
     : `on the road now, planned to finish ${display(clash.planned_end)}`;
   return `${LABELS[kind]} is already on job ${clash.trip_code} (${where}), which overlaps this job. Choose another ${LABELS[kind].toLowerCase()} or change the times.`;
 }

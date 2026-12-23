@@ -184,6 +184,7 @@ async function ensureComplianceSchema() {
   `);
   await addColumnIfMissing("compliance_documents", "uploaded_at_utc", "DATETIME DEFAULT NULL");
   await addColumnIfMissing("compliance_inspection_items", "repair_document_uploaded_at_utc", "DATETIME DEFAULT NULL");
+  await addColumnIfMissing("compliance_inspections", "created_by_user_id", "INT DEFAULT NULL");
 
   await db.query(`
     CREATE TABLE IF NOT EXISTS compliance_mot_tests (
@@ -517,13 +518,13 @@ exports.createInspection = async (req, res) => {
         (asset_type,asset_id,registration_snapshot,make_model_snapshot,operator_name,inspection_kind,
          inspection_date,scheduled_date,odometer_km,frequency_weeks,next_due,provider_name,inspector_name,
          inspector_signature,brake_method,brake_result,brake_reference,overall_result,roadworthy_declared,
-         notes,created_by)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         notes,created_by,created_by_user_id)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [value.assetType, value.assetId, asset.registration_number, asset.make_model, value.operatorName,
         value.inspectionKind, value.inspectionDate, value.scheduledDate, value.odometerKm, frequencyWeeks,
         nextDue, value.providerName, value.inspectorName, value.inspectorSignature, value.brakeMethod,
         value.brakeResult, value.brakeReference, value.overallResult, value.declaration ? 1 : 0,
-        value.notes || null, req.sessionUser?.name || "System"]
+        value.notes || null, req.sessionUser?.name || "System", req.sessionUser?.id || null]
     );
     const inspectionId = inserted.insertId;
     for (const item of value.items) {
@@ -618,6 +619,12 @@ exports.repairInspectionItem = async (req, res) => {
       return res.status(409).json({ message: "Only defect or advisory items require repair verification." });
     }
     const value = validation.value;
+    const [[inspection]] = await connection.query("SELECT inspection_date FROM compliance_inspections WHERE id=?", [item.inspection_id]);
+    const inspected = inspection?.inspection_date ? String(inspection.inspection_date).slice(0, 10) : "";
+    if (inspected && value.repairedAt && String(value.repairedAt).slice(0, 10) < inspected) {
+      await connection.rollback();
+      return res.status(400).json({ field: "repaired_at", message: `The repair date is before the inspection that found the defect (${inspected}). Enter the day the repair was done.` });
+    }
     await connection.query(
       `UPDATE compliance_inspection_items SET repair_description=?,repaired_by=?,repaired_at=?,
        verifier_name=?,verifier_signature=?,verified_at=NOW(),repair_document=?,repair_document_sha256=?,
@@ -649,7 +656,8 @@ exports.repairInspectionItem = async (req, res) => {
 exports.reviewInspection = async (req, res) => {
   const inspectionId = Number(req.params.id);
   const action = clean(req.body.action).toLowerCase();
-  const qaBy = clean(req.body.qa_by || req.body.qaBy || req.sessionUser?.name);
+  // The reviewer is whoever is signed in; a typed name could be anyone's, so it is not used.
+  const qaBy = clean(req.sessionUser?.name || req.sessionUser?.email);
   const qaSignature = clean(req.body.qa_signature || req.body.qaSignature);
   const qaNotes = clean(req.body.qa_notes || req.body.qaNotes);
   if (!["approve", "reject"].includes(action)) return res.status(400).json({ message: "Review action must be approve or reject." });
@@ -668,9 +676,12 @@ exports.reviewInspection = async (req, res) => {
       await connection.rollback();
       return res.status(409).json({ message: "This inspection is already approved and locked." });
     }
-    if (action === "approve" && qaBy.toLowerCase() === String(inspection.inspector_name || "").toLowerCase()) {
+    const sameName = value => qaBy.toLowerCase() === String(value || "").trim().toLowerCase();
+    const submittedIt = (inspection.created_by_user_id && String(inspection.created_by_user_id) === String(req.sessionUser?.id))
+      || sameName(inspection.created_by);
+    if (action === "approve" && (sameName(inspection.inspector_name) || submittedIt)) {
       await connection.rollback();
-      return res.status(409).json({ message: "The inspector cannot independently approve their own inspection." });
+      return res.status(409).json({ message: "You submitted this inspection (or are its inspector), so someone else must approve it. Ask another manager to review it." });
     }
     if (action === "approve") {
       const [[unverified]] = await connection.query(

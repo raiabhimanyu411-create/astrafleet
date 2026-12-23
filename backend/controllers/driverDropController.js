@@ -1,3 +1,4 @@
+const { podEvidenceIssue } = require("../utils/podEvidence");
 // One drop at a time: the driver either delivers it with its own POD, or records why it could not be delivered
 // and carries on to the next drop. Closing the last drop closes the job.
 const db = require("../db/connection");
@@ -36,6 +37,8 @@ async function closeDrop(req, res, outcome) {
     const { signatureData, photoData, deliveryNotes } = req.body || {};
     const reason = String(req.body?.reason || "").trim();
     if (outcome === "delivered" && !signatureData && !photoData) return res.status(400).json({ message: "POD signature or delivery photo is required." });
+    const evidenceIssue = outcome === "delivered" ? podEvidenceIssue({ signatureData, photoData }) : null;
+    if (evidenceIssue) return res.status(400).json(evidenceIssue);
     if (outcome === "failed" && !reason) return res.status(400).json({ message: "Enter why this drop could not be delivered." });
 
     const [[job]] = await conn.query(

@@ -253,7 +253,7 @@ function InspectionRecords({ records, onSaved }) {
   const userName = getAuthSession()?.name || "";
   const [selectedId, setSelectedId] = useState(null);
   const [repairItem, setRepairItem] = useState(null);
-  const [review, setReview] = useState({ qa_by: userName, qa_signature: "", qa_notes: "" });
+  const [review, setReview] = useState({ qa_signature: "", qa_notes: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const selected = records.find((record) => record.id === selectedId);
@@ -300,7 +300,7 @@ function InspectionRecords({ records, onSaved }) {
             <div className="compliance-inline-form">
               <h4>Transport manager / QA review</h4>
               <div className="compliance-form-grid">
-                <Field label="Reviewer"><input value={review.qa_by} onChange={(event) => setReview({ ...review, qa_by: event.target.value })} required /></Field>
+                <Field label="Reviewer (you)"><input value={userName} readOnly aria-readonly="true" title="The review is recorded against your login. Someone other than the inspector or the person who submitted it must approve." /></Field>
                 <Field label="Reviewer signature"><input value={review.qa_signature} onChange={(event) => setReview({ ...review, qa_signature: event.target.value })} required /></Field>
                 <Field label="Review notes" wide><textarea value={review.qa_notes} onChange={(event) => setReview({ ...review, qa_notes: event.target.value })} /></Field>
               </div>

@@ -767,3 +767,25 @@
 .jobs-page-shell .relay-driver-progress-track { flex-wrap: wrap; overflow-x: visible; }
 .jobs-page-shell .relay-driver-progress-item small { overflow-wrap: anywhere; }
 .jobs-page-shell .relay-driver-progress-item.danger small { color: var(--mx-danger); }
+
+/* "Older finished jobs not loaded" line above the job list */
+.jb-history-note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--af-surface-subtle, #f4f6f8);
+  color: var(--af-text-muted, #4b5563);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.jb-link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--af-accent, #1d4ed8);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.jb-link-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

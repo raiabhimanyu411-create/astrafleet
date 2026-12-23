@@ -50,6 +50,13 @@ test("job chronology rejects mismatched collection, delivery and stop times", ()
   }), /Stop 2 departure/);
 });
 
+test("a job longer than 4 days is refused even when collection departure is blank", () => {
+  const issue = __test.validateJobTiming({ planned_departure: "2026-09-01T08:00", calculated_arrival: "2026-09-19T08:00" });
+  assert.equal(issue.field, "calculated_arrival");
+  assert.match(issue.message, /18 days after collection/);
+  assert.ok(!__test.validateJobTiming({ planned_departure: "2026-09-01T08:00", calculated_arrival: "2026-09-03T08:00" }));
+});
+
 const COST_SETTINGS = { mpg: 10, fuel_price_per_litre: 1.5, driver_rate_per_hour: 15, fleet_cost_per_hour: 12.05, margin_pct: 20 };
 
 test("profit: fuel receipts replace the mileage estimate and tolls are never counted", () => {

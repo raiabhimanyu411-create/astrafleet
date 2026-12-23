@@ -187,5 +187,17 @@ function vehicleNeedsTrailer(truckType) {
   return /artic|tractor/i.test(String(truckType || ""));
 }
 
+// An articulated truck booked without a trailer cannot carry the load. Used by every path that books a
+// truck (Jobs, Dispatch, Planning board, replace truck). Returns { status, body } or null.
+async function trailerNeededBlock(conn, vehicleId, trailerId) {
+  if (!vehicleId || trailerId) return null;
+  const [[truck]] = await conn.query("SELECT registration_number, truck_type FROM vehicles WHERE id=?", [vehicleId]);
+  if (!truck || !vehicleNeedsTrailer(truck.truck_type)) return null;
+  return {
+    status: 400,
+    body: { field: "trailer_id", message: `${truck.registration_number} is an articulated truck, so it needs a trailer. Choose the trailer.` }
+  };
+}
+
 module.exports = {
-  vehicleNeedsTrailer, manualVehicleStatusBlock, manualTrailerStatusBlock, roadworthinessBlock, bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, returnTrailerToRoad, returnVehicleToRoad, setTrailerStatus, setVehicleStatus };
+  trailerNeededBlock, vehicleNeedsTrailer, manualVehicleStatusBlock, manualTrailerStatusBlock, roadworthinessBlock, bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, returnTrailerToRoad, returnVehicleToRoad, setTrailerStatus, setVehicleStatus };

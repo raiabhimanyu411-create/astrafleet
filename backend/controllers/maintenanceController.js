@@ -4116,7 +4116,15 @@ exports.completeJob = async (req, res) => {
         labour_cost_gbp: job.labour_cost_gbp,
         final_cost_gbp: optionalMoney(req.body.final_cost_gbp ?? req.body.finalCostGbp ?? job.final_cost_gbp)
       });
-    if (serviceDateError) return res.status(400).json({ message: serviceDateError });
+    if (serviceDateError) return res.status(400).json({ field: "service_date", message: serviceDateError });
+    if (job.defect_id) {
+      // A repair cannot be finished before the defect was found.
+      const [[defect]] = await db.query("SELECT DATE(reported_at) AS reported FROM defect_reports WHERE id=?", [job.defect_id]);
+      const reported = defect?.reported ? String(defect.reported).slice(0, 10) : "";
+      if (reported && String(serviceDate).slice(0, 10) < reported) {
+        return res.status(400).json({ field: "service_date", message: `The repair date is before the defect was reported (${reported}). Enter the day the repair was done.` });
+      }
+    }
     const repair = job.defect_id ? readRepairDetails({
       notes: req.body.completion_notes || req.body.completionNotes || job.completion_notes,
       repairedBy: req.body.repaired_by || job.assigned_mechanic || job.garage_name

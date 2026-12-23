@@ -1,6 +1,7 @@
+const { dataErrorBody } = require("../middleware/safeErrors");
 const { firstMissing } = require("../utils/fieldErrors");
 const { manualTrailerStatusBlock, manualVehicleStatusBlock } = require("../utils/assetStatus");
-const { LEGAL_DATES, legalDateChangeBlock } = require("../utils/complianceDates");
+const { LEGAL_DATES, legalDateChangeBlock, legalDateRangeIssue } = require("../utils/complianceDates");
 const { closeDefect, inspectionDefectBlock, readRepairDetails } = require("../utils/defectClosure");
 const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const db = require("../db/connection");
@@ -808,6 +809,10 @@ exports.createVehicle = async (req, res) => {
     const regError = registrationError(registration_number);
     if (regError) return res.status(400).json({ field: "registration_number", message: regError });
     if (!truck_type) return res.status(400).json({ field: "truck_type", message: "Choose the vehicle type." });
+    for (const [column, value] of Object.entries({ mot_expiry, insurance_expiry, road_tax_expiry })) {
+      const dateIssue = legalDateRangeIssue(column, value);
+      if (dateIssue) return res.status(400).json(dateIssue);
+    }
     const finalFleetCode = fleet_code || nextFleetCode(registration);
 
     const [result] = await db.query(
@@ -841,7 +846,7 @@ exports.createVehicle = async (req, res) => {
     if (err.code === "ER_DUP_ENTRY") {
       return res.status(409).json(vehicleDuplicate(err, normalizeRegistration(req.body?.registration_number ?? req.body?.registrationNumber), req.body?.fleet_code ?? req.body?.fleetCode));
     }
-    if (inputErrorStatus(err)) return res.status(400).json({ message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
+    if (inputErrorStatus(err)) return res.status(400).json(dataErrorBody(err.message) || { message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
     res.status(500).json({ message: "Vehicle create error", error: err.message });
   }
 };
@@ -886,7 +891,7 @@ exports.createTrolley = async (req, res) => {
     if (err.code === "ER_DUP_ENTRY") {
       return res.status(409).json(trailerDuplicate(err, req.body));
     }
-    if (inputErrorStatus(err)) return res.status(400).json({ message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
+    if (inputErrorStatus(err)) return res.status(400).json(dataErrorBody(err.message) || { message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
     res.status(500).json({ message: "Trailer create error", error: err.message });
   }
 };
@@ -955,7 +960,7 @@ exports.updateVehicle = async (req, res) => {
     if (err.code === "ER_DUP_ENTRY") {
       return res.status(409).json(vehicleDuplicate(err, normalizeRegistration(req.body?.registration_number ?? req.body?.registrationNumber), req.body?.fleet_code ?? req.body?.fleetCode));
     }
-    if (inputErrorStatus(err)) return res.status(400).json({ message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
+    if (inputErrorStatus(err)) return res.status(400).json(dataErrorBody(err.message) || { message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
     res.status(500).json({ message: "Vehicle update error", error: err.message });
   }
 };
@@ -1058,7 +1063,7 @@ exports.updateVehicleInline = async (req, res) => {
     if (err.code === "ER_DUP_ENTRY") {
       return res.status(409).json(vehicleDuplicate(err, normalizeRegistration(req.body?.registration_number ?? req.body?.registrationNumber), req.body?.fleet_code ?? req.body?.fleetCode));
     }
-    if (inputErrorStatus(err)) return res.status(400).json({ message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
+    if (inputErrorStatus(err)) return res.status(400).json(dataErrorBody(err.message) || { message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
     res.status(500).json({ message: "Vehicle inline update error", error: err.message });
   }
 };
@@ -1390,7 +1395,7 @@ exports.updateTrolleyInline = async (req, res) => {
     res.json({ message: "Trailer updated." });
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") return res.status(409).json(trailerDuplicate(err, req.body));
-    if (inputErrorStatus(err)) return res.status(400).json({ message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
+    if (inputErrorStatus(err)) return res.status(400).json(dataErrorBody(err.message) || { message: "One of the values is too large or not valid. Check capacity, year, odometer and the other number fields." });
     res.status(500).json({ message: "Trailer update error", error: err.message });
   }
 };

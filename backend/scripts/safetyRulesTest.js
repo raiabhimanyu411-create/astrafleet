@@ -56,7 +56,12 @@ async function run() {
   await ensureComplianceSchema();
   await new Promise((resolve) => httpServer.listen(0, resolve));
   base = `http://127.0.0.1:${httpServer.address().port}/api`;
-  await db.query("DELETE FROM users WHERE email='planner@test.local'");
+  await db.query("DELETE FROM users WHERE email IN ('planner@test.local','quinn@test.local')");
+  // A second manager: an inspection is approved by someone other than the person who submitted it.
+  await db.query(
+    `INSERT INTO users (name, email, password, role, approval_status) VALUES ('Quinn Manager','quinn@test.local',?,'admin','active')`,
+    [await bcrypt.hash("Test@12345", 10)]
+  );
   await db.query(
     `INSERT INTO users (name, email, password, role, approval_status, access_modules)
      VALUES ('Pat Planner','planner@test.local',?,'employee','active','["jobs","trips","vehicles","maintenance","drivers"]')`,
@@ -64,6 +69,7 @@ async function run() {
   );
   const admin = await login("admin@test.local");
   const planner = await login("planner@test.local");
+  const quinn = await login("quinn@test.local");
   await call(admin, "GET", "/maintenance/compliance");
   await call(admin, "GET", "/maintenance");
 
@@ -131,7 +137,8 @@ async function run() {
   expect("record the repair evidence", await call(admin, "PATCH", `/maintenance/compliance/inspection-items/${item.id}/repair`, {
     repair_description: "new pads", repaired_by: "Mike", repaired_at: day(0), verifier_name: "Vera", verifier_signature: "VV", repair_document: PNG }), 200);
   expect("still not back before approval", await call(admin, "PATCH", "/vehicles/1/status", { status: "available" }), 409);
-  expect("approve the inspection", await call(admin, "PATCH", `/maintenance/compliance/inspections/${failed.id}/review`, { action: "approve", qa_by: "Quinn", qa_signature: "QQ" }), 200);
+  expect("submitter cannot approve their own inspection", await call(admin, "PATCH", `/maintenance/compliance/inspections/${failed.id}/review`, { action: "approve", qa_by: "Someone Else", qa_signature: "QQ" }), 409);
+  expect("approve the inspection", await call(quinn, "PATCH", `/maintenance/compliance/inspections/${failed.id}/review`, { action: "approve", qa_signature: "QQ" }), 200);
   assert.equal((await statusOf(1)).status, "available", "an approved inspection puts the truck back");
 
   // Breakdown: Replace truck.
@@ -146,7 +153,7 @@ async function run() {
   expect("finish the breakdown repair", await call(admin, "PATCH", `/maintenance/jobs/${breakdownJob.id}/complete`, { completion_notes: "Engine rebuilt", repaired_by: "Mike" }), 200);
   assert.equal((await statusOf(1)).status, "maintenance", "a repair alone does not end VOR");
   const rts = expect("return-to-service inspection", await call(admin, "POST", "/maintenance/compliance/inspections", inspection("return_to_service")), 201);
-  expect("approve it", await call(admin, "PATCH", `/maintenance/compliance/inspections/${rts.id}/review`, { action: "approve", qa_by: "Quinn", qa_signature: "QQ" }), 200);
+  expect("approve it", await call(quinn, "PATCH", `/maintenance/compliance/inspections/${rts.id}/review`, { action: "approve", qa_signature: "QQ" }), 200);
   expect("back on road", await call(admin, "POST", "/maintenance/vor", { asset_id: "vehicle:1", on_road: true }), 200);
   assert.equal((await statusOf(1)).status, "available");
 

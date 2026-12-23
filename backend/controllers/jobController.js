@@ -1,5 +1,5 @@
 const db = require("../db/connection");
-const { bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus } = require("../utils/assetStatus");
+const { bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus, trailerNeededBlock } = require("../utils/assetStatus");
 const { validateSchedule, normalisePlan, mergeJobUpdate } = require('../utils/jobPlanning');
 const { emitDriverChatMessage, emitDriverJobAssigned, emitJobUpdate } = require("../realtime");
 const { getActor, logActivity, requireDeleteReason } = require("../utils/auditLogger");
@@ -120,6 +120,9 @@ const MAX_DWELL_MINS = 12 * 60;
 // always a wrong date, and every hour is costed for driver and truck (an 18-day typo showed a £13k loss).
 const MAX_TRAVEL_MINS = 4 * 24 * 60;
 
+// validateJobTiming returns a message, or { field, message } when one box is clearly at fault.
+const timingBody = issue => (typeof issue === "string" ? { message: issue } : issue);
+
 function validateJobTiming(body) {
   const fields = [
     ["Collection arrival", body.planned_departure],
@@ -139,11 +142,15 @@ function validateJobTiming(body) {
   for (const [message, start, end] of ordered) {
     if (start && end && wallMinutesBetween(start, end) < 0) return message;
   }
-  if (body.loading_done_time && body.calculated_arrival) {
-    const travelMins = wallMinutesBetween(body.loading_done_time, body.calculated_arrival);
+  // Counted from collection departure, or collection arrival when the departure is left blank, to
+  // delivery arrival (or delivery departure), so leaving a box empty does not skip the check.
+  const travelStart = body.loading_done_time || body.planned_departure;
+  const travelEnd = body.calculated_arrival || body.calculated_unload_end;
+  if (travelStart && travelEnd && isDateTimeKey(travelStart) && isDateTimeKey(travelEnd)) {
+    const travelMins = wallMinutesBetween(travelStart, travelEnd);
     if (travelMins > MAX_TRAVEL_MINS) {
       const days = Math.round(travelMins / 1440);
-      return `Delivery arrival is about ${days} days after collection departure. Check the delivery date: a job can be at most 4 days from collection to delivery.`;
+      return { field: "calculated_arrival", message: `Delivery is about ${days} days after collection. Check the delivery date: a job can be at most 4 days from collection to delivery.` };
     }
   }
   for (const [index, stop] of (Array.isArray(body.stops) ? body.stops : []).entries()) {
@@ -800,6 +807,8 @@ exports.estimateRouteFromAddresses = async (req, res) => {
 };
 
 // GET /api/jobs
+const RECENT_HISTORY_DAYS = 60;
+
 exports.listJobs = async (req, res) => {
   guardMoney(req, res);
   try {
@@ -833,6 +842,24 @@ exports.listJobs = async (req, res) => {
     if (search) {
       where.push("(t.trip_code LIKE ? OR t.client_name LIKE ? OR c.company_name LIKE ?)");
       params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    }
+    // Speed: every open job is always listed, but finished jobs (completed / cancelled / failed) only
+    // from the last RECENT_HISTORY_DAYS unless ?history=all. With years of history the full list was
+    // tens of MB and took many seconds to load.
+    const allHistory = req.query.history === "all" || Boolean(status) || Boolean(search) || Boolean(customer_id);
+    const historyFrom = addWallMinutes(`${ukNowDateTimeKey().slice(0, 10)}T00:00`, -RECENT_HISTORY_DAYS * 1440).slice(0, 10);
+    const finishedFilter = "(t.dispatch_status NOT IN ('completed','cancelled','failed') OR COALESCE(t.planned_departure, t.created_at) >= ?)";
+    let olderFinished = 0;
+    if (!allHistory) {
+      where.push(finishedFilter);
+      params.push(historyFrom);
+      const [[older]] = await db.query(
+        `SELECT COUNT(*) AS total FROM trips t
+         WHERE t.deleted_at IS NULL AND t.dispatch_status IN ('completed','cancelled','failed')
+           AND COALESCE(t.planned_departure, t.created_at) < ?`,
+        [historyFrom]
+      );
+      olderFinished = Number(older.total || 0);
     }
 
     const settings = await currentCostSettings();
@@ -1140,6 +1167,8 @@ exports.listJobs = async (req, res) => {
       drivers: await bookedWindows(db, "driver", await annotateDriverBlockers(db, drivers)),
       vehicles: await bookedWindows(db, "vehicle", await annotateDispatchBlockers(db, "vehicle", vehicles)),
       trailers: await bookedWindows(db, "trailer", await annotateDispatchBlockers(db, "trailer", trailers)),
+      // What the list holds: all open jobs, and finished jobs since `since` unless allLoaded.
+      history: { allLoaded: allHistory, since: allHistory ? null : historyFrom, days: RECENT_HISTORY_DAYS, olderFinished },
       jobs
     });
 
@@ -1196,6 +1225,7 @@ exports.updateJobAssignment = async (req, res) => {
     // Forward planning: the chosen driver / truck / trailer may have other jobs, just not at the same time.
     const scheduleClash = await checkScheduleClashes(db, { driver: driverId, vehicle: vehicleId, trailer: trailerId }, job, id);
     if (scheduleClash) return res.status(scheduleClash.status).json(scheduleClash.body);
+
     const complianceBlock = await checkAssetsDispatchable(db, req, {
       vehicleId: vehicleId && String(vehicleId) !== String(job.vehicle_id || "") ? vehicleId : null,
       trailerId: trailerId && String(trailerId) !== String(job.trailer_id || "") ? trailerId : null,
@@ -1203,6 +1233,12 @@ exports.updateJobAssignment = async (req, res) => {
       jobId: job.id
     });
     if (complianceBlock) return res.status(complianceBlock.status).json(complianceBlock.body);
+    const setsVehicle = Object.hasOwn(req.body, "vehicle_id") || Object.hasOwn(req.body, "vehicleId");
+    const setsTrailer = Object.hasOwn(req.body, "trailer_id") || Object.hasOwn(req.body, "trailerId");
+    if (setsVehicle || setsTrailer) {
+      const trailerBlock = await trailerNeededBlock(db, setsVehicle ? vehicleId : job.vehicle_id, setsTrailer ? trailerId : job.trailer_id);
+      if (trailerBlock) return res.status(trailerBlock.status).json(trailerBlock.body);
+    }
 
     const driverChanged = Object.prototype.hasOwnProperty.call(req.body, "driver_id") || Object.prototype.hasOwnProperty.call(req.body, "driverId")
       ? String(job.driver_id || "") !== String(driverId || "")
@@ -1657,7 +1693,7 @@ exports.createJob = async (req, res) => {
 
     if (!Array.isArray(req.body.stops || [])) { await conn.rollback(); return res.status(400).json({ message: 'Stops must be a list.' }); }
     const inputError = validateJobTiming(req.body);
-    if (inputError) { await conn.rollback(); return res.status(400).json({ message: inputError }); }
+    if (inputError) { await conn.rollback(); return res.status(400).json(timingBody(inputError)); }
     req.body = normalisePlan(req.body);
     const {
       customer_id, client_name, client_phone,
@@ -1676,7 +1712,21 @@ exports.createJob = async (req, res) => {
     const timingError = validateJobTiming(req.body);
     if (timingError) {
       await conn.rollback();
-      return res.status(400).json({ message: timingError });
+      return res.status(400).json(timingBody(timingError));
+    }
+    // A CSV import must not create a job twice. The page only knows the jobs it has loaded (recent
+    // history), so the reference / load ID check is done here against every job.
+    if (req.body.source === "csv_import" && (String(reference || "").trim() || String(load_id || "").trim())) {
+      const [[duplicate]] = await conn.query(
+        `SELECT trip_code FROM trips WHERE deleted_at IS NULL
+           AND ((? <> '' AND LOWER(TRIM(reference)) = ?) OR (? <> '' AND LOWER(TRIM(load_id)) = ?)) LIMIT 1`,
+        [String(reference || "").trim().toLowerCase(), String(reference || "").trim().toLowerCase(),
+          String(load_id || "").trim().toLowerCase(), String(load_id || "").trim().toLowerCase()]
+      );
+      if (duplicate) {
+        await conn.rollback();
+        return res.status(409).json({ field: "reference", message: `Already exists as job ${duplicate.trip_code}.` });
+      }
     }
 
     let resolvedClientName = client_name || null;
@@ -1704,6 +1754,12 @@ exports.createJob = async (req, res) => {
     if (complianceBlock) {
       await conn.rollback();
       return res.status(complianceBlock.status).json(complianceBlock.body);
+    }
+    // After the legal check, so a truck that may not drive says why before asking for a trailer.
+    const trailerBlock = await trailerNeededBlock(conn, vehicle_id, trailer_id);
+    if (trailerBlock) {
+      await conn.rollback();
+      return res.status(trailerBlock.status).json(trailerBlock.body);
     }
 
     // With no collection departure time the truck leaves once loading is done.
@@ -1851,7 +1907,7 @@ exports.updateJob = async (req, res) => {
     }
     if (!Array.isArray(req.body.stops)) { await conn.rollback(); return res.status(400).json({ message: 'Stops must be a list.' }); }
     const inputError = validateJobTiming(req.body);
-    if (inputError) { await conn.rollback(); return res.status(400).json({ message: inputError }); }
+    if (inputError) { await conn.rollback(); return res.status(400).json(timingBody(inputError)); }
     req.body = normalisePlan(req.body);
     const {
       customer_id, client_name, client_phone,
@@ -1870,7 +1926,7 @@ exports.updateJob = async (req, res) => {
     const timingError = validateJobTiming(req.body);
     if (timingError) {
       await conn.rollback();
-      return res.status(400).json({ message: timingError });
+      return res.status(400).json(timingBody(timingError));
     }
 
     let resolvedClientName = client_name || null;
@@ -1904,6 +1960,14 @@ exports.updateJob = async (req, res) => {
     if (complianceBlock) {
       await conn.rollback();
       return res.status(complianceBlock.status).json(complianceBlock.body);
+    }
+    // Only when the truck or trailer changes, so other edits to an older job still save.
+    if (String(vehicle_id || "") !== String(existing.vehicle_id || "") || String(trailer_id || "") !== String(existing.trailer_id || "")) {
+      const trailerBlock = await trailerNeededBlock(conn, vehicle_id, trailer_id);
+      if (trailerBlock) {
+        await conn.rollback();
+        return res.status(trailerBlock.status).json(trailerBlock.body);
+      }
     }
 
     // With no collection departure time the truck leaves once loading is done.
@@ -2603,7 +2667,7 @@ exports.replaceJobVehicle = async (req, res) => {
     await conn.beginTransaction();
 
     const [[job]] = await conn.query(
-      `SELECT id, trip_code, vehicle_id, driver_id, dispatch_status, planned_departure, calculated_unload_end, eta, total_job_duration_mins
+      `SELECT id, trip_code, vehicle_id, trailer_id, driver_id, dispatch_status, planned_departure, calculated_unload_end, eta, total_job_duration_mins
        FROM trips WHERE id = ? AND deleted_at IS NULL`,
       [id]
     );
@@ -2635,6 +2699,11 @@ exports.replaceJobVehicle = async (req, res) => {
     if (complianceBlock) {
       await conn.rollback();
       return res.status(complianceBlock.status).json(complianceBlock.body);
+    }
+    const trailerBlock = await trailerNeededBlock(conn, newVehicleId, job.trailer_id);
+    if (trailerBlock) {
+      await conn.rollback();
+      return res.status(trailerBlock.status).json({ ...trailerBlock.body, message: `${trailerBlock.body.message.replace(" Choose the trailer.", "")} This job has no trailer, so replace it with a rigid truck or add a trailer to the job first.` });
     }
 
     const [[newVehicle]] = await conn.query(
