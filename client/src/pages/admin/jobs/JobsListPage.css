@@ -789,3 +789,23 @@
   cursor: pointer;
 }
 .jb-link-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* Phones: icon-only side actions, folded filters and one row of attention chips keep the job list near the top. */
+.jb-filter-toggle { display: none; }
+@media (max-width: 560px) {
+  .jb-actions { flex-wrap: nowrap; }
+  .jb-actions .jb-btn.subtle { width: 40px; height: 40px; justify-content: center; padding: 0; border-color: var(--mx-border); }
+  .jb-actions .jb-btn.primary { height: 40px; }
+  .jb-btn-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .jb-search { flex: 1 1 0; min-width: 0; height: 40px; }
+  .jb-filters.open > .jb-search { flex-basis: calc(100% - 110px); }
+  .jb-filter-toggle { display: inline-flex; height: 40px; }
+  .jb-filters:not(.open) > .jb-input,
+  .jb-filters:not(.open) > .jb-week,
+  .jb-filters:not(.open) > .jb-switch,
+  .jb-filters:not(.open) > .header-action-button { display: none; }
+  .jb-attention { flex-wrap: nowrap; overflow-x: auto; }
+  .jb-attention > * { flex: 0 0 auto; }
+  .jb-attention .jb-attention-label { display: none; }
+  .jb-results { width: auto; }
+}

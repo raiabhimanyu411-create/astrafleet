@@ -10497,3 +10497,14 @@ button.relay-chevron:focus-visible { outline: 2px solid var(--primary); outline-
   line-height: 1.4;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15);
 }
+
+/* Driver panel: next step card */
+.driver-next-step { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.driver-next-step p { margin: 4px 0 0; font-weight: 600; }
+.driver-next-actions { display: flex; align-items: stretch; gap: 8px; }
+.driver-panel-shell .driver-next-actions > .af-submit-btn,
+.driver-panel-shell .driver-next-actions > .header-action-button { height: 44px; min-height: 44px; max-height: none; margin: 0; }
+@media (max-width: 640px) {
+  .driver-next-step { flex-direction: column; align-items: stretch; }
+  .driver-next-actions > * { flex: 1; justify-content: center; }
+}

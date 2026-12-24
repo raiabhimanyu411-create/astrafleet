@@ -8,6 +8,7 @@ import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { apiErrorMessage } from "../../utils/apiError";
 
 function alertTarget(item) {
+  if (item.link) return item.link;
   if (item.tripId) return `/admin/jobs/${item.tripId}`;
   if (item.vehicleId) return `/admin/tracking/vehicles/${item.vehicleId}`;
   return "";
@@ -199,13 +200,13 @@ export function AdminAlertsPage() {
                   <span className="alerts-register-copy">
                     <span><strong>{item.title}</strong><StatusPill tone={item.tone}>{item.severity}</StatusPill></span>
                     <small>{item.description}</small>
-                    <span className="alert-meta-strip"><span>{item.code}</span><span>{item.module}</span><span>{item.owner}</span></span>
+                    <span className="alert-meta-strip">{!item.link && <span>{item.code}</span>}<span>{item.module}</span><span>{item.owner}</span></span>
                   </span>
                   <span className="alerts-register-state"><StatusPill tone={item.status === "resolved" ? "success" : item.status === "watch" ? "warning" : "danger"}>{item.status}</StatusPill><small>{item.created}</small></span>
                 </button>
               );
             })}
-            {!loading && allAlerts.length === 0 && <p className="finance-empty">{hasFilters ? "No alerts match your filters." : "No alert workload is available yet."}</p>}
+            {!loading && allAlerts.length === 0 && <p className="finance-empty">{hasFilters ? "No alerts match your filters." : "No open alerts."}</p>}
           </div>
         </article>
 
@@ -213,7 +214,7 @@ export function AdminAlertsPage() {
           {selectedAlert ? (
             <>
               <div className="section-head">
-                <div><span className="card-label">Incident inspector</span><h2>{selectedAlert.code}</h2></div>
+                <div><span className="card-label">Incident inspector</span><h2>{selectedAlert.link ? selectedAlert.source : selectedAlert.code}</h2></div>
                 <StatusPill tone={selectedAlert.tone}>{selectedAlert.severity}</StatusPill>
               </div>
               <div className="alerts-inspector-heading"><h3>{selectedAlert.title}</h3><p>{selectedAlert.description}</p></div>
@@ -237,7 +238,7 @@ export function AdminAlertsPage() {
                   </div>
                   <p className="af-hint">Watch requires an owner. Resolve requires a closure note.</p>
                 </div>
-              ) : <div className="alerts-live-source-note"><strong>Live source alert</strong><p>Resolve the failed delivery or vehicle defect in its source record. The alert will clear when the source workflow is completed.</p></div>}
+              ) : <div className="alerts-live-source-note"><strong>Live source alert</strong><p>Open the affected record and fix the problem there. This alert clears by itself once it is fixed.</p></div>}
             </>
           ) : <p className="finance-empty">Select an alert to review its workflow.</p>}
         </aside>

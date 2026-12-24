@@ -479,6 +479,7 @@ export function JobsListPage() {
   // null = all weeks (Upcoming used to show only this week, so next week's jobs looked missing).
   const [weekOffset, setWeekOffset] = useState(null);
   const [selectedDate, setSelectedDate] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
   const [showUnassignedOnly, setShowUnassignedOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
@@ -574,6 +575,8 @@ export function JobsListPage() {
     setAttentionFilter(""); setShowUnassignedOnly(false); setSelectedDate("");
   }
 
+  // Filters folded away on phones that are changing the list right now.
+  const foldedFilterCount = [statusFilter, priorityFilter, showUnassignedOnly, selectedDate || (weekOffset != null && ["upcoming", "intransit"].includes(tab))].filter(Boolean).length;
   const hasActiveFilters = Boolean(search || statusFilter || priorityFilter || attentionFilter || showUnassignedOnly || selectedDate);
 
   // The week selector applies to Upcoming and In transit only; it is hidden on the other tabs.
@@ -805,15 +808,15 @@ export function JobsListPage() {
           <div className="jb-actions">
             <button className="jb-btn subtle" type="button" onClick={load}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5V6h-2.5" /></svg>
-              Refresh
+              <span className="jb-btn-text">Refresh</span>
             </button>
             <button className="jb-btn subtle" type="button" onClick={exportJobs}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 14.5V16h12v-1.5" /></svg>
-              Export
+              <span className="jb-btn-text">Export</span>
             </button>
             <button className="jb-btn subtle" type="button" onClick={() => setShowImport(true)}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V4m0 0L6.5 7.5M10 4l3.5 3.5M4 14.5V16h12v-1.5" /></svg>
-              Upload CSV
+              <span className="jb-btn-text">Upload CSV</span>
             </button>
             <button className="jb-btn primary" type="button" onClick={() => navigate("/admin/jobs/new")}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
@@ -823,7 +826,7 @@ export function JobsListPage() {
         </div>
 
         {/* ── Filters ── */}
-        <div className="jb-filters">
+        <div className={`jb-filters${showFilters ? " open" : ""}`}>
           <label className="jb-search">
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13 13 3.5 3.5" /></svg>
             <input
@@ -833,6 +836,11 @@ export function JobsListPage() {
               onChange={e => setSearch(e.target.value)}
             />
           </label>
+
+          {/* Phones only: the other filters stay folded so the first job is on screen. */}
+          <button className="jb-btn jb-filter-toggle" type="button" aria-expanded={showFilters} onClick={() => setShowFilters(open => !open)}>
+            {foldedFilterCount ? `Filters (${foldedFilterCount})` : "Filters"}
+          </button>
 
           {["upcoming", "intransit"].includes(tab) && (
             <div className="jb-week" aria-label="Week">

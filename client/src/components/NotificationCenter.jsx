@@ -210,7 +210,7 @@ export function NotificationCenter({
                   <button className="notification-text-action" onClick={() => setRead(item, !item.isRead)} type="button">
                     {item.isRead ? "Mark unread" : "Mark read"}
                   </button>
-                  <button className="notification-text-action" onClick={() => viewDetails(item)} type="button">Details</button>
+                  <button className="notification-text-action notification-details-action" onClick={() => viewDetails(item)} type="button">Details</button>
                   <button className="notification-icon-action danger" title="Delete notification" onClick={() => removeNotification(item)} type="button">×</button>
                 </div>
               </article>

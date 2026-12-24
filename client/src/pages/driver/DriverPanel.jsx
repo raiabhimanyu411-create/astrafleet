@@ -697,6 +697,31 @@ export function DriverPanel() {
           ? "Signature or delivery photo is required before POD submission."
           : "";
 
+  // The one thing to do now, shown at the top so the driver does not scroll for it.
+  // It calls the same handlers as the buttons further down.
+  const nextStep = (() => {
+    if (!selectedJob || ["declined", "failed_delivery", "delivered"].includes(selectedJob.status)) return null;
+    if (selectedJob.status === "arrived_drop") {
+      if (primaryDropPending) {
+        return { label: "Complete drop 1", busyKey: "primary-drop-completed", place: primaryDropPoint.address, run: () => handlePrimaryDropStatus(primaryDropPoint, "completed") };
+      }
+      const stop = pendingDeliveryStops[0];
+      if (stop) {
+        const point = selectedJob.routePoints?.find(item => String(item.stopId) === String(stop.id));
+        if (!point) return null;
+        const to = point.status === "pending" ? "arrived" : "completed";
+        return { label: `${to === "arrived" ? "Arrived at" : "Complete"} ${point.label}`, busyKey: `stop-${point.stopId}-${to}`, place: point.address, run: () => handleStopStatus(point, to) };
+      }
+      if (selectedJob.podStatus === "verified") return null;
+      return { label: "Submit POD", place: "Signature or photo needed", run: () => selectSection("pod") };
+    }
+    const next = statusButtonFlow.find(status => status.value !== selectedJob.status && status.value !== "failed_delivery" && allowedNextStatuses.has(status.value));
+    if (!next) return null;
+    const pickupPoint = selectedJob.routePoints?.[0];
+    const atPickup = ["arrived_pickup", "loaded"].includes(next.value) || next.value === "accepted";
+    return { label: next.label, busyKey: next.value, place: (atPickup ? pickupPoint : primaryDropPoint)?.address, run: () => handleStatus(next.value) };
+  })();
+
   // Show whoever is signed in: the live driver record first, the login copy as a fallback.
   const driverName = data?.driver?.name || session?.name || "";
   const driverFirstName = firstNameOf(driverName);
@@ -866,6 +891,22 @@ export function DriverPanel() {
             </div>
           </section>
         </>
+      )}
+
+      {/* ── Next step ── */}
+      {activeSection === "live" && nextStep && (
+        <section className="content-card driver-next-step" aria-label="Next step">
+          <div>
+            <span className="card-label">Next step · {selectedJob.code}</span>
+            {nextStep.place && nextStep.place !== "—" && <p>{nextStep.place}</p>}
+          </div>
+          <div className="driver-next-actions">
+            <button className="af-submit-btn" type="button" disabled={Boolean(busy)} onClick={nextStep.run}>
+              {busy && busy === nextStep.busyKey ? "Updating..." : nextStep.label}
+            </button>
+            <a className="header-action-button driver-nav-link" href={selectedJob.route.navigationUrl} rel="noreferrer" target="_blank">Open navigation</a>
+          </div>
+        </section>
       )}
 
       {/* ── Jobs + Job spotlight ── */}

@@ -532,7 +532,7 @@
 }
 
 /* Notifications: row actions appear on hover or keyboard focus, like Outlook */
-@media (hover: hover) {
+@media (hover: hover) and (min-width: 761px) {
   .panel-shell .notification-center-item .notification-center-item-actions { opacity: 0; transition: opacity 0.12s; }
   .panel-shell .notification-center-item:hover .notification-center-item-actions,
   .panel-shell .notification-center-item:focus-within .notification-center-item-actions { opacity: 1; }
@@ -687,3 +687,9 @@ body .panel-shell .panel-main :is(.jb-btn, .dp-btn, .cu-btn, .vh-btn, .dv-btn, .
 body .panel-shell .panel-main .header-action-button { border-radius: 6px; font-size: 13px; }
 /* Summary cards: label, number and note line up from the top in every card. */
 .panel-shell .billing-command-item { display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; }
+
+/* Notifications on phones: one compact row of actions; tapping the card already opens the details. */
+@media (max-width: 760px) {
+  .panel-shell .notification-center-card .notification-center-item-actions { padding: 0 14px 12px; gap: 6px; }
+  .panel-shell .notification-center-item-actions .notification-details-action { display: none; }
+}

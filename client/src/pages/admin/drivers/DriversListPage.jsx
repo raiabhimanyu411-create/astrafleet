@@ -62,6 +62,13 @@ function Badge({ tone = "neutral", children }) {
   return <span className={`dv-badge ${tone}`}>{children}</span>;
 }
 
+// A green "Compliant" next to a driver dispatch would refuse is misleading, so the dispatch check wins.
+function complianceState(d) {
+  const blockers = d.dispatchBlockers || [];
+  if (blockers.length) return { tone: "danger", label: "Cannot dispatch", reason: blockers[0] + (blockers.length > 1 ? ` (+${blockers.length - 1} more)` : "") };
+  return { tone: COMPLIANCE_TONE[d.complianceStatus], label: COMPLIANCE_LABEL[d.complianceStatus] || d.complianceStatus, reason: "" };
+}
+
 function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, onMessage, navigate }) {
   useEffect(() => {
     function onKey(e) {
@@ -93,7 +100,7 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
                   : (
                     <>
                       <Badge tone={SHIFT_TONE[d.shiftStatus]}>{SHIFT_LABEL[d.shiftStatus] || d.shiftStatus}</Badge>
-                      <Badge tone={COMPLIANCE_TONE[d.complianceStatus]}>{COMPLIANCE_LABEL[d.complianceStatus] || d.complianceStatus}</Badge>
+                      <Badge tone={complianceState(d).tone}>{complianceState(d).label}</Badge>
                     </>
                   )}
               </div>
@@ -430,7 +437,7 @@ export function DriversListPage() {
         blank(d.phone),
         blank(d.email),
         SHIFT_LABEL[d.shiftStatus] || d.shiftStatus,
-        COMPLIANCE_LABEL[d.complianceStatus] || d.complianceStatus,
+        complianceState(d).label,
         d.nextExpiry ? `${d.nextExpiry.label} ${d.nextExpiry.date}` : "",
         d.openTrips,
         d.totalTrips,
@@ -553,9 +560,16 @@ export function DriversListPage() {
                         {d.archived
                           ? <Badge tone="neutral">Archived</Badge>
                           : <Badge tone={SHIFT_TONE[d.shiftStatus]}>{SHIFT_LABEL[d.shiftStatus] || d.shiftStatus}</Badge>}
+                        {/* Phones hide the Compliance column, so say it here. */}
+                        {!d.archived && (d.dispatchBlockers || []).length > 0 && <small className="dv-phone-block">Cannot dispatch</small>}
                       </td>
                       <td>
-                        {!d.archived && <Badge tone={COMPLIANCE_TONE[d.complianceStatus]}>{COMPLIANCE_LABEL[d.complianceStatus] || d.complianceStatus}</Badge>}
+                        {!d.archived && (
+                          <>
+                            <Badge tone={complianceState(d).tone}>{complianceState(d).label}</Badge>
+                            {complianceState(d).reason && <small className="dv-block-reason">{complianceState(d).reason}</small>}
+                          </>
+                        )}
                       </td>
                       <td>
                         {d.nextExpiry ? (

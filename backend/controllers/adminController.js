@@ -1884,6 +1884,92 @@ exports.updateTrackingVehicle = async (req, res) => {
   }
 };
 
+// Live compliance problems, worked out from current records on every request. The bell, the red banner and
+// the Alerts page all read this one list, so their counts agree.
+async function liveComplianceNotifications() {
+  // Compliance: trucks / trailers that may not go out, and drivers who may not be dispatched
+  // (same rules as dispatch). Covers MOT, insurance, road tax, PMI and serious defects.
+  const [fleetIdRows] = await db.query("SELECT id FROM vehicles");
+  const [trailerIdRows] = await db.query("SELECT id FROM trailers");
+  const [driverIdRows] = await db.query("SELECT id FROM drivers WHERE archived_at IS NULL");
+  const vehicleProblems = [...(await assetBlockers(db, "vehicle", fleetIdRows.map(r => r.id))).entries()];
+  const trailerProblems = [...(await assetBlockers(db, "trailer", trailerIdRows.map(r => r.id))).entries()];
+  const driverProblems = [...(await driverBlockers(db, driverIdRows.map(r => r.id))).entries()];
+  const [openJobRows] = await db.query(
+    `SELECT id, trip_code, vehicle_id, trailer_id, driver_id, planned_departure, dispatch_status, actual_departure
+     FROM trips WHERE deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`
+  );
+  const jobProblems = await jobComplianceIssues(db, openJobRows);
+  const todayKey = ukNowDateTimeKey().slice(0, 10);
+  const missedJobs = openJobRows.filter(r => ["planned", "loading"].includes(r.dispatch_status) && !r.actual_departure
+    && r.planned_departure && String(r.planned_departure).slice(0, 10) < todayKey);
+  const [uninvoicedRows] = await db.query(
+    `SELECT t.id, t.trip_code FROM trips t
+     WHERE t.deleted_at IS NULL AND t.dispatch_status='completed'
+       AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.trip_id=t.id AND i.deleted_at IS NULL)
+     ORDER BY t.id DESC`
+  );
+  const reasonKey = reasons => reasons.join("|").replace(/[^a-z0-9|]/gi, "").slice(0, 80);
+  return [
+    ...vehicleProblems.map(([id, item]) => ({
+      id: `legal-vehicle-${id}-${reasonKey(item.all)}`,
+      type: "danger",
+      title: `Not road-legal: ${item.registration}`,
+      body: `${item.all.join(", ")}. Do not dispatch until fixed.`,
+      link: "/admin/maintenance",
+      source: "Fleet compliance",
+      createdAt: null
+    })),
+    ...trailerProblems.map(([id, item]) => ({
+      id: `legal-trailer-${id}-${reasonKey(item.all)}`,
+      type: "danger",
+      title: `Trailer not road-legal: ${item.registration}`,
+      body: `${item.all.join(", ")}. Do not dispatch until fixed.`,
+      link: "/admin/maintenance",
+      source: "Fleet compliance",
+      createdAt: null
+    })),
+    ...(driverProblems.length ? [{
+      id: `driver-compliance-${driverProblems.length}-${reasonKey(driverProblems.map(([id]) => String(id)))}`,
+      type: "danger",
+      title: `${driverProblems.length} driver${driverProblems.length === 1 ? "" : "s"} cannot be dispatched`,
+      body: driverProblems.slice(0, 3).map(([, item]) => `${item.name}: ${item.all[0]}`).join(" · ") + (driverProblems.length > 3 ? " …" : ""),
+      link: "/admin/drivers",
+      source: "Driver compliance",
+      createdAt: null
+    }] : []),
+    ...openJobRows.filter(r => jobProblems.has(Number(r.id))).slice(0, 10).map(r => ({
+      id: `job-compliance-${r.id}-${reasonKey(jobProblems.get(Number(r.id)))}`,
+      type: "danger",
+      title: `Do not dispatch: ${r.trip_code}`,
+      body: jobProblems.get(Number(r.id)).join(" · "),
+      link: `/admin/jobs/${r.id}`,
+      source: "Dispatch compliance",
+      createdAt: null
+    })),
+    ...(missedJobs.length ? [{
+      id: `missed-jobs-${missedJobs.map(r => r.id).join("-").slice(0, 80)}`,
+      type: "warning",
+      title: `${missedJobs.length} job${missedJobs.length === 1 ? "" : "s"} missed the collection day`,
+      body: `${missedJobs.slice(0, 5).map(r => r.trip_code).join(", ")}${missedJobs.length > 5 ? "…" : ""} — still planned. Reschedule or cancel.`,
+      link: "/admin/jobs",
+      source: "Dispatch",
+      createdAt: null
+    }] : []),
+    ...(uninvoicedRows.length ? [{
+      id: `uninvoiced-${uninvoicedRows.map(r => r.id).join("-").slice(0, 80)}`,
+      type: "warning",
+      title: `${uninvoicedRows.length} completed job${uninvoicedRows.length === 1 ? "" : "s"} not invoiced`,
+      body: `${uninvoicedRows.slice(0, 5).map(r => r.trip_code).join(", ")}${uninvoicedRows.length > 5 ? "…" : ""}`,
+      link: "/admin/billing",
+      source: "Billing",
+      createdAt: null
+    }] : [])
+  ];
+}
+
+const ALERT_MODULE_BY_LINK = [["/admin/maintenance", "vehicles"], ["/admin/drivers", "drivers"], ["/admin/jobs", "trips"], ["/admin/billing", "billing"]];
+
 exports.getAlerts = async (req, res) => {
   try {
     await ensureDriverOpsSchema();
@@ -1944,7 +2030,24 @@ exports.getAlerts = async (req, res) => {
       resolutionNote: r.resolution_note || "",
       source: "Control room"
     }));
+    // Invoice alerts are for admins; the other compliance problems concern everyone who can open Alerts.
+    const complianceRows = (await liveComplianceNotifications())
+      .filter(item => item.source !== "Billing" || req.sessionUser?.role === "admin");
     const liveAlerts = [
+      ...complianceRows.map(item => ({
+        id: null,
+        code: item.id,
+        module: ALERT_MODULE_BY_LINK.find(([link]) => item.link.startsWith(link))?.[1] || "alerts",
+        title: item.title,
+        description: item.body,
+        tone: item.type,
+        severity: item.type === "danger" ? "critical" : "medium",
+        status: "open",
+        owner: item.source,
+        link: item.link,
+        created: "Live check",
+        source: item.source
+      })),
       ...failedRows.map(r => ({
         id: null,
         code: `FAILED-${r.id}`,
@@ -1992,14 +2095,14 @@ exports.getAlerts = async (req, res) => {
         "Every alert keeps context links so admins can jump back to the affected job or vehicle."
       ],
       stats: [
-        { label: "Total alerts", value: Number(counts.total) + liveAlerts.length, description: "Database alerts plus live driver feeds.", change: "Live control room", tone: "neutral" },
+        { label: "Total alerts", value: Number(counts.total) + liveAlerts.length, description: "Logged alerts plus live checks.", change: "Live control room", tone: "neutral" },
         { label: "Critical open", value: openCritical, description: "Immediate action required.", change: "Prioritise now", tone: openCritical ? "danger" : "success" },
         { label: "Watch queue", value: counts.watch, description: "Assigned items under active resolution.", change: "Owned work", tone: counts.watch ? "warning" : "success" },
         { label: "Resolved", value: counts.resolved, description: "Closed-loop alerts.", change: "Audit trail", tone: "success" }
       ],
       operations: [
-        { label: "Open queue", value: openAlerts.length, description: "Unresolved live and database alerts.", change: "Desk load", tone: openAlerts.length ? "warning" : "success" },
-        { label: "High severity", value: Number(counts.high), description: "High priority database alerts.", change: "Escalated", tone: counts.high ? "warning" : "success" },
+        { label: "Open queue", value: openAlerts.length, description: "Not resolved yet.", change: "Desk load", tone: openAlerts.length ? "warning" : "success" },
+        { label: "High severity", value: openAlerts.filter(item => item.severity === "high").length, description: "Open high priority alerts.", change: "Escalated", tone: openAlerts.some(item => item.severity === "high") ? "warning" : "success" },
         { label: "Assigned owners", value: persistedAlerts.filter(item => item.owner !== "Unassigned").length, description: "Alerts with named ownership.", change: "Accountable", tone: "success" },
         { label: "Closure rate", value: `${Number(counts.total) ? Math.round((Number(counts.resolved) / Number(counts.total)) * 100) : 0}%`, description: "Resolved share of database alerts.", change: "KPI", tone: Number(counts.resolved) ? "success" : "neutral" }
       ],
@@ -2809,85 +2912,7 @@ exports.getNotifications = async (req, res) => {
        ORDER BY created_at DESC LIMIT 6`
     );
 
-    // Compliance: trucks / trailers that may not go out, and drivers who may not be dispatched
-    // (same rules as dispatch). Covers MOT, insurance, road tax, PMI and serious defects.
-    const [fleetIdRows] = await db.query("SELECT id FROM vehicles");
-    const [trailerIdRows] = await db.query("SELECT id FROM trailers");
-    const [driverIdRows] = await db.query("SELECT id FROM drivers WHERE archived_at IS NULL");
-    const vehicleProblems = [...(await assetBlockers(db, "vehicle", fleetIdRows.map(r => r.id))).entries()];
-    const trailerProblems = [...(await assetBlockers(db, "trailer", trailerIdRows.map(r => r.id))).entries()];
-    const driverProblems = [...(await driverBlockers(db, driverIdRows.map(r => r.id))).entries()];
-    const [openJobRows] = await db.query(
-      `SELECT id, trip_code, vehicle_id, trailer_id, driver_id, planned_departure, dispatch_status, actual_departure
-       FROM trips WHERE deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`
-    );
-    const jobProblems = await jobComplianceIssues(db, openJobRows);
-    const todayKey = ukNowDateTimeKey().slice(0, 10);
-    const missedJobs = openJobRows.filter(r => ["planned", "loading"].includes(r.dispatch_status) && !r.actual_departure
-      && r.planned_departure && String(r.planned_departure).slice(0, 10) < todayKey);
-    const [uninvoicedRows] = await db.query(
-      `SELECT t.id, t.trip_code FROM trips t
-       WHERE t.deleted_at IS NULL AND t.dispatch_status='completed'
-         AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.trip_id=t.id AND i.deleted_at IS NULL)
-       ORDER BY t.id DESC`
-    );
-    const reasonKey = reasons => reasons.join("|").replace(/[^a-z0-9|]/gi, "").slice(0, 80);
-    const complianceNotifications = [
-      ...vehicleProblems.map(([id, item]) => ({
-        id: `legal-vehicle-${id}-${reasonKey(item.all)}`,
-        type: "danger",
-        title: `Not road-legal: ${item.registration}`,
-        body: `${item.all.join(", ")}. Do not dispatch until fixed.`,
-        link: "/admin/maintenance",
-        source: "Fleet compliance",
-        createdAt: null
-      })),
-      ...trailerProblems.map(([id, item]) => ({
-        id: `legal-trailer-${id}-${reasonKey(item.all)}`,
-        type: "danger",
-        title: `Trailer not road-legal: ${item.registration}`,
-        body: `${item.all.join(", ")}. Do not dispatch until fixed.`,
-        link: "/admin/maintenance",
-        source: "Fleet compliance",
-        createdAt: null
-      })),
-      ...(driverProblems.length ? [{
-        id: `driver-compliance-${driverProblems.length}-${reasonKey(driverProblems.map(([id]) => String(id)))}`,
-        type: "danger",
-        title: `${driverProblems.length} driver${driverProblems.length === 1 ? "" : "s"} cannot be dispatched`,
-        body: driverProblems.slice(0, 3).map(([, item]) => `${item.name}: ${item.all[0]}`).join(" · ") + (driverProblems.length > 3 ? " …" : ""),
-        link: "/admin/drivers",
-        source: "Driver compliance",
-        createdAt: null
-      }] : []),
-      ...openJobRows.filter(r => jobProblems.has(Number(r.id))).slice(0, 10).map(r => ({
-        id: `job-compliance-${r.id}-${reasonKey(jobProblems.get(Number(r.id)))}`,
-        type: "danger",
-        title: `Do not dispatch: ${r.trip_code}`,
-        body: jobProblems.get(Number(r.id)).join(" · "),
-        link: `/admin/jobs/${r.id}`,
-        source: "Dispatch compliance",
-        createdAt: null
-      })),
-      ...(missedJobs.length ? [{
-        id: `missed-jobs-${missedJobs.map(r => r.id).join("-").slice(0, 80)}`,
-        type: "warning",
-        title: `${missedJobs.length} job${missedJobs.length === 1 ? "" : "s"} missed the collection day`,
-        body: `${missedJobs.slice(0, 5).map(r => r.trip_code).join(", ")}${missedJobs.length > 5 ? "…" : ""} — still planned. Reschedule or cancel.`,
-        link: "/admin/jobs",
-        source: "Dispatch",
-        createdAt: null
-      }] : []),
-      ...(uninvoicedRows.length ? [{
-        id: `uninvoiced-${uninvoicedRows.map(r => r.id).join("-").slice(0, 80)}`,
-        type: "warning",
-        title: `${uninvoicedRows.length} completed job${uninvoicedRows.length === 1 ? "" : "s"} not invoiced`,
-        body: `${uninvoicedRows.slice(0, 5).map(r => r.trip_code).join(", ")}${uninvoicedRows.length > 5 ? "…" : ""}`,
-        link: "/admin/billing",
-        source: "Billing",
-        createdAt: null
-      }] : [])
-    ];
+    const complianceNotifications = await liveComplianceNotifications();
 
     const notifications = [
       ...complianceNotifications,
