@@ -481,12 +481,18 @@ function normalizeRoadTaxIntervalMonths(value) {
 
 // Same rule as backend utils/roadTax.js: UK road tax counts from the 1st of the month it is taxed and
 // ends on the last day of a month (6 months taxed 24 Dec -> 31 May). A renewal made while the old tax
-// still runs starts the month after the old tax ends.
+// still runs starts the month after the old tax ends, but only inside the DVLA renewal window (no earlier
+// than the month before the expiry month); an old expiry far ahead is ignored.
 function roadTaxExpiryKey(serviceDate, months, previousExpiry) {
   if (!/^\d{4}-\d{2}-\d{2}/.test(String(serviceDate || ""))) return "";
   const length = normalizeRoadTaxIntervalMonths(months);
-  const renewing = /^\d{4}-\d{2}-\d{2}/.test(String(previousExpiry || "")) && previousExpiry >= serviceDate;
-  const [year, month] = String(renewing ? previousExpiry : serviceDate).split("-").map(Number);
+  const taxed = String(serviceDate).slice(0, 10);
+  const previous = String(previousExpiry || "").slice(0, 10);
+  const windowStart = /^\d{4}-\d{2}-\d{2}$/.test(previous)
+    ? new Date(Date.UTC(Number(previous.slice(0, 4)), Number(previous.slice(5, 7)) - 2, 1)).toISOString().slice(0, 10)
+    : "";
+  const renewing = Boolean(windowStart) && previous >= taxed && taxed >= windowStart;
+  const [year, month] = (renewing ? previous : taxed).split("-").map(Number);
   const extraMonths = renewing ? length : length - 1;
   const end = new Date(Date.UTC(year, month - 1 + extraMonths + 1, 0));
   return end.toISOString().slice(0, 10);

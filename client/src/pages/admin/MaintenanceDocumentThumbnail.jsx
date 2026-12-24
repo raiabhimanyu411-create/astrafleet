@@ -2,6 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { getComplianceDocument, getMaintenanceDocument } from "../../api/maintenanceApi";
 
+// Decode a base64 data: URL in the page. fetch(dataUrl) is refused by the live CSP (connect-src has
+// no data:), which made every PDF thumbnail fall back to "Preview unavailable".
+function dataUrlBytes(dataUrl) {
+  const comma = dataUrl.indexOf(",");
+  const meta = dataUrl.slice(0, comma);
+  const body = dataUrl.slice(comma + 1);
+  if (!/;base64$/i.test(meta)) return new TextEncoder().encode(decodeURIComponent(body));
+  const binary = atob(body.replace(/\s/g, ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 export function MaintenanceDocumentThumbnail({ documentId, source = "maintenance_job", version, label, onOpen }) {
   const buttonRef = useRef(null);
   const [visible, setVisible] = useState(false);
@@ -42,9 +55,9 @@ export function MaintenanceDocumentThumbnail({ documentId, source = "maintenance
         const pdfjs = await import("pdfjs-dist/build/pdf.mjs");
         if (disposed) return;
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-        const bytes = new Uint8Array(await (await fetch(data, { signal: controller.signal })).arrayBuffer());
-        if (disposed) return;
-        pdfTask = pdfjs.getDocument({ data: bytes });
+        const bytes = dataUrlBytes(data);
+        // isEvalSupported: false keeps pdf.js inside the CSP (no script-src 'unsafe-eval').
+        pdfTask = pdfjs.getDocument({ data: bytes, isEvalSupported: false });
         // Password-protected documents still open via the normal paper viewer.
         pdfTask.onPassword = () => {
           if (!disposed) setStatus("Protected PDF · Click to open");
