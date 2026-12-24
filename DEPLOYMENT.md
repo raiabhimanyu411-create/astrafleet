@@ -74,10 +74,11 @@ records `uk_time_legacy_maintenance_v1` in `maintenance_data_migrations` so it n
 
 ### Driver chat without login (`SOCKET_LEGACY_DRIVER_JOIN`)
 
-The older driver app joins its chat room without sending its login token, so the server still allows
-token-less joins. That also means anyone who can reach the server could read a driver's chat. Once every
-driver phone runs an app build that sends its token, set `SOCKET_LEGACY_DRIVER_JOIN=false` and restart.
-Until then the backend logs a warning on every start.
+Driver chat rooms are joined only with a login token (the driver's own, or an employee with Drivers/Jobs
+access). Token-less joins are refused by default, so nobody can read a driver's chat without logging in.
+An old driver app build that sends no token still sends and reads chat through `/api/drivers/me/messages`,
+but gets no live push until it sends its token. `SOCKET_LEGACY_DRIVER_JOIN=true` re-opens token-less joins
+(unsafe; the backend logs a warning on every start) — remove it from the server env.
 
 ## Smoke tests
 

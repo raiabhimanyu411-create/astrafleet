@@ -559,6 +559,10 @@ async function syncMaintenanceSchema() {
   await addColumnIfMissing("maintenance_jobs", "completed_at", "DATETIME DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "service_date", "DATE DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "road_tax_interval_months", "INT DEFAULT NULL");
+  // Road tax: the expiry that was running when this payment was made, and an admin's correction of
+  // this payment's expiry. Both feed the DVLA chain in utils/roadTax.js.
+  await addColumnIfMissing("maintenance_jobs", "road_tax_prior_expiry", "DATE DEFAULT NULL");
+  await addColumnIfMissing("maintenance_jobs", "road_tax_expiry_override", "DATE DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "completed_mileage_km", "INT DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "next_due_mileage_km", "INT DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "bill_number", "VARCHAR(80) DEFAULT NULL");
@@ -1416,13 +1420,65 @@ async function alignInspectionJobFromLatestCompletion(vehicleId, serviceType, fa
 // Road tax expiry of every completed payment of one truck, each counted on from the one before it.
 async function roadTaxChainForVehicle(conn, vehicleId) {
   const [rows] = await conn.query(
-    `SELECT id, service_date, road_tax_interval_months FROM maintenance_jobs
+    `SELECT id, service_date, road_tax_interval_months, road_tax_prior_expiry, road_tax_expiry_override
+     FROM maintenance_jobs
      WHERE vehicle_id=? AND service_type='Road Tax' AND status='completed' AND service_date IS NOT NULL`,
     [vehicleId]
   );
-  const list = rows.map((row) => ({ ...row, service_date: rawDate(row.service_date) }));
+  const list = rows.map((row) => ({
+    ...row,
+    service_date: rawDate(row.service_date),
+    road_tax_prior_expiry: rawDate(row.road_tax_prior_expiry),
+    road_tax_expiry_override: rawDate(row.road_tax_expiry_override)
+  }));
   return { ...roadTaxExpiries(list), rows: list };
 }
+
+// The road tax a new payment runs on from: the truck's current expiry (which may have been typed by hand
+// before any payment was recorded). Only for the newest payment: a back-dated one must not borrow an
+// expiry that a later payment produced.
+async function roadTaxPriorExpiryFor(vehicleId, serviceDate, jobId) {
+  if (!vehicleId || !serviceDate) return null;
+  const [[later]] = await db.query(
+    `SELECT id FROM maintenance_jobs
+     WHERE vehicle_id=? AND service_type='Road Tax' AND status='completed' AND id<>?
+       AND service_date IS NOT NULL AND service_date>=?
+     LIMIT 1`,
+    [vehicleId, Number(jobId || 0), serviceDate]
+  );
+  if (later) return null;
+  const [[vehicle]] = await db.query(`SELECT road_tax_expiry FROM vehicles WHERE id=?`, [vehicleId]);
+  return rawDate(vehicle?.road_tax_expiry) || null;
+}
+
+// An admin typed a road tax expiry on the truck. Keep it as a correction of the newest payment so the
+// startup recount (and the next renewal) uses it instead of putting the counted date back.
+// Returns true when it was stored on a payment.
+async function applyRoadTaxCorrection(vehicleId, expiry) {
+  const key = rawDate(expiry);
+  if (!vehicleId || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  if (!schemaSyncPromise) schemaSyncPromise = syncMaintenanceSchema();
+  await schemaSyncPromise;
+  const [[latest]] = await db.query(
+    `SELECT id FROM maintenance_jobs
+     WHERE vehicle_id=? AND service_type='Road Tax' AND status='completed' AND service_date IS NOT NULL
+     ORDER BY service_date DESC, id DESC LIMIT 1`,
+    [vehicleId]
+  );
+  if (!latest) return false;
+  // When the typed date is what the count gives anyway, no correction is needed.
+  const { rows } = await roadTaxChainForVehicle(db, vehicleId);
+  const counted = roadTaxExpiries(rows.map((row) => (
+    Number(row.id) === Number(latest.id) ? { ...row, road_tax_expiry_override: null } : row
+  ))).byId.get(Number(latest.id));
+  await db.query(
+    `UPDATE maintenance_jobs SET road_tax_expiry_override=? WHERE id=?`,
+    [counted === key ? null : key, latest.id]
+  );
+  await alignRecurringJobFromLatestCompletion("vehicle", vehicleId, "Road Tax", key, latest.id);
+  return true;
+}
+exports.applyRoadTaxCorrection = applyRoadTaxCorrection;
 
 // Recount a truck's road tax history and write each payment's expiry to its history row.
 // Returns the expiry of the latest payment ("" when the truck has none).
@@ -1780,11 +1836,15 @@ async function applyCompletedMaintenance(job, completion = {}) {
     const [[vehicle]] = await db.query(`SELECT inspection_frequency_weeks FROM vehicles WHERE id=?`, [job.vehicle_id]);
     inspectionIntervalDays = Math.max(1, Number(vehicle?.inspection_frequency_weeks || 6)) * 7;
   }
+  const roadTaxPrior = !isTrailer && job.service_type === "Road Tax"
+    ? await roadTaxPriorExpiryFor(job.vehicle_id, serviceDate, job.id)
+    : null;
   const nextDueDate = completion.nextDueDate || calculateNextDueDate(
     job.service_type,
     serviceDate,
     job.road_tax_interval_months,
-    inspectionIntervalDays
+    inspectionIntervalDays,
+    roadTaxPrior
   ) || null;
   const completedMileageKm = completion.completedMileageKm || job.completed_mileage_km || null;
   const nextDueMileageKm = completion.nextDueMileageKm
@@ -1837,10 +1897,12 @@ async function applyCompletedMaintenance(job, completion = {}) {
      SET status='completed', final_cost_gbp=?, completion_notes=?, service_date=?, completed_mileage_km=?, next_due_mileage_km=?,
          bill_amount_gbp=COALESCE(?, bill_amount_gbp),
          road_tax_interval_months=CASE WHEN service_type='Road Tax' THEN ? ELSE road_tax_interval_months END,
+         road_tax_prior_expiry=CASE WHEN service_type='Road Tax' THEN ? ELSE road_tax_prior_expiry END,
+         road_tax_expiry_override=CASE WHEN service_type='Road Tax' THEN NULL ELSE road_tax_expiry_override END,
          completed_at=COALESCE(completed_at, NOW())
      WHERE id=?`,
     [finalCost, completionNotes, serviceDate, completedMileageKm, nextDueMileageKm, billAmountGbp,
-      normalizeRoadTaxIntervalMonths(job.road_tax_interval_months), job.id]
+      normalizeRoadTaxIntervalMonths(job.road_tax_interval_months), roadTaxPrior, job.id]
   );
   const historyTable = isTrailer ? "trailer_maintenance_records" : "maintenance_records";
   const historyAssetField = isTrailer ? "trailer_id" : "vehicle_id";
@@ -2207,7 +2269,8 @@ exports.getMaintenancePortal = async (_req, res) => {
              j.priority, j.status, j.notes, j.parts_required, j.completion_notes,
              j.completed_at, j.created_at, j.updated_at, j.service_date,
              DATE_FORMAT(j.document_submitted_at, '%Y-%m-%dT%H:%i:%sZ') AS document_submitted_at,
-             j.road_tax_interval_months, j.completed_mileage_km, j.next_due_mileage_km,
+             j.road_tax_interval_months, j.road_tax_prior_expiry, j.road_tax_expiry_override,
+             j.completed_mileage_km, j.next_due_mileage_km,
              j.bill_number, j.bill_date, j.bill_amount_gbp, j.bill_notes, j.bill_status,
              j.bill_approved_by, j.bill_approved_at, j.bill_payment_status,
              j.vendor_invoice_ref, j.recurrence_source_job_id,
@@ -2391,10 +2454,18 @@ exports.getMaintenancePortal = async (_req, res) => {
     // Road tax expiry depends on the payment before it (a renewal runs on from the old tax), so count
     // each truck's payments in order once.
     const roadTaxByVehicle = new Map();
+    const jobRowById = new Map(jobRows.map((row) => [Number(row.id), row]));
     for (const job of jobs) {
       if (job.serviceType !== "Road Tax" || job.status !== "completed" || job.assetType === "trailer" || !job.serviceDateRaw) continue;
       const list = roadTaxByVehicle.get(job.vehicleId) || [];
-      list.push({ id: job.id, service_date: job.serviceDateRaw, road_tax_interval_months: job.roadTaxIntervalMonths });
+      const source = jobRowById.get(Number(job.id));
+      list.push({
+        id: job.id,
+        service_date: job.serviceDateRaw,
+        road_tax_interval_months: job.roadTaxIntervalMonths,
+        road_tax_prior_expiry: rawDate(source?.road_tax_prior_expiry),
+        road_tax_expiry_override: rawDate(source?.road_tax_expiry_override)
+      });
       roadTaxByVehicle.set(job.vehicleId, list);
     }
     const roadTaxExpiryByJob = new Map();

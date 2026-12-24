@@ -946,6 +946,10 @@ exports.updateVehicle = async (req, res) => {
       ]
     );
 
+    // A corrected road tax date must survive the maintenance recount on restart.
+    if (road_tax_expiry && String(road_tax_expiry).slice(0, 10) !== rawDate(existing.road_tax_expiry)) {
+      await require("./maintenanceController").applyRoadTaxCorrection(id, road_tax_expiry);
+    }
     const [[updated]] = await db.query(`SELECT * FROM vehicles WHERE id = ?`, [id]);
     await logActivity(req, {
       module: "vehicles",
@@ -1168,6 +1172,9 @@ exports.addMaintenance = async (req, res) => {
         if (dateBlock) return res.status(dateBlock.status).json({ ...dateBlock.body, field: "next_due_date" });
       }
       await db.query(`UPDATE vehicles SET ${dueColumn}=? WHERE id=?`, [next_due_date, id]);
+      if (dueColumn === "road_tax_expiry") {
+        await require("./maintenanceController").applyRoadTaxCorrection(id, next_due_date);
+      }
     }
     const [result] = await db.query(
       `INSERT INTO maintenance_records (vehicle_id, service_date, service_type, description, cost_gbp, mileage, next_due_date, garage_name)

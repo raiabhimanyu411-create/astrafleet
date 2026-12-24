@@ -47,21 +47,24 @@ async function canJoinAdminRoom(socket, room) {
   return hasModule(await socketUser(socket), ROOM_MODULES[room]);
 }
 
-// Driver rooms carry one driver's chat and job events.
-// The installed mobile app connects without a token, so token-less joins stay
-// allowed until SOCKET_LEGACY_DRIVER_JOIN=false (set it once every phone runs a
-// build that sends its token).
+// Driver rooms carry one driver's chat and job events, so a join needs the driver's own login
+// (or an employee with Drivers/Jobs access). Token-less joins from the old driver app build are
+// refused unless SOCKET_LEGACY_DRIVER_JOIN=true is set on purpose: without a token anyone who can
+// reach the server could read a driver's chat. Chat itself still works over the logged-in
+// /api/drivers/me/messages calls; only the live push in the old app needs the token.
+const LEGACY_DRIVER_JOIN = process.env.SOCKET_LEGACY_DRIVER_JOIN === "true";
+
 async function canJoinDriverRoom(socket, driverId) {
-  if (!socketToken(socket)) return process.env.SOCKET_LEGACY_DRIVER_JOIN !== "false";
+  if (!socketToken(socket)) return LEGACY_DRIVER_JOIN;
   const user = await socketUser(socket);
   if (!user?.active) return false;
   if (user.role === "driver") return Number(user.driverId) === Number(driverId);
   return hasModule(user, ["drivers", "jobs"]);
 }
 
-if (process.env.SOCKET_LEGACY_DRIVER_JOIN !== "false") {
-  console.warn("[Realtime] SOCKET_LEGACY_DRIVER_JOIN is on: driver chat rooms can be joined without a login. "
-    + "Set SOCKET_LEGACY_DRIVER_JOIN=false once every driver phone runs an app build that sends its login token.");
+if (LEGACY_DRIVER_JOIN) {
+  console.warn("[Realtime] SOCKET_LEGACY_DRIVER_JOIN=true: driver chat rooms can be joined WITHOUT a login. "
+    + "Remove it (or set false) once every driver phone runs an app build that sends its login token.");
 }
 
 module.exports = { ROOM_MODULES, canJoinAdminRoom, canJoinDriverRoom };

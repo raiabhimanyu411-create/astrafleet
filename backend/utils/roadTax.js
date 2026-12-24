@@ -26,19 +26,32 @@ function lastDayOfMonth(key, offset) {
   return end.toISOString().slice(0, 10);
 }
 
+// First day of the month `offset` months after the month of `key`.
+function firstDayOfMonth(key, offset) {
+  const [y, m] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + offset, 1)).toISOString().slice(0, 10);
+}
+
 // serviceDate: the day the vehicle was taxed. previousExpiry: when the tax it replaces ends, if known.
+// A payment only runs on from the old tax when it is a real renewal: made before the old tax ends and
+// no earlier than the month before its expiry month (DVLA sells a renewal only then). An old expiry far
+// in the future (e.g. a wrong date typed by hand) is ignored and the payment counts as a new tax.
 function roadTaxExpiry(serviceDate, months, previousExpiry = null) {
   const taxed = dateKey(serviceDate);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(taxed)) return "";
   const length = normaliseRoadTaxMonths(months);
   const previous = dateKey(previousExpiry);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(previous) && previous >= taxed) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(previous) && previous >= taxed && taxed >= firstDayOfMonth(previous, -1)) {
     return lastDayOfMonth(previous, length);
   }
   return lastDayOfMonth(taxed, length - 1);
 }
 
-// rows: completed road tax payments of ONE vehicle, any order: { id, service_date, road_tax_interval_months }.
+// rows: completed road tax payments of ONE vehicle, any order:
+//   { id, service_date, road_tax_interval_months, road_tax_prior_expiry?, road_tax_expiry_override? }
+// road_tax_prior_expiry: the tax that was running when this payment was made (saved at payment time,
+//   so a first renewal also runs on from an expiry that was typed by hand before any payment).
+// road_tax_expiry_override: an admin's correction of this payment's expiry; it wins over the count.
 // Each payment's expiry depends on the one before it. Returns Map(id -> expiry) and the latest expiry.
 function roadTaxExpiries(rows) {
   const sorted = [...rows]
@@ -47,7 +60,12 @@ function roadTaxExpiries(rows) {
   const byId = new Map();
   let latest = null;
   for (const row of sorted) {
-    latest = roadTaxExpiry(row.service_date, row.road_tax_interval_months, latest);
+    const prior = dateKey(row.road_tax_prior_expiry);
+    const previous = [dateKey(latest), prior].filter(Boolean).sort().pop() || null;
+    const override = dateKey(row.road_tax_expiry_override);
+    latest = /^\d{4}-\d{2}-\d{2}$/.test(override)
+      ? override
+      : roadTaxExpiry(row.service_date, row.road_tax_interval_months, previous);
     byId.set(Number(row.id), latest);
   }
   return { byId, latest };
