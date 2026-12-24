@@ -2498,6 +2498,11 @@ exports.getMaintenancePortal = async (_req, res) => {
       if (type === "Full Service") {
         return dueFromCompletedJob(latestServiceByVehicleAndType.get(`${vehicle.id}:Full Service`), type);
       }
+      // No road tax payment recorded yet: show the expiry typed on the truck (the one dispatch checks
+      // and the next payment runs on from), not a blank.
+      if (type === "Road Tax" && !latestServiceByVehicleAndType.get(`${vehicle.id}:${type}`)) {
+        return rawDate(vehicle.road_tax_expiry);
+      }
       return dueFromCompletedJob(
         latestServiceByVehicleAndType.get(`${vehicle.id}:${type}`),
         type,
