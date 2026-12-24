@@ -4173,3 +4173,8 @@
   .schedule-week-summary > div:first-child { min-width: 0; }
   .schedule-week-summary-list { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
 }
+
+/* Schedule grid: readable dates and event buttons that are easy to hit */
+body .maintenance-page-shell .excel-date-head span,
+body .maintenance-page-shell .maintenance-summary-card.danger span { font-size: 12px; }
+body .maintenance-page-shell .excel-event-chip { min-height: 28px; padding-left: 3px; padding-right: 3px; font-size: 11.5px; line-height: 1.2; }

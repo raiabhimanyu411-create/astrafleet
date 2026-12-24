@@ -208,6 +208,8 @@ export function VehicleFormPage() {
                 </Field>
                 <Field label="Vehicle type" required error={errors.truck_type}>
                   <select className="af-select" value={fields.truck_type} name="truck_type" onChange={e => set("truck_type", e.target.value)} required>
+                    {/* A type saved earlier or by CSV may not be in the list; show it instead of a wrong one. */}
+                    {fields.truck_type && !TRUCK_TYPES.includes(fields.truck_type) && <option value={fields.truck_type}>{fields.truck_type}</option>}
                     {TRUCK_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </Field>

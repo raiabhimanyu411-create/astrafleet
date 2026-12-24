@@ -10507,3 +10507,30 @@ body .panel-shell.driver-panel-shell .panel-main .driver-next-actions > :is(.af-
   .driver-next-step { flex-direction: column; align-items: stretch; }
   .driver-next-actions > * { flex: 1; justify-content: center; }
 }
+
+/* Job detail: "More" menu */
+.job-more { position: relative; }
+.job-more-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 160px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14); }
+.job-more-list button { display: block; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--danger); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.job-more-list button:hover, .job-more-list button:focus-visible { background: #f4f6f8; }
+
+/* Driver profile */
+.driver-blocker-list { margin: 0; padding-left: 18px; line-height: 1.7; }
+.driver-doc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.driver-doc { display: grid; gap: 4px; justify-items: start; align-content: start; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.driver-doc small { color: var(--subtle); }
+.driver-trip-list { margin: 0; padding: 0; list-style: none; }
+.driver-trip-list li { display: grid; grid-template-columns: minmax(130px, 1fr) 120px minmax(0, 2fr) 90px auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.driver-trip-link { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+@media (max-width: 760px) {
+  .driver-trip-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .driver-trip-list li > :nth-child(3) { grid-column: 1 / -1; }
+}
+
+/* Phones: the critical banner keeps to a short strip above the page */
+@media (max-width: 640px) {
+  .af-page-alerts .af-flash { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; padding: 6px 10px; }
+  .af-page-alerts .af-flash-actions { grid-column: auto; }
+  .af-page-alerts .af-flash-copy p { display: none; }
+  .af-page-alerts .af-flash-copy strong { font-size: 13px; line-height: 1.3; }
+}

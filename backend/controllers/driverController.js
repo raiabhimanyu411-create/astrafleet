@@ -2023,13 +2023,13 @@ exports.getDriverById = async (req, res) => {
     const [trips] = await db.query(
       `SELECT t.id, t.trip_code, t.dispatch_status, t.priority_level,
               t.planned_departure, t.actual_departure, t.actual_arrival, t.freight_amount_gbp,
-              r.origin_hub, r.destination_hub,
+              COALESCE(r.origin_hub, t.pickup_address) AS origin_hub, COALESCE(r.destination_hub, t.drop_address) AS destination_hub,
               v.registration_number
        FROM trips t
        LEFT JOIN routes   r ON t.route_id  = r.id
        LEFT JOIN vehicles v ON t.vehicle_id = v.id
-       WHERE t.driver_id = ?
-       ORDER BY t.created_at DESC LIMIT 20`, [id]
+       WHERE t.driver_id = ? AND t.deleted_at IS NULL
+       ORDER BY COALESCE(t.planned_departure, t.created_at) DESC LIMIT 20`, [id]
     );
 
     const [shifts] = await db.query(
@@ -2040,8 +2040,13 @@ exports.getDriverById = async (req, res) => {
     const dispatchTone   = { active: "success", loading: "warning", blocked: "danger", planned: "neutral", completed: "neutral" };
     const verifyTone     = { valid: "success", expiring: "warning", expired: "danger", pending: "neutral" };
 
+    // Same check dispatch uses, so this page never says a driver is fine when dispatch would refuse them.
+    const dispatchBlockers = d.archived_at ? [] : (await driverBlockers(db, [d.id])).get(Number(d.id))?.all || [];
+
     res.json({
       id: d.id,
+      archived: Boolean(d.archived_at),
+      dispatchBlockers,
       employeeCode: d.employee_code,
       fullName: d.full_name,
       phone: d.phone,

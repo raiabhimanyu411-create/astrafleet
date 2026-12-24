@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { updateAlertStatus } from "../../api/adminApi";
 import { StateNotice } from "../../components/StateNotice";
+import { statusLabel, toneForCount } from "../../components/StatusChip";
 import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
@@ -51,6 +52,18 @@ export function AdminAlertsPage() {
         .some(value => value.toLowerCase().includes(q));
     });
   }, [data, module, search, severity, status]);
+
+  // Four counts, each one a filter for the list below, counted from the same rows the list shows.
+  const alertStats = useMemo(() => {
+    const rows = data?.allAlerts || [];
+    const count = test => rows.filter(test).length;
+    return [
+      { label: "Critical", value: count(item => item.severity === "critical" && item.status === "open"), description: "Fix these first", tone: "danger", severity: "critical", status: "open" },
+      { label: "Open", value: count(item => item.status === "open"), description: "Nobody has closed these yet", tone: "warning", severity: "", status: "open" },
+      { label: "Being handled", value: count(item => item.status === "watch"), description: "Assigned to someone", tone: "warning", severity: "", status: "watch" },
+      { label: "Resolved", value: count(item => item.status === "resolved"), description: "Closed with a note", tone: "success", severity: "", status: "resolved" }
+    ];
+  }, [data]);
 
   const hasFilters = Boolean(search || severity || status || module);
   const selectedAlert = allAlerts.find(item => `${item.code}-${item.status}` === selectedAlertKey) || allAlerts[0] || null;
@@ -106,7 +119,8 @@ export function AdminAlertsPage() {
   return (
     <AdminWorkspaceLayout
       badge={data?.header?.badge || "Control room alerts"}
-      title={data?.header?.title || "Delay, breakdown and compliance escalations"}
+      title="Alerts"
+      hideHeaderIntro
       description={
         data?.header?.description ||
         "A dedicated admin view for delay, breakdown, compliance breach, and reassignment escalations."
@@ -129,18 +143,13 @@ export function AdminAlertsPage() {
       )}
 
       <section className="alerts-command-strip" aria-label="Alert operations summary">
-        {[...(data?.stats || []), ...(data?.operations || [])].map(item => (
+        {alertStats.map(item => (
           <button
-            className={`alerts-command-item ${item.tone}`}
+            className={`alerts-command-item ${toneForCount(item.value, item.tone)}`}
             key={item.label}
             type="button"
-            onClick={() => {
-              if (item.label === "Critical open") setSeverity("critical");
-              if (["Watch queue"].includes(item.label)) setStatus("watch");
-              if (item.label === "Resolved") setStatus("resolved");
-              if (item.label === "Open queue") setStatus("open");
-              if (item.label === "High severity") setSeverity("high");
-            }}
+            aria-pressed={severity === item.severity && status === item.status}
+            onClick={() => { setSeverity(item.severity); setStatus(item.status); }}
           >
             <span>{item.label}</span>
             <strong>{item.value}</strong>
@@ -186,8 +195,8 @@ export function AdminAlertsPage() {
         <article className="content-card alerts-register-panel">
           <div className="section-head">
             <div>
-              <span className="card-label">Unified alert queue</span>
-              <h2>Operational incidents and exceptions</h2>
+              <span className="card-label">Problems to fix</span>
+              <h2>Alert list</h2>
             </div>
             <StatusPill tone="neutral">{allAlerts.length} visible</StatusPill>
           </div>
@@ -200,7 +209,7 @@ export function AdminAlertsPage() {
                   <span className="alerts-register-copy">
                     <span><strong>{item.title}</strong><StatusPill tone={item.tone}>{item.severity}</StatusPill></span>
                     <small>{item.description}</small>
-                    <span className="alert-meta-strip">{!item.link && <span>{item.code}</span>}<span>{item.module}</span><span>{item.owner}</span></span>
+                    <span className="alert-meta-strip">{!item.link && <span>{item.code}</span>}<span>{statusLabel(item.module)}</span><span>{item.owner}</span></span>
                   </span>
                   <span className="alerts-register-state"><StatusPill tone={item.status === "resolved" ? "success" : item.status === "watch" ? "warning" : "danger"}>{item.status}</StatusPill><small>{item.created}</small></span>
                 </button>
@@ -214,13 +223,13 @@ export function AdminAlertsPage() {
           {selectedAlert ? (
             <>
               <div className="section-head">
-                <div><span className="card-label">Incident inspector</span><h2>{selectedAlert.link ? selectedAlert.source : selectedAlert.code}</h2></div>
+                <div><span className="card-label">Selected alert</span><h2>{selectedAlert.link ? selectedAlert.source : selectedAlert.code}</h2></div>
                 <StatusPill tone={selectedAlert.tone}>{selectedAlert.severity}</StatusPill>
               </div>
               <div className="alerts-inspector-heading"><h3>{selectedAlert.title}</h3><p>{selectedAlert.description}</p></div>
               <dl className="alerts-inspector-facts">
-                <div><dt>Status</dt><dd>{selectedAlert.status}</dd></div>
-                <div><dt>Module</dt><dd>{selectedAlert.module}</dd></div>
+                <div><dt>Status</dt><dd>{statusLabel(selectedAlert.status)}</dd></div>
+                <div><dt>Module</dt><dd>{statusLabel(selectedAlert.module)}</dd></div>
                 <div><dt>Source</dt><dd>{selectedAlert.source}</dd></div>
                 <div><dt>Created</dt><dd>{selectedAlert.created}</dd></div>
                 <div><dt>Owner</dt><dd>{selectedAlert.owner}</dd></div>

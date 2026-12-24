@@ -47,8 +47,20 @@ export function statusTone(status, fallback = "neutral") {
   return TONES.has(fallback) ? fallback : "neutral";
 }
 
+// A count or amount of nothing is not a problem: "£0.00 overdue" must not be red.
+export function toneForCount(value, tone = "neutral") {
+  return Number(String(value ?? "").replace(/[£,%\s]/g, "")) === 0 ? "neutral" : tone || "neutral";
+}
+
+// Stored status words ("in_transit", "active") read as labels: "In transit", "Active".
+export function statusLabel(text) {
+  if (typeof text !== "string" || !/^[a-z]/.test(text)) return text;
+  const words = /^[a-z]+(_[a-z]+)+$/.test(text) ? text.replaceAll("_", " ") : text;
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export function StatusChip({ status, tone, className = "status-pill", children }) {
   const label = children ?? status;
   const resolved = statusTone(typeof label === "string" ? label : status, tone);
-  return <span className={`${className} ${resolved}`}>{label}</span>;
+  return <span className={`${className} ${resolved}`}>{statusLabel(label)}</span>;
 }

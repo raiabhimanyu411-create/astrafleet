@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { deleteInvoice, updateInvoiceStatus } from "../../api/adminApi";
 import { DeleteReasonModal } from "../../components/DeleteReasonModal";
 import { StateNotice } from "../../components/StateNotice";
+import { toneForCount } from "../../components/StatusChip";
 import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
@@ -152,7 +153,8 @@ export function AdminBillingPage() {
   return (
     <AdminWorkspaceLayout
       badge={data?.header?.badge || "Invoicing & billing"}
-      title="Invoices"
+      title="Billing"
+      hideHeaderIntro
       description="Create invoices, check proof of delivery and see what customers still owe."
       highlights={[]}
       className="billing-page-shell"
@@ -176,7 +178,7 @@ export function AdminBillingPage() {
 
       <section className="billing-command-strip" aria-label="Billing summary">
         {[...(data?.amountSummary || []), ...workflow].map(item => (
-          <button className={`billing-command-item ${item.tone}`} key={item.label} type="button" onClick={() => {
+          <button className={`billing-command-item ${toneForCount(item.value, item.tone)}`} key={item.label} type="button" onClick={() => {
             setQueue("");
             if (item.label === "Draft") setStatus("draft");
             if (item.label === "Ready to send") { setStatus(""); setPod(""); setQueue("ready"); }

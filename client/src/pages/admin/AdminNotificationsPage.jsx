@@ -5,15 +5,16 @@ export function AdminNotificationsPage() {
   return (
     <AdminWorkspaceLayout
       badge="Notifications"
-      title="Operations notification centre"
+      title="Notifications"
+      hideHeaderIntro
       description="Review active employee approvals, failed deliveries, defects, overdue invoices, and stale GPS pings."
       highlights={[]}
       className="notifications-page-shell"
     >
       <NotificationCenter
         fetchUrl="/api/admin/notifications"
-        title="Admin notification inbox"
-        eyebrow="Admin alerts"
+        title="Inbox"
+        eyebrow="Notifications"
         emptyBody="No active admin alerts are pending right now."
       />
     </AdminWorkspaceLayout>

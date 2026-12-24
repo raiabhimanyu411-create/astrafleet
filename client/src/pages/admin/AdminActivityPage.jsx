@@ -209,7 +209,8 @@ export function AdminActivityPage() {
   return (
     <AdminWorkspaceLayout
       badge="Activity report"
-      title="Who did what"
+      title="Activity report"
+      hideHeaderIntro
       description="Track logins, created records, updates, deletes, and deletion reasons across assigned panels."
       highlights={[
         "Every employee login is timestamped",

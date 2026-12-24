@@ -153,6 +153,37 @@ function RouteProgressCard({ points, events }) {
   );
 }
 
+// Block, cancel and delete sit behind "More", away from Edit, so none is pressed by mistake.
+function JobMoreMenu({ actions }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = event => {
+      if (event.type === "keydown" ? event.key === "Escape" : !ref.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  if (!actions.length) return null;
+  return (
+    <div className="job-more" ref={ref}>
+      <button className="header-action-button" type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>More ▾</button>
+      {open && (
+        <div className="job-more-list">
+          {actions.map(action => (
+            <button key={action.label} type="button" onClick={() => { setOpen(false); action.run(); }}>{action.label}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function JobDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -293,21 +324,13 @@ export function JobDetailPage() {
               <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${id}/edit`)}>
                 Edit job
               </button>
-              {canBlock && !showBlockInput && (
-                <button className="header-action-button danger" type="button" onClick={() => setShowBlockInput(true)}>
-                  Block job
-                </button>
-              )}
-              {data.status === "planned" && (
-                <button className="header-action-button danger" type="button" onClick={() => setShowCancelModal(true)}>
-                  Cancel job
-                </button>
-              )}
-              {!["loading", "active"].includes(data.status) && (
-                <button className="header-action-button danger" type="button" onClick={() => setShowDeleteModal(true)}>
-                  Delete job
-                </button>
-              )}
+              <JobMoreMenu
+                actions={[
+                  canBlock && !showBlockInput && { label: "Block job", run: () => setShowBlockInput(true) },
+                  data.status === "planned" && { label: "Cancel job", run: () => setShowCancelModal(true) },
+                  !["loading", "active"].includes(data.status) && { label: "Delete job", run: () => setShowDeleteModal(true) }
+                ].filter(Boolean)}
+              />
             </div>
           )}
         </div>

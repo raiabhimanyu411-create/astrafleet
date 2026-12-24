@@ -257,3 +257,14 @@
 
 /* Compact page title (pages with their own toolbar): same size as the full header's title. */
 .panel-header h1.panel-title-compact { margin: 0; font-size: 20px; line-height: 1.25; }
+
+/* Small laptops: tighter menu rows so Settings is reachable without scrolling the menu */
+@media (min-width: 901px) and (max-height: 960px) {
+  .panel-shell .panel-sidebar { padding-top: 8px; padding-bottom: 8px; }
+  .panel-sidebar .brand-stack { margin-bottom: 2px; padding-bottom: 8px; }
+  .panel-sidebar .sidebar-account { margin-top: 8px; padding: 6px 10px; }
+  .panel-sidebar .sidebar-nav { gap: 0; }
+  .panel-sidebar .sidebar-nav a { padding-top: 5px; padding-bottom: 5px; }
+  .panel-sidebar .sidebar-group-label { margin: 6px 12px 2px; }
+  .panel-sidebar .sidebar-footer { display: none; }
+}
