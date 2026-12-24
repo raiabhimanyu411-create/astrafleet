@@ -7,6 +7,7 @@ const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const { dateFieldError, optionalMoney, ukDaysUntil, ukDisplayDate } = require("../utils/maintenanceDates");
 const { extractDocumentFields } = require("../utils/documentExtraction");
 const { settingNumber } = require("./settingsController");
+const { roadTaxExpiry, roadTaxExpiries } = require("../utils/roadTax");
 
 const INSPECTION_INTERVAL_DAYS = 42;
 const DEFAULT_ROAD_TAX_INTERVAL_MONTHS = 6;
@@ -59,6 +60,28 @@ async function addUniqueIndexIfMissing(table, indexName, columns) {
   const [rows] = await db.query(`SHOW INDEX FROM ${table} WHERE Key_name=?`, [indexName]);
   if (rows.length > 0) return;
   await db.query(`CREATE UNIQUE INDEX ${indexName} ON ${table} (${columns.join(", ")})`);
+}
+
+// A repair cannot be done before its defect was reported. Returns a { field, message } body or null.
+async function repairDateIssue(defectId, serviceDate) {
+  if (!defectId || !serviceDate) return null;
+  const [[defect]] = await db.query("SELECT DATE(reported_at) AS reported FROM defect_reports WHERE id=?", [defectId]);
+  const reported = defect?.reported ? String(defect.reported).slice(0, 10) : "";
+  if (reported && String(serviceDate).slice(0, 10) < reported) {
+    return { field: "service_date", message: `The repair date is before the defect was reported (${reported}). Enter the day the repair was done.` };
+  }
+  return null;
+}
+
+// Plain lookup index. Skipped when the table or a column is missing (older installs add them later).
+async function addIndexIfMissing(table, indexName, columns) {
+  const [rows] = await db.query(`SHOW INDEX FROM ${table} WHERE Key_name=?`, [indexName]);
+  if (rows.length > 0) return;
+  for (const column of columns) {
+    const [found] = await db.query(`SHOW COLUMNS FROM ${table} LIKE ?`, [column]);
+    if (found.length === 0) return;
+  }
+  await db.query(`CREATE INDEX ${indexName} ON ${table} (${columns.join(", ")})`);
 }
 
 async function duplicateGroupCount(table, identityColumns, whereClause = "1=1") {
@@ -277,6 +300,11 @@ async function verifyAndRepairMaintenanceIntegrity() {
   await addUniqueIndexIfMissing("trailer_inspections", "uniq_trailer_inspection_event", ["trailer_id", "inspection_type", "inspection_date"]);
   await addUniqueIndexIfMissing("maintenance_records", "uniq_vehicle_maintenance_event", ["vehicle_id", "service_type", "service_date"]);
   await addUniqueIndexIfMissing("trailer_maintenance_records", "uniq_trailer_maintenance_event", ["trailer_id", "service_type", "service_date"]);
+  // The maintenance page and dispatch checks look up each truck's / trailer's jobs by type. Without these
+  // every trailer scanned the whole jobs table (0.35 s per page load on 200 trucks and 80 trailers).
+  await addIndexIfMissing("maintenance_jobs", "idx_mj_vehicle_type", ["vehicle_id", "service_type", "status"]);
+  await addIndexIfMissing("maintenance_jobs", "idx_mj_trailer_type", ["trailer_id", "service_type", "status"]);
+  await addIndexIfMissing("defect_reports", "idx_defect_trailer", ["trailer_id"]);
 
   const [[openGroups]] = await db.query(`
     SELECT COUNT(*) AS count FROM (
@@ -722,46 +750,23 @@ async function syncMaintenanceSchema() {
 
   // Road Tax may be six or twelve months per vehicle/completion. Preserve a
   // valid saved choice; only legacy null/invalid values fall back to six.
+  // Expiry follows the DVLA month rule in utils/roadTax.js: an open item with a
+  // taxed date ends on the last day of its final month. Completed payments,
+  // their history rows and vehicles.road_tax_expiry are recounted per truck by
+  // the startup reconciliation (alignRecurringJobFromLatestCompletion), because
+  // a renewal runs on from the tax before it and SQL alone cannot chain that.
   await db.query(`
     UPDATE maintenance_jobs
     SET road_tax_interval_months=CASE WHEN road_tax_interval_months=12 THEN 12 ELSE 6 END,
         due_date=CASE
           WHEN status != 'completed' AND service_date IS NOT NULL
-            THEN DATE_ADD(service_date, INTERVAL (CASE WHEN road_tax_interval_months=12 THEN 12 ELSE 6 END) MONTH)
+            THEN LAST_DAY(DATE_ADD(service_date, INTERVAL (CASE WHEN road_tax_interval_months=12 THEN 11 ELSE 5 END) MONTH))
           ELSE due_date
         END
     WHERE service_type='Road Tax'
       AND (road_tax_interval_months IS NULL OR road_tax_interval_months NOT IN (6,12)
         OR (status != 'completed' AND service_date IS NOT NULL
-          AND due_date != DATE_ADD(service_date, INTERVAL (CASE WHEN road_tax_interval_months=12 THEN 12 ELSE 6 END) MONTH)))
-  `);
-  await db.query(`
-    UPDATE maintenance_records mr
-    LEFT JOIN maintenance_jobs j
-      ON j.vehicle_id=mr.vehicle_id AND j.service_type='Road Tax'
-     AND j.status='completed' AND j.service_date=mr.service_date
-    SET mr.next_due_date=DATE_ADD(
-      mr.service_date,
-      INTERVAL (CASE WHEN j.road_tax_interval_months=12 THEN 12 ELSE 6 END) MONTH
-    )
-    WHERE mr.service_type IN ('Road Tax','road_tax') AND mr.service_date IS NOT NULL
-  `);
-  await db.query(`
-    UPDATE vehicles v
-    JOIN (
-      SELECT j.vehicle_id, j.service_date,
-             CASE WHEN j.road_tax_interval_months=12 THEN 12 ELSE 6 END AS interval_months
-      FROM maintenance_jobs j
-      WHERE j.id=(
-        SELECT latest.id FROM maintenance_jobs latest
-        WHERE latest.vehicle_id=j.vehicle_id AND latest.service_type='Road Tax'
-          AND latest.status='completed' AND latest.service_date IS NOT NULL
-        ORDER BY latest.service_date DESC, latest.id DESC LIMIT 1
-      )
-    ) tax ON tax.vehicle_id=v.id
-    SET v.road_tax_expiry=DATE_ADD(tax.service_date, INTERVAL tax.interval_months MONTH)
-    WHERE v.road_tax_expiry IS NULL
-       OR v.road_tax_expiry != DATE_ADD(tax.service_date, INTERVAL tax.interval_months MONTH)
+          AND due_date != LAST_DAY(DATE_ADD(service_date, INTERVAL (CASE WHEN road_tax_interval_months=12 THEN 11 ELSE 5 END) MONTH))))
   `);
 
   // Inspection frequency is counted by inclusive ISO-week buckets: the week
@@ -971,9 +976,16 @@ function calendarDate(value) {
   return new Date(value);
 }
 
+// Formatters are built once: toLocaleString with options builds a new one on every call, which took
+// ~2.5 s of each maintenance page load on a 200-truck fleet.
+const DATE_LABEL_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+const MONEY_FORMAT = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const NUMBER_FORMAT = new Intl.NumberFormat("en-GB");
+const fmtNumber = (value) => NUMBER_FORMAT.format(value);
+
 function fmtDate(d) {
   if (!d) return "-";
-  return calendarDate(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  return DATE_LABEL_FORMAT.format(calendarDate(d));
 }
 
 function daysUntil(dateStr) {
@@ -1074,10 +1086,12 @@ function planCodeForType(type) {
   }[type] || null;
 }
 
-function calculateNextDueDate(serviceType, serviceDate, roadTaxIntervalMonths, inspectionIntervalDays = INSPECTION_INTERVAL_DAYS) {
+// previousRoadTaxExpiry: when the tax being renewed ends (see utils/roadTax.js). Without it a road tax
+// payment counts as a new tax from the 1st of its month.
+function calculateNextDueDate(serviceType, serviceDate, roadTaxIntervalMonths, inspectionIntervalDays = INSPECTION_INTERVAL_DAYS, previousRoadTaxExpiry = null) {
   if (!serviceType || !serviceDate) return "";
   if (serviceType === "Road Tax") {
-    return rawDate(addMonths(serviceDate, normalizeRoadTaxIntervalMonths(roadTaxIntervalMonths)));
+    return roadTaxExpiry(rawDate(serviceDate), normalizeRoadTaxIntervalMonths(roadTaxIntervalMonths), previousRoadTaxExpiry);
   }
   const rule = maintenanceRules()[serviceType];
   if (rule?.days) return rawDate(inspectionDueWeekDate(serviceDate, inspectionIntervalDays));
@@ -1103,11 +1117,13 @@ function calculatePlannerForecastDates(
     // Preserve the immediate live due even when overdue (the grid pins it to
     // its historical edge), then show forecast-only occurrences in-window.
     if (iteration === 0 || current >= start) dates.push(current);
+    // A forecast renewal is paid when the current tax ends, so it runs on from that date.
     const next = calculateNextDueDate(
       serviceType,
       current,
       roadTaxIntervalMonths,
-      inspectionIntervalDays
+      inspectionIntervalDays,
+      serviceType === "Road Tax" ? current : null
     );
     if (!next || next <= current) break;
     current = next;
@@ -1117,7 +1133,7 @@ function calculatePlannerForecastDates(
 }
 
 function fmtAmount(value) {
-  return `£${Number(value || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `£${MONEY_FORMAT.format(Number(value || 0))}`;
 }
 
 function jobTone(status, daysLeft, priority) {
@@ -1397,8 +1413,37 @@ async function alignInspectionJobFromLatestCompletion(vehicleId, serviceType, fa
   return alignRecurringJobFromLatestCompletion("vehicle", vehicleId, serviceType, fallbackDueDate, sourceJobId);
 }
 
+// Road tax expiry of every completed payment of one truck, each counted on from the one before it.
+async function roadTaxChainForVehicle(conn, vehicleId) {
+  const [rows] = await conn.query(
+    `SELECT id, service_date, road_tax_interval_months FROM maintenance_jobs
+     WHERE vehicle_id=? AND service_type='Road Tax' AND status='completed' AND service_date IS NOT NULL`,
+    [vehicleId]
+  );
+  const list = rows.map((row) => ({ ...row, service_date: rawDate(row.service_date) }));
+  return { ...roadTaxExpiries(list), rows: list };
+}
+
+// Recount a truck's road tax history and write each payment's expiry to its history row.
+// Returns the expiry of the latest payment ("" when the truck has none).
+async function syncRoadTaxHistory(conn, vehicleId) {
+  const chain = await roadTaxChainForVehicle(conn, vehicleId);
+  for (const row of chain.rows) {
+    await conn.query(
+      `UPDATE maintenance_records SET next_due_date=?
+       WHERE vehicle_id=? AND service_type IN ('Road Tax','road_tax') AND service_date=?
+         AND (next_due_date IS NULL OR next_due_date<>?)`,
+      [chain.byId.get(Number(row.id)), vehicleId, row.service_date, chain.byId.get(Number(row.id))]
+    );
+  }
+  return chain.latest || "";
+}
+
 async function alignRecurringJobFromLatestCompletion(assetType, assetId, serviceType, fallbackDueDate = null, sourceJobId = null) {
   if (!assetId) return fallbackDueDate;
+  const roadTaxDue = assetType === "vehicle" && serviceType === "Road Tax"
+    ? await syncRoadTaxHistory(db, assetId)
+    : "";
   const idField = assetType === "trailer" ? "trailer_id" : "vehicle_id";
   const [[latest]] = await db.query(
     `SELECT id, service_date, road_tax_interval_months
@@ -1414,14 +1459,14 @@ async function alignRecurringJobFromLatestCompletion(assetType, assetId, service
     const [[vehicle]] = await db.query(`SELECT inspection_frequency_weeks FROM vehicles WHERE id=?`, [assetId]);
     inspectionIntervalDays = Math.max(2, Number(vehicle?.inspection_frequency_weeks || 6)) * 7;
   }
-  const alignedDueDate = latest?.service_date
+  const alignedDueDate = roadTaxDue || (latest?.service_date
     ? calculateNextDueDate(
         serviceType,
         rawDate(latest.service_date),
         latest.road_tax_interval_months,
         inspectionIntervalDays
       )
-    : fallbackDueDate;
+    : fallbackDueDate);
   if (alignedDueDate) {
     let recurringJobId;
     if (assetType === "trailer") {
@@ -2048,7 +2093,7 @@ exports.getMaintenancePortal = async (_req, res) => {
         lastServiceRaw: rawDate(v.last_service_date),
         lastServiceType: v.last_service_type || "No service record",
         lastGarage: v.last_garage_name || "-",
-        lastMileage: v.last_mileage ? `${Number(v.last_mileage).toLocaleString("en-GB")} mi` : "-",
+        lastMileage: v.last_mileage ? `${fmtNumber(Number(v.last_mileage))} mi` : "-",
         nextService: fmtDate(v.next_service_due),
         nextServiceRaw: rawDate(v.next_service_due),
         serviceDaysLeft: serviceDays,
@@ -2246,9 +2291,9 @@ exports.getMaintenancePortal = async (_req, res) => {
         billApprovedAt: fmtDate(j.bill_approved_at),
         vendorInvoiceRef: j.vendor_invoice_ref || "-",
         mileageLabel: j.next_due_mileage_km
-          ? `${Number(j.next_due_mileage_km).toLocaleString("en-GB")} km next`
+          ? `${fmtNumber(Number(j.next_due_mileage_km))} km next`
           : j.completed_mileage_km
-            ? `${Number(j.completed_mileage_km).toLocaleString("en-GB")} km done`
+            ? `${fmtNumber(Number(j.completed_mileage_km))} km done`
             : "-",
         costLabel: fmtAmount(totalCost),
         priority: j.priority,
@@ -2343,8 +2388,23 @@ exports.getMaintenancePortal = async (_req, res) => {
       }
     }
 
+    // Road tax expiry depends on the payment before it (a renewal runs on from the old tax), so count
+    // each truck's payments in order once.
+    const roadTaxByVehicle = new Map();
+    for (const job of jobs) {
+      if (job.serviceType !== "Road Tax" || job.status !== "completed" || job.assetType === "trailer" || !job.serviceDateRaw) continue;
+      const list = roadTaxByVehicle.get(job.vehicleId) || [];
+      list.push({ id: job.id, service_date: job.serviceDateRaw, road_tax_interval_months: job.roadTaxIntervalMonths });
+      roadTaxByVehicle.set(job.vehicleId, list);
+    }
+    const roadTaxExpiryByJob = new Map();
+    for (const list of roadTaxByVehicle.values()) {
+      for (const [id, expiry] of roadTaxExpiries(list).byId) roadTaxExpiryByJob.set(id, expiry);
+    }
+
     const dueFromCompletedJob = (latest, type, assetType = "vehicle", inspectionIntervalDays = null) => {
       if (!latest?.serviceDateRaw) return "";
+      if (type === "Road Tax" && roadTaxExpiryByJob.has(Number(latest.id))) return roadTaxExpiryByJob.get(Number(latest.id));
       const resolvedInspectionIntervalDays = inspectionIntervalDays
         || (assetType === "trailer" ? trailerInspectionDays() : INSPECTION_INTERVAL_DAYS);
       return calculateNextDueDate(
@@ -2417,7 +2477,7 @@ exports.getMaintenancePortal = async (_req, res) => {
         make: v.model_name,
         inspectionFrequencyWeeks: Math.max(1, Number(v.inspection_frequency_weeks || 6)),
         currentKm,
-        currentKmLabel: currentKm ? `${currentKm.toLocaleString("en-GB")} km` : "-",
+        currentKmLabel: currentKm ? `${fmtNumber(currentKm)} km` : "-",
         status: v.status,
         vorReason: v.vor_reason || "",
         vorMarkedAt: fmtDate(v.vor_marked_at),
@@ -2451,7 +2511,7 @@ exports.getMaintenancePortal = async (_req, res) => {
               ? normalizeRoadTaxIntervalMonths(latest?.roadTaxIntervalMonths)
               : null,
             kmRemaining,
-            kmRemainingLabel: kmRemaining === null ? "-" : `${Number(kmRemaining).toLocaleString("en-GB")} km`,
+            kmRemainingLabel: kmRemaining === null ? "-" : `${fmtNumber(Number(kmRemaining))} km`,
             hasAttachment: Boolean(latest?.hasAttachment),
             documentJobId: latest?.hasAttachment ? latest.id : null,
             documentSubmittedAtRaw: latest?.hasAttachment ? latest.documentSubmittedAtRaw : null,
@@ -3232,6 +3292,27 @@ exports.getMaintenancePortal = async (_req, res) => {
       }
     }
 
+    // The screen shows the planner window (26 weeks back onwards), open work, each asset's latest
+    // completion and jobs with a document. Older completed jobs and history were 90% of the payload on a
+    // 200-truck fleet (19 MB) while no view used them; totals and stats above still count everything.
+    const planStartKey = rawDate(planStart);
+    const keepJobIds = new Set([
+      ...[...latestServiceByVehicleAndType.values()].map((job) => Number(job.id)),
+      ...jobDocuments.map((doc) => Number(doc.id))
+    ]);
+    const screenJobs = jobs.filter((job) => job.status !== "completed"
+      || !job.serviceDateRaw
+      || job.serviceDateRaw >= planStartKey
+      || keepJobIds.has(Number(job.id)));
+    // History: the latest 10 overall (records list) and the latest 10 per asset (job drawer timeline).
+    const perAssetHistory = new Map();
+    const screenHistory = history.filter((item, index) => {
+      const key = item.assetType === "trailer" ? `t${item.trailerId}` : `v${item.vehicleId}`;
+      const seen = perAssetHistory.get(key) || 0;
+      perAssetHistory.set(key, seen + 1);
+      return index < 10 || seen < 10;
+    });
+
     res.json({
       header: {
         badge: "Maintenance planner",
@@ -3241,7 +3322,7 @@ exports.getMaintenancePortal = async (_req, res) => {
       highlights: [
         "Planner rows are generated from vehicles, maintenance logs, inspections, and defects.",
         "Use due filters to separate overdue work, upcoming workshop bookings, and healthy assets.",
-        `UK intervals are supported for brake tests, 6-week inspections, MOT, tacho calibration, road tax, and ${settingNumber("service_interval_km").toLocaleString("en-GB")} km full service.`
+        `UK intervals are supported for brake tests, 6-week inspections, MOT, tacho calibration, road tax, and ${fmtNumber(settingNumber("service_interval_km"))} km full service.`
       ],
       stats: [
         { label: "Overdue", value: overdue + jobs.filter((job) => job.daysLeft < 0 && !["completed", "cancelled"].includes(job.status)).length, description: "Service, inspection, or job past due.", change: "Immediate action", tone: overdue ? "danger" : "success" },
@@ -3267,7 +3348,7 @@ exports.getMaintenancePortal = async (_req, res) => {
         rows: allYearPlanRows
       },
       vehicles,
-      jobs,
+      jobs: screenJobs,
       defects,
       inventory,
       tyres,
@@ -3276,7 +3357,8 @@ exports.getMaintenancePortal = async (_req, res) => {
       maintenanceAlerts,
       analytics,
       complianceItems: allComplianceItems,
-      history,
+      history: screenHistory,
+      historyTotal: history.length,
       costByVehicle: costByVehicleRows,
       workshopQueue: allPlannerRows
         .filter((row) => row.dueTone !== "success" || row.openDefects > 0 || ["maintenance", "stopped"].includes(row.status))
@@ -3388,12 +3470,15 @@ exports.autoPlanDueWork = async (_req, res) => {
       )
     `);
 
-    const dueItems = completedRows.map((row) => ({
-      vehicleId: row.id,
-      vehicle: row.registration_number,
-      serviceType: row.service_type,
-      dueDate: calculateNextDueDate(row.service_type, rawDate(row.service_date), row.road_tax_interval_months || DEFAULT_ROAD_TAX_INTERVAL_MONTHS)
-    })).filter((item) => item.dueDate && daysUntil(item.dueDate) <= 30);
+    const dueItems = [];
+    for (const row of completedRows) {
+      const dueDate = row.service_type === "Road Tax"
+        ? (await roadTaxChainForVehicle(db, row.id)).latest
+        : calculateNextDueDate(row.service_type, rawDate(row.service_date), row.road_tax_interval_months || DEFAULT_ROAD_TAX_INTERVAL_MONTHS);
+      if (dueDate && daysUntil(dueDate) <= 30) {
+        dueItems.push({ vehicleId: row.id, vehicle: row.registration_number, serviceType: row.service_type, dueDate });
+      }
+    }
 
     const created = [];
     const existing = [];
@@ -3539,6 +3624,8 @@ exports.createJob = async (req, res) => {
     if (job.status === "completed" && requiresComplianceCompletion(job.service_type)) {
       return res.status(409).json({ message: complianceCompletionMessage(job.service_type) });
     }
+    const createRepairIssue = await repairDateIssue(job.defect_id, job.service_date);
+    if (createRepairIssue) return res.status(400).json(createRepairIssue);
     const repair = repairForCompletion(job);
     if (repair && !repair.ok) return res.status(400).json(repair.error);
     if (job.service_type === "Road Tax" && job.service_date) {
@@ -3822,6 +3909,9 @@ exports.updateJob = async (req, res) => {
     if (job.status === "completed" && requiresComplianceCompletion(job.service_type)) {
       return res.status(409).json({ message: complianceCompletionMessage(job.service_type) });
     }
+    // Checked on every edit, also of a finished repair: changing its date must not move it before the defect.
+    const updateRepairIssue = await repairDateIssue(job.defect_id || existingJob.defect_id, job.service_date);
+    if (updateRepairIssue) return res.status(400).json(updateRepairIssue);
     const repair = existingJob.status === "completed" ? null : repairForCompletion(job);
     if (repair && !repair.ok) return res.status(400).json(repair.error);
     // The list endpoint intentionally omits the large attachment body. An edit
@@ -4117,14 +4207,8 @@ exports.completeJob = async (req, res) => {
         final_cost_gbp: optionalMoney(req.body.final_cost_gbp ?? req.body.finalCostGbp ?? job.final_cost_gbp)
       });
     if (serviceDateError) return res.status(400).json({ field: "service_date", message: serviceDateError });
-    if (job.defect_id) {
-      // A repair cannot be finished before the defect was found.
-      const [[defect]] = await db.query("SELECT DATE(reported_at) AS reported FROM defect_reports WHERE id=?", [job.defect_id]);
-      const reported = defect?.reported ? String(defect.reported).slice(0, 10) : "";
-      if (reported && String(serviceDate).slice(0, 10) < reported) {
-        return res.status(400).json({ field: "service_date", message: `The repair date is before the defect was reported (${reported}). Enter the day the repair was done.` });
-      }
-    }
+    const completeRepairIssue = await repairDateIssue(job.defect_id, serviceDate);
+    if (completeRepairIssue) return res.status(400).json(completeRepairIssue);
     const repair = job.defect_id ? readRepairDetails({
       notes: req.body.completion_notes || req.body.completionNotes || job.completion_notes,
       repairedBy: req.body.repaired_by || job.assigned_mechanic || job.garage_name
@@ -4301,7 +4385,7 @@ exports.reportBreakdown = async (req, res) => {
     const details = [
       description,
       location ? `Location: ${location}` : "",
-      odometerMiles != null ? `Odometer: ${odometerMiles.toLocaleString("en-GB")} miles` : "",
+      odometerMiles != null ? `Odometer: ${fmtNumber(odometerMiles)} miles` : "",
       safeToDrive ? "Reported safe to drive." : "Vehicle off road (VOR) from report."
     ].filter(Boolean).join(" · ");
 
@@ -4634,14 +4718,17 @@ exports.undoCompletedEvent = async (req, res) => {
        ORDER BY service_date DESC, id DESC LIMIT 1`,
       [assetId, job.service_type]
     );
-    const restoredDueDate = latestRemaining?.service_date
+    const roadTaxRestored = assetType === "vehicle" && job.service_type === "Road Tax"
+      ? await syncRoadTaxHistory(connection, assetId)
+      : "";
+    const restoredDueDate = roadTaxRestored || (latestRemaining?.service_date
       ? calculateNextDueDate(
           job.service_type,
           rawDate(latestRemaining.service_date),
           latestRemaining.road_tax_interval_months,
           intervalDays
         )
-      : null;
+      : null);
     if (restoredDueDate) {
       await connection.query(
         `UPDATE maintenance_jobs

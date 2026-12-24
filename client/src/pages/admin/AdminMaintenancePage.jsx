@@ -479,10 +479,23 @@ function normalizeRoadTaxIntervalMonths(value) {
   return Number(value) === 12 ? 12 : DEFAULT_ROAD_TAX_INTERVAL_MONTHS;
 }
 
-function nextDueForItem(serviceType, serviceDate, roadTaxIntervalMonths, assetType = "vehicle", inspectionFrequencyWeeks = 6) {
+// Same rule as backend utils/roadTax.js: UK road tax counts from the 1st of the month it is taxed and
+// ends on the last day of a month (6 months taxed 24 Dec -> 31 May). A renewal made while the old tax
+// still runs starts the month after the old tax ends.
+function roadTaxExpiryKey(serviceDate, months, previousExpiry) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(String(serviceDate || ""))) return "";
+  const length = normalizeRoadTaxIntervalMonths(months);
+  const renewing = /^\d{4}-\d{2}-\d{2}/.test(String(previousExpiry || "")) && previousExpiry >= serviceDate;
+  const [year, month] = String(renewing ? previousExpiry : serviceDate).split("-").map(Number);
+  const extraMonths = renewing ? length : length - 1;
+  const end = new Date(Date.UTC(year, month - 1 + extraMonths + 1, 0));
+  return end.toISOString().slice(0, 10);
+}
+
+function nextDueForItem(serviceType, serviceDate, roadTaxIntervalMonths, assetType = "vehicle", inspectionFrequencyWeeks = 6, previousRoadTaxExpiry = null) {
   const item = maintenanceItems.find((option) => option.value === serviceType);
   if (!item || !serviceDate) return "";
-  if (item.roadTax) return addMonthsToKey(serviceDate, normalizeRoadTaxIntervalMonths(roadTaxIntervalMonths));
+  if (item.roadTax) return roadTaxExpiryKey(serviceDate, roadTaxIntervalMonths, previousRoadTaxExpiry);
   if (item.days) {
     const frequencyWeeks = assetType === "trailer"
       ? Math.max(2, Number(maintenanceIntervals.trailerInspectionWeeks || 10))
@@ -1163,14 +1176,19 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved }) {
 
   const nextDue = useMemo(() => {
     if (!activeType || !form.service_date) return "";
+    // A new road tax payment renews the tax that runs now; a corrected old payment is recounted by the server.
+    const item = profile?.items?.find((option) => option.type === activeType);
+    const upcoming = activeType === target?.preselectType && target?.scheduledDueDate && target?.selectionKind !== "completed";
+    const editingOld = target?.selectionKind === "completed" || (Boolean(item?.latestJobId) && !upcoming);
     return nextDueForItem(
       activeType,
       form.service_date,
       form.road_tax_interval_months,
       target?.assetType,
-      profile?.inspectionFrequencyWeeks
+      profile?.inspectionFrequencyWeeks,
+      editingOld ? null : item?.nextDueRaw
     ) || "";
-  }, [activeType, form.service_date, form.road_tax_interval_months, profile?.inspectionFrequencyWeeks, target?.assetType]);
+  }, [activeType, form.service_date, form.road_tax_interval_months, profile?.inspectionFrequencyWeeks, profile?.items, target]);
   const activeItem = profile?.items?.find((item) => item.type === activeType);
   const isInspectionCycle = ["Safety inspection", "Brake test"].includes(activeType);
   const nextDueWeekStart = isInspectionCycle ? maintenanceCalendarWeekStartKey(nextDue) : "";
@@ -1308,7 +1326,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved }) {
               && Boolean(target?.completedJob);
             const selectedCompletedJob = isSelectedCompleted ? target.completedJob : null;
             const selectedNextDueRaw = isSelectedCompleted
-              ? nextDueForItem(
+              ? selectedCompletedJob.nextDueDateRaw || nextDueForItem(
                   item.type,
                   selectedCompletedJob.serviceDateRaw,
                   selectedCompletedJob.roadTaxIntervalMonths,
@@ -3285,7 +3303,7 @@ export function AdminMaintenancePage() {
         <article className="content-card mx-records-card">
           <header className="mx-records-head">
             <h2>Recent services, inspections and defects</h2>
-            <span className="mx-records-meta">{Math.min(10, (data?.history || []).length)} of {(data?.history || []).length}</span>
+            <span className="mx-records-meta">{Math.min(10, (data?.history || []).length)} of {data?.historyTotal ?? (data?.history || []).length}</span>
           </header>
           <ol className="mx-timeline">
             {(data?.history || []).slice(0, 10).map((item, index) => {

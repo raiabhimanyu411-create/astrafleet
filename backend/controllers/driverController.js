@@ -1637,6 +1637,14 @@ exports.updateMyLocation = async (req, res) => {
          AND COALESCE(dispatch_status, 'planned') IN ('planned','loading','active')
          AND COALESCE(driver_job_status, 'accepted') IN ('accepted','arrived_pickup','loaded','in_transit','arrived_drop')
        ORDER BY
+         -- Today's work first: a job running today (or a multi-day job still inside its timings) beats an
+         -- old job a driver never closed, even if that one is stuck "in transit" on another truck.
+         CASE
+           WHEN DATE(COALESCE(planned_departure, created_at)) = CURDATE() THEN 0
+           WHEN COALESCE(planned_departure, created_at) < NOW()
+             AND COALESCE(calculated_unload_end, calculated_arrival) >= NOW() - INTERVAL 12 HOUR THEN 0
+           ELSE 1
+         END,
          CASE COALESCE(driver_job_status, 'accepted')
            WHEN 'in_transit' THEN 1
            WHEN 'loaded' THEN 2
@@ -1645,7 +1653,7 @@ exports.updateMyLocation = async (req, res) => {
            WHEN 'accepted' THEN 5
            ELSE 6
          END,
-         COALESCE(planned_departure, created_at) ASC
+         ABS(TIMESTAMPDIFF(MINUTE, COALESCE(planned_departure, created_at), NOW())) ASC
        LIMIT 1`,
       [driver.id]
     );

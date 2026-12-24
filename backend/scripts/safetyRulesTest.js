@@ -101,7 +101,14 @@ async function run() {
   expect("planner cannot extend an expired MOT", await call(planner, "PATCH", "/vehicles/2/inline", { motExpiry: day(300) }), 403);
   expect("planner cannot extend road tax by logging a service", await call(planner, "POST", "/vehicles/2/maintenance", { service_date: day(0), service_type: "Road Tax", next_due_date: day(300) }), 403);
   expect("planner can edit other fields", await call(planner, "PATCH", "/vehicles/2/inline", { colour: "Red" }), 200);
-  expect("admin can correct a date", await call(admin, "PATCH", "/vehicles/3/inline", { motExpiry: day(150) }), 200);
+  expect("admin cannot type a later MOT date without the certificate", await call(admin, "PATCH", "/vehicles/3/inline", { motExpiry: day(150) }), 403);
+  expect("admin cannot log a later MOT date as a service", await call(admin, "POST", "/vehicles/3/maintenance", { service_date: day(0), service_type: "MOT", next_due_date: day(300) }), 403);
+  expect("admin can bring an MOT date earlier", await call(admin, "PATCH", "/vehicles/3/inline", { motExpiry: day(100) }), 200);
+  expect("admin can correct a road tax date", await call(admin, "PATCH", "/vehicles/3/inline", { roadTaxExpiry: day(150) }), 200);
+  const motCert = { asset_type: "vehicle", asset_id: 3, test_date: day(-1), result: "pass", certificate_number: "MOT-1", tester_name: "Tom", provider_name: "Test Centre", document: "data:application/pdf;base64,JVBERi0xLjQK" };
+  expect("MOT certificate 10 years ahead is refused", await call(admin, "POST", "/maintenance/compliance/mot-tests", { ...motCert, expiry_date: day(3650) }), 400);
+  expect("MOT result with its certificate sets the date", await call(admin, "POST", "/maintenance/compliance/mot-tests", { ...motCert, expiry_date: day(360) }), 201);
+  assert.equal(String((await db.query("SELECT mot_expiry FROM vehicles WHERE id=3"))[0][0].mot_expiry).slice(0, 10), day(360));
 
   // Defects need a repair record.
   const defect = expect("report a critical defect", await call(planner, "POST", "/vehicles/1/defects", { defect_type: "Brakes", severity: "critical" }), 201);
@@ -110,7 +117,9 @@ async function run() {
   const repairJob = expect("create the repair job", await call(planner, "POST", `/maintenance/defects/${defect.id}/job`, {}), 201);
   expect("truck in the workshop is not free by hand", await call(planner, "PATCH", "/vehicles/1/status", { status: "available" }), 409);
   expect("repair job needs repair details", await call(planner, "PATCH", `/maintenance/jobs/${repairJob.id}/complete`, {}), 400);
+  expect("repair dated before the defect is refused", await call(planner, "PATCH", `/maintenance/jobs/${repairJob.id}/complete`, { service_date: day(-3), completion_notes: REPAIR.repair_notes, repaired_by: REPAIR.repaired_by }), 400);
   expect("repair job completes with details", await call(planner, "PATCH", `/maintenance/jobs/${repairJob.id}/complete`, { completion_notes: REPAIR.repair_notes, repaired_by: REPAIR.repaired_by }), 200);
+  expect("editing the repair to before the defect is refused", await call(planner, "PUT", `/maintenance/jobs/${repairJob.id}`, { asset_type: "vehicle", vehicle_id: 1, service_type: "Repair", status: "completed", service_date: day(-3) }), 400);
   const [[closed]] = await db.query("SELECT status, repaired_by, verified_by FROM defect_reports WHERE id=?", [defect.id]);
   assert.deepEqual({ ...closed }, { status: "resolved", repaired_by: "Mike Mechanic", verified_by: "Pat Planner" });
   assert.notEqual((await statusOf(1)).status, "maintenance", "a repaired truck returns to the road");

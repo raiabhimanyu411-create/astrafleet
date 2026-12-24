@@ -179,6 +179,12 @@ function validateRepair(body = {}) {
   };
 }
 
+function latestMotExpiry(testDate) {
+  const [y, m, d] = testDate.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m + 13, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m + 12, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
 function validateMot(body = {}) {
   const errors = [];
   const { assetType, assetId } = normalizeAsset(body);
@@ -201,6 +207,11 @@ function validateMot(body = {}) {
   if (passed && !certificateNumber) errors.push("MOT certificate number is required for a pass.");
   if (passed && !validDate(expiryDate)) errors.push("MOT expiry date is required for a pass.");
   if (passed && validDate(testDate) && validDate(expiryDate) && expiryDate <= testDate) errors.push("MOT expiry date must be after the test date.");
+  // A UK MOT lasts a year; tested up to a month early it runs on from the old expiry. So a certificate
+  // never expires more than 13 months after its test (2036 typed for 2026 kept a truck "legal" 10 years).
+  if (passed && validDate(testDate) && validDate(expiryDate) && expiryDate > latestMotExpiry(testDate)) {
+    errors.push(`MOT expiry date can be at most 13 months after the test date (${latestMotExpiry(testDate)}). Check the year on the certificate.`);
+  }
   if (result === "fail" && failureReason.length < 3) errors.push("MOT failure reasons are required.");
   if (result === "prs" && failureReason.length < 3) errors.push("List the defects that were fixed at the test (PRS).");
   if (!isDataUrl(document)) errors.push("MOT certificate or failure notice must be attached.");

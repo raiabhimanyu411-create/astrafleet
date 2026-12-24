@@ -22,12 +22,15 @@ const pool = mysql.createPool({
   connectionLimit: 10,
 });
 
+// Built once: it is used each time a pooled connection is handed out.
+const UK_PARTS_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: UK_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+});
+
 // Current UK offset from UTC, e.g. "+01:00" during BST.
 function ukOffset(date = new Date()) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
-    timeZone: UK_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  }).formatToParts(date).map(part => [part.type, part.value]));
+  const parts = Object.fromEntries(UK_PARTS_FORMAT.formatToParts(date).map(part => [part.type, part.value]));
   const ukAsUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
   const minutes = Math.round((ukAsUtc - Math.floor(date.getTime() / 60000) * 60000) / 60000);
   const sign = minutes < 0 ? "-" : "+";

@@ -278,8 +278,12 @@ export function VehicleFormPage() {
                 <Field label="Insurance expiry" error={errors.insurance_expiry}>
                   <input className="af-input" type="date" value={fields.insurance_expiry} name="insurance_expiry" onChange={e => set("insurance_expiry", e.target.value)} />
                 </Field>
-                <Field label="Fitness / MOT expiry" error={errors.fitness_expiry}>
-                  <input className="af-input" type="date" value={fields.fitness_expiry || fields.mot_expiry} name="fitness_expiry" onChange={e => { set("fitness_expiry", e.target.value); set("mot_expiry", e.target.value); }} />
+                <Field
+                  label="Fitness / MOT expiry"
+                  error={errors.fitness_expiry || errors.mot_expiry}
+                  hint={isEdit ? "Comes from the MOT certificate. Record a new MOT in Maintenance → Compliance → MOT." : undefined}
+                >
+                  <input className="af-input" type="date" value={fields.fitness_expiry || fields.mot_expiry} name="fitness_expiry" readOnly={isEdit} aria-readonly={isEdit || undefined} onChange={e => { set("fitness_expiry", e.target.value); set("mot_expiry", e.target.value); }} />
                 </Field>
                 <Field label="Permit expiry" error={errors.permit_expiry}>
                   <input className="af-input" type="date" value={fields.permit_expiry} name="permit_expiry" onChange={e => set("permit_expiry", e.target.value)} />
