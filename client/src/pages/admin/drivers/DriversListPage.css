@@ -684,7 +684,7 @@
 
 /* Why this driver cannot be dispatched, under the badge */
 .dv-block-reason { display: block; margin-top: 2px; max-width: 220px; }
-.dv-phone-block { display: none; }
+.dv-table .dv-phone-block { display: none; }
 @media (max-width: 640px) {
   .dv-table .dv-phone-block { display: block; margin-top: 2px; color: var(--mx-danger); font-weight: 600; }
 }
