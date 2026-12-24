@@ -12,6 +12,21 @@ const SHIFT_LABEL = { ready: "Ready", on_trip: "On trip", rest: "Resting", revie
 const SHIFT_TONE = { ready: "success", on_trip: "info", rest: "neutral", review: "warning" };
 const COMPLIANCE_LABEL = { clear: "Compliant", review: "Under review", blocked: "Blocked" };
 const COMPLIANCE_TONE = { clear: "success", review: "warning", blocked: "danger" };
+// A driver marked "Compliant" can still be stopped by the dispatch check (expired licence, missing
+// walkaround...). Show that instead of a green tick, with the first reason.
+function ComplianceBadge({ driver, withReason = false }) {
+  const blockers = driver.dispatchBlockers || [];
+  if (blockers.length) {
+    return (
+      <span className="dv-compliance-blocked" title={blockers.join("\n")}>
+        <Badge tone="danger">Cannot dispatch</Badge>
+        {withReason && <small>{blockers[0]}{blockers.length > 1 ? ` +${blockers.length - 1} more` : ""}</small>}
+      </span>
+    );
+  }
+  return <Badge tone={COMPLIANCE_TONE[driver.complianceStatus]}>{COMPLIANCE_LABEL[driver.complianceStatus] || driver.complianceStatus}</Badge>;
+}
+
 const ONBOARDING_LABEL = { new: "New", docs_pending: "Documents pending", approved: "Approved", rejected: "Rejected" };
 
 // Licence and medical expiry are required columns, so they can be changed but not cleared.
@@ -93,7 +108,7 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
                   : (
                     <>
                       <Badge tone={SHIFT_TONE[d.shiftStatus]}>{SHIFT_LABEL[d.shiftStatus] || d.shiftStatus}</Badge>
-                      <Badge tone={COMPLIANCE_TONE[d.complianceStatus]}>{COMPLIANCE_LABEL[d.complianceStatus] || d.complianceStatus}</Badge>
+                      <ComplianceBadge driver={d} />
                     </>
                   )}
               </div>
@@ -555,7 +570,7 @@ export function DriversListPage() {
                           : <Badge tone={SHIFT_TONE[d.shiftStatus]}>{SHIFT_LABEL[d.shiftStatus] || d.shiftStatus}</Badge>}
                       </td>
                       <td>
-                        {!d.archived && <Badge tone={COMPLIANCE_TONE[d.complianceStatus]}>{COMPLIANCE_LABEL[d.complianceStatus] || d.complianceStatus}</Badge>}
+                        {!d.archived && <ComplianceBadge driver={d} withReason />}
                       </td>
                       <td>
                         {d.nextExpiry ? (

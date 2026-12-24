@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { updateAlertStatus } from "../../api/adminApi";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { acknowledgeLiveAlert, updateAlertStatus } from "../../api/adminApi";
+import { NotificationCenter } from "../../components/NotificationCenter";
+import { getAuthSession } from "../../utils/authSession";
 import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { apiErrorMessage } from "../../utils/apiError";
+import { zeroTone } from "../../utils/zeroTone";
 
 function alertTarget(item) {
+  if (item.link) return item.link;
   if (item.tripId) return `/admin/jobs/${item.tripId}`;
   if (item.vehicleId) return `/admin/tracking/vehicles/${item.vehicleId}`;
   return "";
@@ -29,8 +33,16 @@ export function AdminAlertsPage() {
   const { data, error, loading, refetch } = usePanelData("/api/admin/alerts");
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [severity, setSeverity] = useState("");
-  const [status, setStatus] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  // One page for alerts and notifications: "Needs action" (work it here) and, for admins,
+  // "All updates" (the full notification inbox the bell shows).
+  const isAdmin = getAuthSession()?.role === "admin";
+  const tab = isAdmin && searchParams.get("tab") === "updates" ? "updates" : "action";
+  const chooseTab = (next) => setSearchParams(next === "updates" ? { tab: "updates" } : {}, { replace: true });
+  // The red banner links here with ?view=critical: open on the same items it counted.
+  const fromBanner = searchParams.get("view") === "critical";
+  const [severity, setSeverity] = useState(fromBanner ? "critical" : "");
+  const [status, setStatus] = useState(fromBanner ? "open" : "");
   const [module, setModule] = useState("");
   const [actionError, setActionError] = useState("");
   const [selectedAlertKey, setSelectedAlertKey] = useState("");
@@ -79,6 +91,19 @@ export function AdminAlertsPage() {
     }
   }
 
+  async function acknowledgeLive(item) {
+    setActionError("");
+    setSaving(true);
+    try {
+      await acknowledgeLiveAlert(item.notificationId);
+      refetch(false);
+    } catch (err) {
+      setActionError(apiErrorMessage(err, "Alert could not be acknowledged."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function clearFilters() {
     setSearch("");
     setSeverity("");
@@ -105,7 +130,8 @@ export function AdminAlertsPage() {
   return (
     <AdminWorkspaceLayout
       badge={data?.header?.badge || "Control room alerts"}
-      title={data?.header?.title || "Delay, breakdown and compliance escalations"}
+      title="Alerts"
+      hideHeaderIntro
       description={
         data?.header?.description ||
         "A dedicated admin view for delay, breakdown, compliance breach, and reassignment escalations."
@@ -113,6 +139,25 @@ export function AdminAlertsPage() {
       highlights={[]}
       className="alerts-page-shell"
     >
+      {isAdmin && (
+        <div className="alerts-page-tabs" role="tablist" aria-label="Alerts views">
+          <button type="button" role="tab" aria-selected={tab === "action"} className={tab === "action" ? "active" : ""} onClick={() => chooseTab("action")}>
+            Needs action
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "updates"} className={tab === "updates" ? "active" : ""} onClick={() => chooseTab("updates")}>
+            All updates
+          </button>
+        </div>
+      )}
+
+      {tab === "updates" ? (
+        <NotificationCenter
+          fetchUrl="/api/admin/notifications"
+          title="All updates"
+          eyebrow="Notifications"
+          emptyBody="No updates right now."
+        />
+      ) : (<>
       <div className="finance-command-bar">
         <button className="header-action-button" type="button" onClick={() => refetch(false)}>Refresh</button>
         <button className="header-action-button" type="button" onClick={exportAlerts}>Export CSV</button>
@@ -128,17 +173,14 @@ export function AdminAlertsPage() {
       )}
 
       <section className="alerts-command-strip" aria-label="Alert operations summary">
-        {[...(data?.stats || []), ...(data?.operations || [])].map(item => (
+        {(data?.stats || []).map(item => (
           <button
-            className={`alerts-command-item ${item.tone}`}
+            className={`alerts-command-item ${zeroTone(item.value, item.tone)}`}
             key={item.label}
             type="button"
             onClick={() => {
-              if (item.label === "Critical open") setSeverity("critical");
-              if (["Watch queue"].includes(item.label)) setStatus("watch");
-              if (item.label === "Resolved") setStatus("resolved");
-              if (item.label === "Open queue") setStatus("open");
-              if (item.label === "High severity") setSeverity("high");
+              setSeverity(item.filter?.severity || "");
+              setStatus(item.filter?.status || "");
             }}
           >
             <span>{item.label}</span>
@@ -199,7 +241,7 @@ export function AdminAlertsPage() {
                   <span className="alerts-register-copy">
                     <span><strong>{item.title}</strong><StatusPill tone={item.tone}>{item.severity}</StatusPill></span>
                     <small>{item.description}</small>
-                    <span className="alert-meta-strip"><span>{item.code}</span><span>{item.module}</span><span>{item.owner}</span></span>
+                    <span className="alert-meta-strip"><span>{item.id ? item.code : item.source}</span><span>{item.module}</span><span>{item.owner}</span></span>
                   </span>
                   <span className="alerts-register-state"><StatusPill tone={item.status === "resolved" ? "success" : item.status === "watch" ? "warning" : "danger"}>{item.status}</StatusPill><small>{item.created}</small></span>
                 </button>
@@ -213,7 +255,7 @@ export function AdminAlertsPage() {
           {selectedAlert ? (
             <>
               <div className="section-head">
-                <div><span className="card-label">Incident inspector</span><h2>{selectedAlert.code}</h2></div>
+                <div><span className="card-label">Alert details</span><h2>{selectedAlert.id ? selectedAlert.code : selectedAlert.source}</h2></div>
                 <StatusPill tone={selectedAlert.tone}>{selectedAlert.severity}</StatusPill>
               </div>
               <div className="alerts-inspector-heading"><h3>{selectedAlert.title}</h3><p>{selectedAlert.description}</p></div>
@@ -237,11 +279,22 @@ export function AdminAlertsPage() {
                   </div>
                   <p className="af-hint">Watch requires an owner. Resolve requires a closure note.</p>
                 </div>
-              ) : <div className="alerts-live-source-note"><strong>Live source alert</strong><p>Resolve the failed delivery or vehicle defect in its source record. The alert will clear when the source workflow is completed.</p></div>}
+              ) : (
+                <div className="alerts-live-source-note">
+                  <strong>Live alert</strong>
+                  <p>Fix it in its record (open it above). It clears by itself once the record is fixed.</p>
+                  {selectedAlert.status === "open" && selectedAlert.notificationId && (
+                    <button className="af-submit-btn" disabled={saving} type="button" onClick={() => acknowledgeLive(selectedAlert)}>
+                      {saving ? "Saving..." : "Acknowledge: I am handling it"}
+                    </button>
+                  )}
+                </div>
+              )}
             </>
           ) : <p className="finance-empty">Select an alert to review its workflow.</p>}
         </aside>
       </section>
+      </>)}
     </AdminWorkspaceLayout>
   );
 }

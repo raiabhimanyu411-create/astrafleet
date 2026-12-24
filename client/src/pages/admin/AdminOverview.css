@@ -731,3 +731,28 @@
   .ov-kpi-value { font-size: var(--fs-20); }
   .ov-row-action { display: none; }
 }
+
+/* "Role view": open the dashboard a job role gets (replaces the Role dashboards menu item). */
+.ov-role-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--mx-border-strong);
+  border-radius: 8px;
+  background: var(--mx-surface);
+  color: var(--mx-text-muted, #616161);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ov-role-view select {
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: var(--mx-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}

@@ -2037,6 +2037,8 @@ exports.getDriverById = async (req, res) => {
     );
 
     const complianceTone = { clear: "success", review: "warning", blocked: "danger" };
+    // Same dispatch check as the Drivers list and job assignment (utils/dispatchCompliance.js).
+    const dispatchBlockers = d.archived_at ? [] : ((await driverBlockers(db, [d.id])).get(Number(d.id))?.all || []);
     const dispatchTone   = { active: "success", loading: "warning", blocked: "danger", planned: "neutral", completed: "neutral" };
     const verifyTone     = { valid: "success", expiring: "warning", expired: "danger", pending: "neutral" };
 
@@ -2055,6 +2057,8 @@ exports.getDriverById = async (req, res) => {
       shiftStatus: d.shift_status,
       complianceStatus: d.compliance_status,
       complianceTone: complianceTone[d.compliance_status] || "neutral",
+      dispatchBlockers,
+      archived: Boolean(d.archived_at),
       assignedVehicleId: d.assigned_vehicle_id,
       salaryGbp: req.sessionUser?.role === "admin" ? d.salary_gbp : null,
       commissionRate: req.sessionUser?.role === "admin" ? d.commission_rate : null,

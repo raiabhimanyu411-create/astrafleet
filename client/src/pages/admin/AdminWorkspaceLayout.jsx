@@ -7,7 +7,6 @@ import { clearAuthSession, getAuthSession, saveAuthSession } from "../../utils/a
 
 export const adminMenu = [
   { to: "/admin",           label: "Overview",      end: true, icon: "overview" },
-  { to: "/admin/home",      label: "Role dashboards", icon: "home" },
   { to: "/admin/planning",  label: "Planning board", icon: "board",         group: "Operations" },
   { to: "/admin/jobs",      label: "Jobs",           icon: "jobs",          group: "Operations" },
   { to: "/admin/trips",     label: "Dispatch",       icon: "dispatch",      group: "Operations" },
@@ -19,7 +18,6 @@ export const adminMenu = [
   { to: "/admin/finance",   label: "Finance",        icon: "finance",       group: "Money" },
   { to: "/admin/billing",   label: "Billing",        icon: "billing",       group: "Money" },
   { to: "/admin/alerts",    label: "Alerts",         icon: "alerts",        group: "Team & system" },
-  { to: "/admin/notifications", label: "Notifications", icon: "notifications", group: "Team & system" },
   { to: "/admin/employees", label: "Employees",      icon: "employees",     group: "Team & system" },
   { to: "/admin/activity",  label: "Activity report", icon: "activity",     group: "Team & system" },
   { to: "/admin/settings",  label: "Settings",       icon: "settings",      group: "Team & system" }
@@ -118,7 +116,7 @@ export function AdminWorkspaceLayout({ badge, title, description, highlights, hi
       scopeNote={null}
       account={{ name: session?.name, role: isEmployee ? "Employee" : "Administrator", onLogout: handleLogout }}
       headerContent={!isEmployee && !pageOwnsBell
-        ? <NotificationBell fetchUrl="/api/admin/notifications" viewAllTo="/admin/notifications" />
+        ? <NotificationBell fetchUrl="/api/admin/notifications" viewAllTo="/admin/alerts?tab=updates" />
         : null}
       className={className}
     >

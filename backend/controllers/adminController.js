@@ -1908,22 +1908,6 @@ exports.getAlerts = async (req, res) => {
                 created_at DESC
        LIMIT 40`
     );
-    const [failedRows] = await db.query(
-      `SELECT t.id, t.trip_code, t.failed_delivery_reason, d.full_name
-       FROM trips t
-       LEFT JOIN drivers d ON d.id = t.driver_id
-       WHERE t.driver_job_status='failed_delivery'
-       ORDER BY t.actual_arrival DESC, t.created_at DESC LIMIT 6`
-    );
-    const [defectRows] = await db.query(
-      `SELECT dr.id, dr.vehicle_id, dr.defect_type, dr.description, dr.severity, dr.reported_by, dr.status,
-              v.registration_number
-       FROM defect_reports dr
-       LEFT JOIN vehicles v ON v.id = dr.vehicle_id
-       WHERE dr.status != 'resolved'
-       ORDER BY FIELD(dr.severity,'critical','high','medium','low'), dr.reported_at DESC LIMIT 8`
-    );
-
     const persistedAlerts = alertRows.map(r => ({
       id: r.id,
       code: r.alert_code,
@@ -1944,36 +1928,30 @@ exports.getAlerts = async (req, res) => {
       resolutionNote: r.resolution_note || "",
       source: "Control room"
     }));
-    const liveAlerts = [
-      ...failedRows.map(r => ({
+    // Live alerts are the same red (and defect) items the notification banner counts: an item is
+    // open until someone acknowledges it in Notifications, then it shows as being handled.
+    const notifications = await notificationsForUser(req);
+    const moduleBySource = {
+      "Delivery exception": "trips", "Fleet defect": "vehicles", "Live tracking": "tracking",
+      Billing: "billing", "Employee access": "employees", "Audit log": "audit"
+    };
+    const liveAlerts = notifications
+      .filter(item => item.type === "danger" || item.source === "Fleet defect")
+      .map(item => ({
         id: null,
-        code: `FAILED-${r.id}`,
-        module: "trips",
-        title: `${r.trip_code} failed delivery`,
-        description: `${r.full_name || "Driver"} reported: ${r.failed_delivery_reason || "No reason added."}`,
-        tone: "danger",
-        severity: "critical",
-        status: "open",
-        owner: "Dispatch desk",
-        tripId: r.id,
-        created: "Live driver feed",
-        source: "Driver panel"
-      })),
-      ...defectRows.map(r => ({
-        id: null,
-        code: `DEFECT-${r.id}`,
-        module: "vehicles",
-        title: `${r.registration_number || "Vehicle"} defect: ${r.defect_type}`,
-        description: `${r.description || "No description."} Reported by ${r.reported_by || "driver"}.`,
-        tone: severityTone(r.severity),
-        severity: r.severity,
-        status: "open",
-        owner: "Workshop desk",
-        vehicleId: r.vehicle_id,
-        created: "Live defect feed",
-        source: "Driver panel"
-      }))
-    ];
+        notificationId: item.id,
+        code: String(item.id).toUpperCase(),
+        module: moduleBySource[item.source] || "compliance",
+        title: item.title,
+        description: item.body,
+        tone: item.type === "danger" ? "danger" : "warning",
+        severity: item.type === "danger" ? "critical" : "medium",
+        status: item.acknowledged ? "watch" : "open",
+        owner: item.acknowledged ? "Acknowledged" : "Unassigned",
+        link: item.link || "",
+        created: item.createdAt ? fmtDateTime(item.createdAt) : "Live",
+        source: item.source || "Live feed"
+      }));
     const allAlerts = [...liveAlerts, ...persistedAlerts];
     const openAlerts = allAlerts.filter(item => item.status === "open");
     const resolutionRows = persistedAlerts.filter(item => item.status === "watch");
@@ -1991,18 +1969,14 @@ exports.getAlerts = async (req, res) => {
         "Watch items stay assigned to an owner until the desk marks them resolved.",
         "Every alert keeps context links so admins can jump back to the affected job or vehicle."
       ],
+      // Four plain boxes. "Critical" counts exactly what the red banner counts.
       stats: [
-        { label: "Total alerts", value: Number(counts.total) + liveAlerts.length, description: "Database alerts plus live driver feeds.", change: "Live control room", tone: "neutral" },
-        { label: "Critical open", value: openCritical, description: "Immediate action required.", change: "Prioritise now", tone: openCritical ? "danger" : "success" },
-        { label: "Watch queue", value: counts.watch, description: "Assigned items under active resolution.", change: "Owned work", tone: counts.watch ? "warning" : "success" },
-        { label: "Resolved", value: counts.resolved, description: "Closed-loop alerts.", change: "Audit trail", tone: "success" }
+        { label: "Critical", value: openCritical, description: "Not acknowledged yet. Act now.", tone: openCritical ? "danger" : "success", filter: { severity: "critical", status: "open" } },
+        { label: "Open", value: openAlerts.length, description: "Nobody has picked these up.", tone: openAlerts.length ? "warning" : "success", filter: { status: "open" } },
+        { label: "Being handled", value: allAlerts.filter(item => item.status === "watch").length, description: "Someone owns these.", tone: "neutral", filter: { status: "watch" } },
+        { label: "Resolved", value: Number(counts.resolved), description: "Closed with a note.", tone: "success", filter: { status: "resolved" } }
       ],
-      operations: [
-        { label: "Open queue", value: openAlerts.length, description: "Unresolved live and database alerts.", change: "Desk load", tone: openAlerts.length ? "warning" : "success" },
-        { label: "High severity", value: Number(counts.high), description: "High priority database alerts.", change: "Escalated", tone: counts.high ? "warning" : "success" },
-        { label: "Assigned owners", value: persistedAlerts.filter(item => item.owner !== "Unassigned").length, description: "Alerts with named ownership.", change: "Accountable", tone: "success" },
-        { label: "Closure rate", value: `${Number(counts.total) ? Math.round((Number(counts.resolved) / Number(counts.total)) * 100) : 0}%`, description: "Resolved share of database alerts.", change: "KPI", tone: Number(counts.resolved) ? "success" : "neutral" }
-      ],
+      operations: [],
       alerts: openAlerts.slice(0, 14),
       resolutions: resolutionRows.map(r => ({
         id: r.id,
@@ -2750,8 +2724,10 @@ exports.getTripById = async (req, res) => {
   }
 };
 
-exports.getNotifications = async (req, res) => {
-  try {
+// The notification list for the logged-in user (with read / acknowledged state). Shared by the bell,
+// the Notifications page and the Alerts page, so the red banner and the Alerts count agree.
+async function notificationsForUser(req) {
+  {
     await ensureDriverOpsSchema();
     await ensureEmployeeAuthSchema();
     await ensureActivitySchema();
@@ -2982,6 +2958,13 @@ exports.getNotifications = async (req, res) => {
       })
       .sort((a, b) => Number(b.isPriority) - Number(a.isPriority));
 
+    return enriched;
+  }
+}
+
+exports.getNotifications = async (req, res) => {
+  try {
+    const enriched = await notificationsForUser(req);
     res.json({ count: enriched.filter(item => !item.isRead).length, notifications: enriched });
   } catch (error) {
     res.status(500).json({ message: "Notifications error", error: error.message });

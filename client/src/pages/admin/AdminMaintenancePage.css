@@ -4159,3 +4159,46 @@
   .excel-schedule-view .schedule-search-field .af-input { flex: 0 0 auto; width: 100%; max-width: none; height: 40px; box-sizing: border-box; }
   .schedule-week-select { max-width: none; width: 100%; }
 }
+
+/* Phone: the six page actions sit two to a row (three rows, not six), and the summary cards
+   ("Off road", "Not road-legal") get a full row each so their counts are not cut off. */
+@media (max-width: 600px) {
+  body .panel-shell .panel-main .maintenance-command-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  body .panel-shell .panel-main .maintenance-command-actions :is(.af-submit-btn, .header-action-button) {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 38px;
+    padding: 6px 8px;
+    white-space: normal;
+    line-height: 1.2;
+    text-align: center;
+  }
+  .maintenance-command-bar .maintenance-summary-grid {
+    grid-template-columns: 1fr;
+  }
+  .maintenance-command-bar .maintenance-summary-card {
+    height: auto;
+    min-height: 38px;
+    padding: 6px 12px;
+    flex-wrap: wrap;
+  }
+  .maintenance-command-bar .maintenance-summary-card :is(span, small) {
+    white-space: normal;
+  }
+}
+
+/* Annual schedule readability: week/date headers were 11.2px and the event chips 20px tall.
+   Headers at least 12.5px, chips at least 26px tall with 13px text so they are easy to read and tap. */
+.excel-schedule-view .excel-date-head,
+.excel-schedule-view .excel-date-head span { font-size: 12.5px; }
+.excel-schedule-view .excel-event-chip {
+  min-height: 26px;
+  padding: 4px 3px;
+  font-size: 13px;
+  line-height: 1.25;
+}

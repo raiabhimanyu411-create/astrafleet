@@ -42,6 +42,8 @@ router.get("/tracking/vehicles/:id", requireModuleAccess("tracking"), adminContr
 router.patch("/tracking/vehicles/:id", requireModuleAccess("tracking"), adminController.updateTrackingVehicle);
 router.get("/alerts", requireModuleAccess("alerts"), adminController.getAlerts);
 router.patch("/alerts/:id/status", requireModuleAccess("alerts"), adminController.updateAlertStatus);
+// Live alerts are notifications: anyone who works the Alerts page may acknowledge one there.
+router.post("/alerts/live/:id/ack", requireModuleAccess("alerts"), adminController.acknowledgeNotification);
 router.get("/routes", requireModuleAccess("trips"), adminController.listRoutes);
 router.post("/routes", requireModuleAccess("trips"), adminController.createRoute);
 router.put("/routes/:id", requireModuleAccess("trips"), adminController.updateRoute);

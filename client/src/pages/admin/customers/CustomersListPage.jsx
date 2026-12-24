@@ -6,6 +6,7 @@ import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import "./CustomersListPage.css";
 import { confirmDialog, promptDialog } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { statusLabel } from "../../../components/StatusPill";
 
 function exportCsv(name, rows) {
   const csv = rows
@@ -51,7 +52,7 @@ function CustomerPanel({ customer: c, savingCell, onClose, saveOnBlur, updateCel
             <span className="cu-avatar large" aria-hidden="true">{getCompanyInitials(c.companyName)}</span>
             <div>
               <h2 id="cu-panel-title">{c.companyName}</h2>
-              <p>Customer since {c.since || "—"} · <span className={`cu-badge ${STATUS_TONE[c.status] || "neutral"}`}>{c.status}</span></p>
+              <p>Customer since {c.since || "—"} · <span className={`cu-badge ${STATUS_TONE[c.status] || "neutral"}`}>{statusLabel(String(c.status || ""))}</span></p>
             </div>
           </div>
           <button className="cu-icon-btn" type="button" aria-label="Close" onClick={onClose}>×</button>
@@ -424,7 +425,7 @@ export function CustomersListPage() {
                     {c.overdueValue > 0 && <small className="danger">{c.overdueAmount} overdue</small>}
                   </td>
                   <td className="nowrap">{c.lastActivity}</td>
-                  <td><span className={`cu-badge ${STATUS_TONE[c.status] || "neutral"}`}>{c.status}</span></td>
+                  <td><span className={`cu-badge ${STATUS_TONE[c.status] || "neutral"}`}>{statusLabel(String(c.status || ""))}</span></td>
                   <td className="cu-open-cell"><span className="cu-chevron" aria-hidden="true">›</span></td>
                 </tr>
               ))}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { getRealtimeSocket } from "../../api/realtime";
 import { StateNotice } from "../../components/StateNotice";
 import { statusTone } from "../../components/StatusChip";
@@ -233,7 +233,19 @@ function AttentionIcon({ tone }) {
   );
 }
 
+// The dashboards employees land on, by job role (keys and names as in backend utils/workspaceRoles.js).
+// Admins open them from here instead of a separate "Role dashboards" menu item.
+const ROLE_VIEWS = [
+  ["owner", "Owner / Director"],
+  ["transport_manager", "Transport Manager"],
+  ["planner", "Traffic Planner"],
+  ["workshop", "Workshop Manager"],
+  ["finance", "Finance / Accounts"],
+  ["customer_service", "Customer Service"]
+];
+
 export function AdminPanel() {
+  const navigate = useNavigate();
   const { data, error, loading, refetch } = usePanelData("/api/admin/overview");
   const [lastSync, setLastSync] = useState(null);
   const [chartView, setChartView] = useState("jobs");
@@ -250,7 +262,7 @@ export function AdminPanel() {
     if (!feed) return;
     setLiveProblems((feed.notifications || [])
       .filter((item) => item.type === "danger" || item.type === "warning")
-      .map((item) => ({ title: item.title, description: item.body, tone: item.type, to: item.link || "/admin/notifications" })));
+      .map((item) => ({ title: item.title, description: item.body, tone: item.type, to: item.link || "/admin/alerts?tab=updates" })));
   }), []);
   const controlRoomAlerts = (data?.alerts || []).map((alert) => ({ ...alert, to: "/admin/alerts" }));
   const alerts = [...liveProblems, ...controlRoomAlerts.filter((alert) => !liveProblems.some((item) => item.title === alert.title))]
@@ -339,6 +351,13 @@ export function AdminPanel() {
               <span className="ov-live-dot" aria-hidden="true" />
               {lastSync ? `Updated ${ukTimeLabel.format(lastSync)}` : "Connecting…"}
             </button>
+            <label className="ov-role-view">
+              <span>Role view</span>
+              <select value="" aria-label="See the dashboard a role gets" onChange={(event) => { if (event.target.value) navigate(event.target.value === "owner" ? "/admin/home" : `/admin/home?view=${event.target.value}`); }}>
+                <option value="">Choose a role…</option>
+                {ROLE_VIEWS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
             <Link className="ov-btn" to="/admin/tracking">Live map</Link>
             <Link className="ov-btn" to="/admin/trips">Dispatch</Link>
             <Link className="ov-btn primary" to="/admin/jobs/new">
@@ -358,7 +377,7 @@ export function AdminPanel() {
 
         <div className="ov-grid">
           <div className="ov-col">
-            <OvCard title="Needs attention" count={alerts.length} to="/admin/notifications">
+            <OvCard title="Needs attention" count={alerts.length} to="/admin/alerts?tab=updates">
               {firstLoad ? <CardSkeleton /> : alerts.length ? (
                 <>
                   <ul className="ov-attention-list">
@@ -374,7 +393,7 @@ export function AdminPanel() {
                     ))}
                   </ul>
                   {alerts.length > 5 && (
-                    <Link className="ov-more" to="/admin/notifications">+{alerts.length - 5} more</Link>
+                    <Link className="ov-more" to="/admin/alerts?tab=updates">+{alerts.length - 5} more</Link>
                   )}
                 </>
               ) : (

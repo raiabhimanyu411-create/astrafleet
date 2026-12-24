@@ -10497,3 +10497,141 @@ button.relay-chevron:focus-visible { outline: 2px solid var(--primary); outline-
   line-height: 1.4;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15);
 }
+
+/* Driver panel: the next thing to do on the selected job, first on Live work, one big button. */
+.driver-next-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid #b7d3f2;
+  border-left: 4px solid #0f6cbd;
+  border-radius: 10px;
+  background: #f2f8fd;
+}
+.driver-next-step p { margin: 4px 0 0; color: #424242; font-size: 14px; line-height: 1.4; }
+.driver-next-step-button {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 8px;
+  background: #0f6cbd;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.driver-next-step-button:disabled { opacity: 0.6; cursor: wait; }
+.driver-next-step-button:focus-visible { outline: 3px solid #0f6cbd; outline-offset: 2px; }
+@media (max-width: 600px) {
+  .driver-next-step { flex-direction: column; align-items: stretch; }
+  .driver-next-step-button { width: 100%; min-height: 52px; }
+}
+
+/* Driver profile: legal documents and dispatch status. */
+.driver-doc-list { display: grid; gap: 0; }
+.driver-doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border, #e5e7eb);
+  flex-wrap: wrap;
+}
+.driver-doc-row:first-child { border-top: 0; }
+.driver-doc-row > div:first-child { display: grid; gap: 2px; }
+.driver-doc-row small { color: var(--subtle, #6b7280); font-size: 13px; }
+.driver-doc-expiry { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.driver-blocker-list { margin: 0; padding-left: 20px; color: #b42318; font-size: 14px; line-height: 1.6; }
+
+/* Job detail: "More" menu holding Block / Cancel / Delete. */
+.job-more-menu { position: relative; }
+.job-more-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid #D0D5DC;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+.job-more-list button {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #b42318;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.job-more-list button:hover, .job-more-list button:focus-visible { background: #fef3f2; outline: none; }
+
+/* Phone: the red critical banner is one line (icon, title, one button, close) instead of a tall block
+   above every page. The details stay one tap away (Review all / Acknowledge) and in the bell. */
+@media (max-width: 600px) {
+  .af-page-alerts { margin-bottom: 10px; }
+  .af-flashbar .af-flash {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 0;
+    padding: 6px 6px 6px 10px;
+  }
+  .af-flashbar .af-flash-copy { flex: 1 1 auto; min-width: 0; }
+  .af-flashbar .af-flash-copy strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+  .af-flashbar .af-flash-copy p { display: none; }
+  .af-flashbar .af-flash-actions { flex: 0 0 auto; gap: 4px; }
+  .af-flashbar .af-flash-btn:not(.primary) { display: none; }
+  .af-flashbar .af-flash-btn { height: 30px; padding: 0 10px; font-size: 12px; }
+  .af-flashbar .af-flash-toggle { padding: 4px 10px; font-size: 12px; }
+}
+
+/* Alerts page: "Needs action" / "All updates" (notifications) tabs. */
+.alerts-page-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #E1E3E6;
+}
+.alerts-page-tabs button {
+  margin-bottom: -1px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: #616161;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.alerts-page-tabs button.active { border-bottom-color: #0f6cbd; color: #0f6cbd; }
+.alerts-page-tabs button:focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; }
+.alerts-live-source-note .af-submit-btn { margin-top: 10px; }
+
+/* Role dashboard: admins get back to Overview (Role dashboards is no longer a menu item). */
+.rh-back-overview {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #D0D5DC;
+  border-radius: 6px;
+  background: #fff;
+  color: #242424;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}

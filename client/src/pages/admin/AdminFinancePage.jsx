@@ -13,6 +13,7 @@ import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { apiErrorMessage } from "../../utils/apiError";
+import { zeroTone } from "../../utils/zeroTone";
 
 const emptyPayout = {
   payout_reference: "",
@@ -179,7 +180,8 @@ export function AdminFinancePage() {
   return (
     <AdminWorkspaceLayout
       badge={data?.header?.badge || "Finance management"}
-      title="Money in and out"
+      title="Finance"
+      hideHeaderIntro
       description="What customers owe us, what we owe suppliers, and what is overdue."
       highlights={data?.highlights || []}
     >
@@ -200,7 +202,7 @@ export function AdminFinancePage() {
       {/* Key numbers as one calm strip; colour only where something needs attention. */}
       <section className="billing-command-strip finance-metrics" aria-label="Finance overview">
         {[...(data?.stats || []), ...(data?.cashPosition || [])].map((item) => (
-          <div className={`billing-command-item ${item.tone || "neutral"}`} key={item.label}>
+          <div className={`billing-command-item ${zeroTone(item.value, item.tone || "neutral")}`} key={item.label}>
             <span>{FINANCE_WORDING[item.label]?.[0] || item.label}</span>
             <strong>{item.value}</strong>
             <small>{FINANCE_WORDING[item.label]?.[1] || item.description}</small>

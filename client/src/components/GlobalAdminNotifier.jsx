@@ -251,7 +251,8 @@ export function GlobalAdminNotifier() {
         notifications.forEach(item => knownNotificationIds.current.add(item.id));
         // Critical alerts raised before this page opened: one summary line, not one banner each
         // (a wall of old red banners trains people to ignore them). New ones still get their own banner.
-        const waiting = notifications.filter(item => item.type === "danger" && !item.isRead && !item.acknowledged);
+        // Same rule as the Alerts page "Critical" box: red and not acknowledged (reading it is not handling it).
+        const waiting = notifications.filter(item => item.type === "danger" && !item.acknowledged);
         waitingCritical.current = waiting.map(item => item.id);
         const seen = readSeenCritical();
         if (waiting.every(item => seen.has(String(item.id)))) {
@@ -265,7 +266,7 @@ export function GlobalAdminNotifier() {
             type: "danger",
             title: `${waiting.length} critical alerts not acknowledged`,
             body: `Latest: ${waiting[0].title}`,
-            link: "/admin/notifications"
+            link: "/admin/alerts?view=critical"
           }, { silent: true });
         }
         initialised.current = true;

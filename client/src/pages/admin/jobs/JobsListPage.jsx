@@ -484,6 +484,8 @@ export function JobsListPage() {
   const [priorityFilter, setPriorityFilter] = useState("");
   const [sortBy, setSortBy] = useState("date_asc");
   const [attentionFilter, setAttentionFilter] = useState("");
+  // Phone only: the filter row is folded behind one button so the first job is on screen.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState(new Set());
   const [expandedInstructions, setExpandedInstructions] = useState(new Set());
   const [expandedStopInstr, setExpandedStopInstr] = useState(new Set());
@@ -574,6 +576,8 @@ export function JobsListPage() {
     setAttentionFilter(""); setShowUnassignedOnly(false); setSelectedDate("");
   }
 
+  const activeFilterCount = [selectedDate, statusFilter, priorityFilter, attentionFilter, showUnassignedOnly, weekOffset != null]
+    .filter(Boolean).length;
   const hasActiveFilters = Boolean(search || statusFilter || priorityFilter || attentionFilter || showUnassignedOnly || selectedDate);
 
   // The week selector applies to Upcoming and In transit only; it is hidden on the other tabs.
@@ -823,7 +827,7 @@ export function JobsListPage() {
         </div>
 
         {/* ── Filters ── */}
-        <div className="jb-filters">
+        <div className={`jb-filters${filtersOpen ? " open" : ""}`}>
           <label className="jb-search">
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13 13 3.5 3.5" /></svg>
             <input
@@ -833,6 +837,14 @@ export function JobsListPage() {
               onChange={e => setSearch(e.target.value)}
             />
           </label>
+          <button
+            className={`jb-filter-toggle${activeFilterCount ? " has-active" : ""}`}
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(open => !open)}
+          >
+            {filtersOpen ? "Hide filters" : "Filters"}{activeFilterCount ? ` · ${activeFilterCount}` : ""}
+          </button>
 
           {["upcoming", "intransit"].includes(tab) && (
             <div className="jb-week" aria-label="Week">
@@ -875,7 +887,7 @@ export function JobsListPage() {
         </div>
 
         {/* ── Attention filters + result count ── */}
-        <div className="jb-attention">
+        <div className={`jb-attention${filtersOpen ? " open" : ""}`}>
           <span className="jb-attention-label">Needs attention</span>
           {ATTENTION_CHIPS.map(chip => {
             const count = attentionCounts[chip.key];

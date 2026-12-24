@@ -697,6 +697,26 @@ export function DriverPanel() {
           ? "Signature or delivery photo is required before POD submission."
           : "";
 
+  // The one thing the driver should do next on the selected job, shown first on Live work (on a
+  // phone the status buttons are a long scroll down). Same rules as the status buttons below.
+  const nextStep = (() => {
+    if (!selectedJob || ["delivered", "failed_delivery", "declined"].includes(selectedJob.status)) return null;
+    const job = selectedJob.code || "";
+    if (!data?.shift) {
+      return { label: "Start shift", hint: "Start your shift and do the walkaround check before the job.", onClick: () => setActiveSection("pod") };
+    }
+    if (selectedJob.status === "arrived_drop") {
+      if (pendingDeliveryStops.length > 0) {
+        return { label: "Complete delivery stops", hint: `${pendingDeliveryStops.length} stop(s) still open on ${job || "this job"}.`, onClick: () => document.getElementById("live")?.scrollIntoView({ behavior: "smooth" }) };
+      }
+      return { label: "Submit POD", hint: "Get a signature or photo to finish the job.", onClick: () => setActiveSection("pod") };
+    }
+    const next = (allowedStatusTransitions[selectedStatus] || []).find(value => value !== "failed_delivery");
+    if (!next) return null;
+    const label = deliveryFlow.find(step => step.value === next)?.label || next;
+    return { label, status: next, hint: `Tap when it is done. The office sees it straight away.`, onClick: () => handleStatus(next) };
+  })();
+
   // Show whoever is signed in: the live driver record first, the login copy as a fallback.
   const driverName = data?.driver?.name || session?.name || "";
   const driverFirstName = firstNameOf(driverName);
@@ -869,6 +889,18 @@ export function DriverPanel() {
       )}
 
       {/* ── Jobs + Job spotlight ── */}
+      {activeSection === "live" && nextStep && (
+        <section className="driver-next-step" aria-label="Next step">
+          <div>
+            <span className="card-label">Next step{selectedJob?.code ? ` · ${selectedJob.code}` : ""}</span>
+            <p>{nextStep.hint}</p>
+          </div>
+          <button className="driver-next-step-button" type="button" disabled={Boolean(busy)} onClick={nextStep.onClick}>
+            {nextStep.status && busy === nextStep.status ? "Updating..." : nextStep.label}
+          </button>
+        </section>
+      )}
+
       {activeSection === "live" && <section className="content-grid" id="live">
         <article className="content-card">
           <div className="section-head">

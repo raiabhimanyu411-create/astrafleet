@@ -789,3 +789,43 @@
   cursor: pointer;
 }
 .jb-link-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* Phone: search stays, everything else in the filter row and the "Needs attention" chips fold behind
+   one Filters button, and the page actions fit one row, so the first job shows without scrolling. */
+.jb-filter-toggle { display: none; }
+@media (max-width: 560px) {
+  .jb-search { flex: 1 1 0; min-width: 0; }
+  .jb-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid #D0D5DC;
+    border-radius: 6px;
+    background: #fff;
+    color: var(--text, #1f2937);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .jb-filter-toggle.has-active { border-color: var(--af-accent, #1d4ed8); color: var(--af-accent, #1d4ed8); }
+  .jb-filters:not(.open) > :not(.jb-search, .jb-filter-toggle) { display: none; }
+  .jb-attention:not(.open) > :not(.jb-results) { display: none; }
+  .jb-attention:not(.open) { margin-top: 0; padding-top: 0; min-height: 0; }
+  body .panel-shell .panel-main .jb-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  body .panel-shell .panel-main .jb-actions .jb-btn {
+    min-width: 0;
+    padding: 0 4px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  body .panel-shell .panel-main .jb-actions .jb-btn svg { display: none; }
+  .jb-history-note { font-size: 12px; padding: 6px 10px; }
+}

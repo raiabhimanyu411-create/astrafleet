@@ -453,6 +453,7 @@ export function RoleHomePage() {
             )}
           </div>
           <div className="rh-head-actions">
+            {isAdmin && <Link className="rh-back-overview" to="/admin">← Overview</Link>}
             {data?.canSwitchRole && (
               <label className="rh-view">
                 <span>View as</span>
@@ -465,7 +466,7 @@ export function RoleHomePage() {
               <span className="rh-live" aria-hidden="true" />
               {syncedAt ? `Updated ${ukTime.format(syncedAt)}` : "Connecting…"}
             </button>
-            {isAdmin && <NotificationBell fetchUrl="/api/admin/notifications" viewAllTo="/admin/notifications" />}
+            {isAdmin && <NotificationBell fetchUrl="/api/admin/notifications" viewAllTo="/admin/alerts?tab=updates" />}
           </div>
         </header>
 

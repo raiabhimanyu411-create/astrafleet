@@ -16,7 +16,6 @@ const AdminFinancePage = page(() => import("./pages/admin/AdminFinancePage"), "A
 const AdminEmployeesPage = page(() => import("./pages/admin/AdminEmployeesPage"), "AdminEmployeesPage");
 const AdminSettingsPage = page(() => import("./pages/admin/AdminSettingsPage"), "AdminSettingsPage");
 const AdminMaintenancePage = page(() => import("./pages/admin/AdminMaintenancePage"), "AdminMaintenancePage");
-const AdminNotificationsPage = page(() => import("./pages/admin/AdminNotificationsPage"), "AdminNotificationsPage");
 const AdminPanel = page(() => import("./pages/admin/AdminPanel"), "AdminPanel");
 const RoleHomePage = page(() => import("./pages/admin/RoleHomePage"), "RoleHomePage");
 const PlanningBoardPage = page(() => import("./pages/admin/PlanningBoardPage"), "PlanningBoardPage");
@@ -333,7 +332,8 @@ function App() {
         path="/admin/notifications"
         element={(
           <ProtectedRoute role="admin">
-            <AdminNotificationsPage />
+            {/* Notifications now live on the Alerts page ("All updates" tab); old links still work. */}
+            <Navigate replace to="/admin/alerts?tab=updates" />
           </ProtectedRoute>
         )}
       />
