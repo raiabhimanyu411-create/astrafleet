@@ -304,7 +304,7 @@ export function JobDetailPage() {
   }
 
   const nextStep = data ? STATUS_FLOW.find(s => s.from === data.status) : null;
-  const canBlock = data && !["completed", "blocked"].includes(data.status);
+  const canBlock = data && !["completed", "blocked", "cancelled", "failed"].includes(data.status);
 
   return (
     <AdminWorkspaceLayout
@@ -399,7 +399,7 @@ export function JobDetailPage() {
                     {updating ? "Updating..." : nextStep.action + " →"}
                   </button>
                 )}
-                {data.status === "blocked" && (
+                {["blocked", "cancelled"].includes(data.status) && (
                   <button className="header-action-button" type="button" onClick={() => handleStatusChange("planned")}>
                     Reset to planned
                   </button>
@@ -499,7 +499,14 @@ export function JobDetailPage() {
                     <DetailField label="Employee code" value={data.driver.employeeCode} />
                     <DetailField label="Phone"         value={data.driver.phone} />
                     <DetailField label="Licence"       value={data.driver.license} />
-                    <DetailField label="Compliance"    value={data.driver.compliance} />
+                    <DetailField
+                      label="Dispatch status"
+                      value={data.driver.dispatchBlockers?.length
+                        ? <span style={{ color: "#C62828", fontWeight: 600 }} title={data.driver.dispatchBlockers.join(" · ")}>
+                            Cannot dispatch: {data.driver.dispatchBlockers[0]}{data.driver.dispatchBlockers.length > 1 ? ` (+${data.driver.dispatchBlockers.length - 1} more)` : ""}
+                          </span>
+                        : "Clear"}
+                    />
                   </div>
                 ) : (
                   <p style={{ color: "var(--subtle)", fontSize: "0.86rem", marginBottom: data.vehicle ? 12 : 0 }}>No driver assigned yet.</p>
@@ -817,7 +824,7 @@ export function JobDetailPage() {
         open={showCancelModal}
         title="Cancel job"
         recordLabel={data ? data.code : ""}
-        body="The job will be blocked, its vehicle and trailer will be released, and this reason will be visible to admin."
+        body="The job will be cancelled (it stays in the job list), its vehicle and trailer will be released, and this reason will be visible to admin."
         confirmLabel="Cancel Job"
         loading={updating}
         onCancel={() => setShowCancelModal(false)}

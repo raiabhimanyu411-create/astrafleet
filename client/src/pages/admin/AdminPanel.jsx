@@ -12,13 +12,13 @@ import { subscribeNotifications } from "../../utils/notificationsFeed";
 
 const overviewStatRoutes = {
   "total bookings / jobs": "/admin/jobs",
-  "active trips": "/admin/trips",
+  "active trips": "/admin/trips?tab=live",
   "pending trips": "/admin/trips",
   "completed trips": "/admin/trips",
   "cancelled trips": "/admin/trips",
   "available drivers": "/admin/drivers",
   "available vehicles": "/admin/vehicles",
-  "delayed deliveries": "/admin/trips",
+  "delayed deliveries": "/admin/jobs?tab=history&attention=eta_risk",
   "today's revenue": "/admin/billing",
   "pending invoices": "/admin/billing",
   "fuel expense": "/admin/finance",

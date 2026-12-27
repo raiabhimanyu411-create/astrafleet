@@ -13,6 +13,7 @@ import { zeroTone } from "../../utils/zeroTone";
 function alertTarget(item) {
   if (item.link) return item.link;
   if (item.tripId) return `/admin/jobs/${item.tripId}`;
+  if (item.driverId) return `/admin/drivers/${item.driverId}`;
   if (item.vehicleId) return `/admin/tracking/vehicles/${item.vehicleId}`;
   return "";
 }

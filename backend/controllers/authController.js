@@ -18,8 +18,25 @@ async function addColumnIfMissing(table, column, definition) {
   }
 }
 
-async function ensureEmployeeAuthSchema() {
-  await pool.query("ALTER TABLE users MODIFY role ENUM('admin','driver','employee') NOT NULL DEFAULT 'driver'");
+// Runs once per server process. It used to run on every login, and its ALTER TABLE on `users` collided
+// with a driver being saved at the same moment ("Driver create error").
+let employeeAuthSchemaReady = null;
+function ensureEmployeeAuthSchema() {
+  if (!employeeAuthSchemaReady) {
+    employeeAuthSchemaReady = applyEmployeeAuthSchema().catch((error) => {
+      employeeAuthSchemaReady = null;
+      throw error;
+    });
+  }
+  return employeeAuthSchemaReady;
+}
+
+async function applyEmployeeAuthSchema() {
+  // Only change the role column when 'employee' is missing: an ALTER TABLE locks the table.
+  const [[roleColumn]] = await pool.query("SHOW COLUMNS FROM users LIKE 'role'");
+  if (!roleColumn || !String(roleColumn.Type || "").includes("'employee'")) {
+    await pool.query("ALTER TABLE users MODIFY role ENUM('admin','driver','employee') NOT NULL DEFAULT 'driver'");
+  }
   await addColumnIfMissing("users", "employee_code", "VARCHAR(40) DEFAULT NULL");
   await addColumnIfMissing("users", "phone", "VARCHAR(30) DEFAULT NULL");
   await addColumnIfMissing("users", "department", "VARCHAR(80) DEFAULT NULL");

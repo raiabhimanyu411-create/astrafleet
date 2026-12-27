@@ -32,7 +32,7 @@ function guardMoney(req, res) {
   res.json = (body) => send(withoutMoney(body));
 }
 const maintenanceController = require("./maintenanceController");
-const { annotateDispatchBlockers, annotateDriverBlockers, canOverride, checkAssetsDispatchable, checkJobStartable, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
+const { annotateDispatchBlockers, annotateDriverBlockers, canOverride, checkAssetsDispatchable, checkJobStartable, driverBlockers, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const {
   addWallMinutes,
   dateTimeKey,
@@ -1605,7 +1605,10 @@ exports.getJobById = async (req, res) => {
         phone: t.driver_phone,
         employeeCode: t.employee_code,
         license: t.license_number,
-        compliance: t.compliance_status
+        compliance: t.compliance_status,
+        // The live dispatch rule (licence check, points, CPC, medical, tacho...), not the stored flag,
+        // which can still say "clear" for a driver who may not be dispatched.
+        dispatchBlockers: t.driver_id ? ((await driverBlockers(db, [t.driver_id])).get(Number(t.driver_id))?.all || []) : []
       } : null,
 
       vehicle: t.registration_number ? {
@@ -2232,7 +2235,7 @@ exports.updateJobStatus = async (req, res) => {
   }
 };
 
-// DELETE /api/jobs/:id  (cancel — sets blocked + reason)
+// DELETE /api/jobs/:id  (cancel — sets cancelled + reason; the job stays, unlike Delete)
 exports.cancelJob = async (req, res) => {
   try {
     await ensureDriverOpsSchema();
@@ -2242,11 +2245,13 @@ exports.cancelJob = async (req, res) => {
     const reasonCheck = requireDeleteReason(req);
     if (!reasonCheck.ok) return res.status(400).json({ message: reasonCheck.message });
 
-    const [[job]] = await db.query(`SELECT id, trip_code, vehicle_id, trailer_id FROM trips WHERE id = ? AND deleted_at IS NULL`, [id]);
+    const [[job]] = await db.query(`SELECT id, trip_code, vehicle_id, trailer_id, dispatch_status FROM trips WHERE id = ? AND deleted_at IS NULL`, [id]);
     if (!job) return res.status(404).json({ message: "Job not found." });
+    if (job.dispatch_status === "completed") return res.status(409).json({ message: "A delivered job cannot be cancelled." });
+    if (job.dispatch_status === "cancelled") return res.status(409).json({ message: "This job is already cancelled." });
 
     await db.query(
-      `UPDATE trips SET dispatch_status='blocked', cancellation_reason=? WHERE id=? AND deleted_at IS NULL`,
+      `UPDATE trips SET dispatch_status='cancelled', cancellation_reason=? WHERE id=? AND deleted_at IS NULL`,
       [reasonCheck.reason, id]
     );
     if (job.vehicle_id) {
@@ -2258,16 +2263,17 @@ exports.cancelJob = async (req, res) => {
 
     await logActivity(req, {
       module: "jobs",
-      action: "delete",
+      // A status change, not a delete: it must not show as "deleted job" or offer Restore.
+      action: "status_update",
       entityType: "job",
       entityId: id,
       entityLabel: job.trip_code,
       reason: reasonCheck.reason,
       reasonCategory: reasonCheck.reasonCategory,
-      details: { vehicle_id: job.vehicle_id, trailer_id: job.trailer_id }
+      details: { status: "cancelled", from: job.dispatch_status, via: "cancel", vehicle_id: job.vehicle_id, trailer_id: job.trailer_id }
     });
 
-    emitJobUpdate({ jobId: Number(id), source: "admin-cancel", status: "blocked" });
+    emitJobUpdate({ jobId: Number(id), source: "admin-cancel", status: "cancelled" });
 
     res.json({ message: "Job cancelled." });
   } catch (err) {

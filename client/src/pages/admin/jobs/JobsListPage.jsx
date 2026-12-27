@@ -3,7 +3,7 @@ import { DelayTag, PointWarnings, PunctualityPill, delayTone, punctualityPoint }
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getDriverChats } from "../../../api/adminApi";
 import { getRealtimeSocket, joinAdminChatRoom, leaveAdminChatRoom, subscribeJobUpdates } from "../../../api/realtime";
-import { addJobNote, cancelJob, deleteJob, getJobNotes, getJobs, replaceJobVehicle, updateJobAssignment, updateJobStatus } from "../../../api/jobApi";
+import { addJobNote, deleteJob, getJobNotes, getJobs, replaceJobVehicle, updateJobAssignment, updateJobStatus } from "../../../api/jobApi";
 import { DeleteReasonModal } from "../../../components/DeleteReasonModal";
 import { JobDeleteModal } from "./JobDeleteModal";
 import { StateNotice } from "../../../components/StateNotice";
@@ -475,7 +475,8 @@ export function JobsListPage() {
   const [searchParams] = useSearchParams();
   // "Find a load" on the dashboard opens this page with ?q=<text>.
   const [search, setSearch] = useState(() => searchParams.get("q") || "");
-  const [tab, setTab] = useState("upcoming");
+  // Links can open a tab and a chip directly, e.g. ?tab=overdue (missed collection) or ?attention=eta_risk.
+  const [tab, setTab] = useState(() => (JOB_TABS.some(t => t.key === searchParams.get("tab")) ? searchParams.get("tab") : "upcoming"));
   // null = all weeks (Upcoming used to show only this week, so next week's jobs looked missing).
   const [weekOffset, setWeekOffset] = useState(null);
   const [selectedDate, setSelectedDate] = useState("");
@@ -483,7 +484,7 @@ export function JobsListPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
   const [sortBy, setSortBy] = useState("date_asc");
-  const [attentionFilter, setAttentionFilter] = useState("");
+  const [attentionFilter, setAttentionFilter] = useState(() => searchParams.get("attention") || "");
   // Phone only: the filter row is folded behind one button so the first job is on screen.
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState(new Set());
@@ -694,12 +695,13 @@ export function JobsListPage() {
     }
   }
 
-  async function handleCancel(payload) {
+  // Block keeps the job open with a reason (it is not a cancel): same status call as Dispatch.
+  async function handleBlock(payload) {
     if (!blockTarget) return;
     setError("");
     setBusyId(blockTarget.id);
     try {
-      await cancelJob(blockTarget.id, payload);
+      await updateJobStatus(blockTarget.id, { status: "blocked", reason: payload?.reason });
       setBlockTarget(null);
       await load();
     } catch (err) {
@@ -1723,7 +1725,7 @@ export function JobsListPage() {
                             Report delay
                           </button>
                         )}
-                        {!isBlocked && !isCompleted && (
+                        {!isBlocked && !isCompleted && !["cancelled", "failed"].includes(job.status) && (
                           <button className="relay-bottom-block-btn" type="button"
                             disabled={busyId === job.id}
                             onClick={() => setBlockTarget(job)}>
@@ -1759,7 +1761,7 @@ export function JobsListPage() {
         confirmLabel="Block Job"
         loading={Boolean(busyId)}
         onCancel={() => setBlockTarget(null)}
-        onConfirm={handleCancel}
+        onConfirm={handleBlock}
       />
 
       <JobDeleteModal

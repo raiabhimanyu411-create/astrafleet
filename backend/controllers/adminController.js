@@ -2751,9 +2751,11 @@ async function notificationsForUser(req) {
     );
     const [defectRows] = await db.query(
       `SELECT dr.id, dr.defect_type, dr.severity, dr.reported_by, dr.reported_at,
-              v.registration_number
+              dr.vehicle_id, dr.trailer_id,
+              COALESCE(v.registration_number, tr.registration_number, tr.trailer_code) AS registration_number
        FROM defect_reports dr
        LEFT JOIN vehicles v ON v.id = dr.vehicle_id
+       LEFT JOIN trailers tr ON tr.id = dr.trailer_id
        WHERE dr.status != 'resolved'
        ORDER BY FIELD(dr.severity,'critical','high','medium','low'), dr.reported_at DESC LIMIT 5`
     );
@@ -2781,7 +2783,7 @@ async function notificationsForUser(req) {
     const [auditRows] = await db.query(
       `SELECT id, actor_name, module_key, entity_type, entity_label, reason, created_at
        FROM activity_logs
-       WHERE action_key='delete'
+       WHERE action_key='delete' AND ${NOT_CORRECTED_DELETE}
        ORDER BY created_at DESC LIMIT 6`
     );
 
@@ -2814,7 +2816,7 @@ async function notificationsForUser(req) {
         type: "danger",
         title: `Not road-legal: ${item.registration}`,
         body: `${item.all.join(", ")}. Do not dispatch until fixed.`,
-        link: "/admin/maintenance",
+        link: `/admin/maintenance?vehicle=${id}`,
         source: "Fleet compliance",
         createdAt: null
       })),
@@ -2823,7 +2825,7 @@ async function notificationsForUser(req) {
         type: "danger",
         title: `Trailer not road-legal: ${item.registration}`,
         body: `${item.all.join(", ")}. Do not dispatch until fixed.`,
-        link: "/admin/maintenance",
+        link: `/admin/maintenance?trailer=${id}`,
         source: "Fleet compliance",
         createdAt: null
       })),
@@ -2832,7 +2834,8 @@ async function notificationsForUser(req) {
         type: "danger",
         title: `${driverProblems.length} driver${driverProblems.length === 1 ? "" : "s"} cannot be dispatched`,
         body: driverProblems.slice(0, 3).map(([, item]) => `${item.name}: ${item.all[0]}`).join(" · ") + (driverProblems.length > 3 ? " …" : ""),
-        link: "/admin/drivers",
+        // One driver: open their profile. Several: the Drivers list, where each shows "Cannot dispatch".
+        link: driverProblems.length === 1 ? `/admin/drivers/${driverProblems[0][0]}` : "/admin/drivers",
         source: "Driver compliance",
         createdAt: null
       }] : []),
@@ -2850,7 +2853,7 @@ async function notificationsForUser(req) {
         type: "warning",
         title: `${missedJobs.length} job${missedJobs.length === 1 ? "" : "s"} missed the collection day`,
         body: `${missedJobs.slice(0, 5).map(r => r.trip_code).join(", ")}${missedJobs.length > 5 ? "…" : ""} — still planned. Reschedule or cancel.`,
-        link: "/admin/jobs",
+        link: "/admin/jobs?tab=overdue",
         source: "Dispatch",
         createdAt: null
       }] : []),
@@ -2881,16 +2884,17 @@ async function notificationsForUser(req) {
         type: "danger",
         title: `Failed delivery: ${r.trip_code}`,
         body: r.failed_delivery_reason || `Driver ${r.full_name || ""} reported a failed delivery.`,
-        link: `/admin/trips/${r.id}`,
+        link: `/admin/jobs/${r.id}`,
         source: "Delivery exception",
         createdAt: isoDateTime(r.created_at)
       })),
       ...defectRows.map(r => ({
         id: `defect-${r.id}`,
         type: r.severity === "critical" || r.severity === "high" ? "danger" : "warning",
-        title: `Defect report: ${r.registration_number || "Vehicle"}`,
+        title: `Defect report: ${r.trailer_id && !r.vehicle_id ? "Trailer " : ""}${r.registration_number || (r.trailer_id ? "Trailer" : "Vehicle")}`,
         body: `${r.defect_type} — ${r.severity} severity. Reported by ${r.reported_by || "driver"}.`,
-        link: `/admin/tracking`,
+        // Opens Maintenance on this defect (driver defects awaiting repair), not the live map.
+        link: `/admin/maintenance?defect=${r.id}`,
         source: "Fleet defect",
         createdAt: isoDateTime(r.reported_at)
       })),
@@ -3108,6 +3112,7 @@ exports.getActivityReport = async (req, res) => {
     const [employees] = await db.query(
       `SELECT id, name, email FROM users WHERE role='employee' ORDER BY name ASC`
     );
+    const correctedDeletes = await correctedDeleteLogIds();
     const [[summary]] = await db.query(
       `SELECT
         COUNT(*) AS total,
@@ -3129,7 +3134,7 @@ exports.getActivityReport = async (req, res) => {
         { label: "Total events", value: summary.total, description: "All tracked portal activity.", change: "Audit trail", tone: "neutral" },
         { label: "Logins", value: summary.logins, description: "Successful portal login events.", change: "Session trail", tone: "success" },
         { label: "Records added", value: summary.created, description: "Create actions across panels.", change: "Additions", tone: "neutral" },
-        { label: "Records deleted", value: summary.deleted, description: "Delete actions with reasons.", change: "Reason required", tone: summary.deleted ? "danger" : "success" }
+        { label: "Records deleted", value: Math.max(0, Number(summary.deleted) - correctedDeletes.size), description: "Delete actions with reasons.", change: "Reason required", tone: Number(summary.deleted) - correctedDeletes.size > 0 ? "danger" : "success" }
       ],
       employees,
       modules: ["employee_portal", "jobs", "trips", "finance", "billing", "employees"],
@@ -3163,7 +3168,7 @@ exports.getActivityReport = async (req, res) => {
         hashVerified: Boolean(row.entry_hash),
         entryHash: row.entry_hash || "",
         previousHash: row.previous_hash || "",
-        canRestore: row.action_key === "delete" && ["invoice", "payout", "trip", "job"].includes(row.entity_type),
+        canRestore: row.action_key === "delete" && ["invoice", "payout", "trip", "job"].includes(row.entity_type) && !correctedDeletes.has(String(row.id)),
         ipAddress: row.ip_address || "—",
         at: fmtDateTime(row.created_at),
         atRaw: row.created_at
@@ -3173,6 +3178,23 @@ exports.getActivityReport = async (req, res) => {
     res.status(500).json({ message: "Activity report error", error: error.message });
   }
 };
+
+// Before 27 Dec 2026 "Cancel job" (and the Jobs list Block) were logged as "delete" while the job stayed.
+// scripts/fixOldCancelledJobs.js adds a correcting status_update row ({ correctsLogId }) for each of them;
+// the log is a hash chain, so the old row is never edited. A corrected "delete" is not a delete:
+// no "deleted" notification, no Restore.
+const NOT_CORRECTED_DELETE = `NOT EXISTS (
+  SELECT 1 FROM activity_logs fix
+  WHERE fix.action_key='status_update' AND fix.entity_id = activity_logs.entity_id
+    AND CAST(JSON_UNQUOTE(JSON_EXTRACT(fix.details, '$.correctsLogId')) AS UNSIGNED) = activity_logs.id)`;
+
+async function correctedDeleteLogIds() {
+  const [rows] = await db.query(
+    `SELECT JSON_UNQUOTE(JSON_EXTRACT(details, '$.correctsLogId')) AS id FROM activity_logs
+     WHERE action_key='status_update' AND JSON_EXTRACT(details, '$.correctsLogId') IS NOT NULL`
+  );
+  return new Set(rows.map(row => String(row.id)));
+}
 
 exports.restoreActivityRecord = async (req, res) => {
   try {
@@ -3187,6 +3209,9 @@ exports.restoreActivityRecord = async (req, res) => {
 
     if (!log || log.action_key !== "delete") {
       return res.status(404).json({ message: "Restorable delete event not found." });
+    }
+    if ((await correctedDeleteLogIds()).has(String(log.id))) {
+      return res.status(409).json({ message: "This job was cancelled, not deleted. Open the job to reopen it." });
     }
 
     const tableByType = {

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   addJobNote,
   completeEventFromSchedule,
@@ -1073,7 +1073,10 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
   );
 }
 
-function VehicleDetailModal({ target, profiles, onClose, onSaved }) {
+// These are completed only through the DVSA Compliance tab (evidence + QA); the server refuses them here.
+const DVSA_WORKFLOW_TYPES = new Set(["Safety inspection", "Brake test", "MOT"]);
+
+function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenCompliance }) {
   const profile = useMemo(() => {
     if (!target) return null;
     const wantsTrailer = target.assetType === "trailer";
@@ -1405,7 +1408,22 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved }) {
           })}
         </div>
 
-        {activeType && (
+        {activeType && DVSA_WORKFLOW_TYPES.has(activeType) && !isEditingCompleted && (
+          <div className="vehicle-detail-done-form">
+            <div className="section-head">
+              <div>
+                <h3>{activeType} is recorded in DVSA Compliance</h3>
+                <p className="finance-empty">DVSA needs the inspection sheet, evidence and a QA check, so {activeType} is marked done in the DVSA Compliance tab, not here.</p>
+              </div>
+              <button className="header-action-button" type="button" onClick={() => setActiveType(null)}>Cancel</button>
+            </div>
+            <div className="finance-command-bar">
+              <button className="af-submit-btn" type="button" onClick={onOpenCompliance}>Open DVSA Compliance</button>
+            </div>
+          </div>
+        )}
+
+        {activeType && (!DVSA_WORKFLOW_TYPES.has(activeType) || isEditingCompleted) && (
           <form className="vehicle-detail-done-form" onSubmit={submit}>
             <div className="section-head">
               <div>
@@ -1506,9 +1524,13 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved }) {
                   {removingDocument ? "Archiving..." : "Remove wrong document"}
                 </button>
               )}
-              <button className="af-submit-btn" disabled={saving || undoing || removingDocument} type="submit">
-                {saving ? "Saving..." : isEditingCompleted ? `Update ${activeType}` : `Mark ${activeType} Done`}
-              </button>
+              {DVSA_WORKFLOW_TYPES.has(activeType) ? (
+                <button className="af-submit-btn" type="button" onClick={onOpenCompliance}>Change it in DVSA Compliance</button>
+              ) : (
+                <button className="af-submit-btn" disabled={saving || undoing || removingDocument} type="submit">
+                  {saving ? "Saving..." : isEditingCompleted ? `Update ${activeType}` : `Mark ${activeType} Done`}
+                </button>
+              )}
             </div>
           </form>
         )}
@@ -2815,6 +2837,25 @@ export function AdminMaintenancePage() {
     load();
   }, []);
 
+  // Links from notifications and alerts: ?vehicle=ID / ?trailer=ID open that record,
+  // ?defect=ID scrolls to that driver defect. Applied once, after the first load.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkVehicle = searchParams.get("vehicle");
+  const linkTrailer = searchParams.get("trailer");
+  const linkDefect = searchParams.get("defect");
+  const [focusDefectId, setFocusDefectId] = useState(null);
+  useEffect(() => {
+    if (!data || (!linkVehicle && !linkTrailer && !linkDefect)) return;
+    if (linkVehicle || linkTrailer) {
+      setVehicleDetailTarget({ vehicleId: Number(linkVehicle || linkTrailer), assetType: linkTrailer ? "trailer" : "vehicle" });
+    }
+    if (linkDefect) {
+      setFocusDefectId(Number(linkDefect));
+      requestAnimationFrame(() => document.getElementById(`mx-defect-${linkDefect}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    }
+    setSearchParams({}, { replace: true });
+  }, [data, linkVehicle, linkTrailer, linkDefect, setSearchParams]);
+
   function openVehicleDetail(row, assetType = "vehicle", preselectType = null, scheduledDueDate = "", selectionKind = "", completedJobId = null) {
     const completedJob = completedJobId ? data?.jobs?.find((job) => Number(job.id) === Number(completedJobId)) : null;
     setVehicleDetailTarget({ vehicleId: row.vehicleId, assetType, preselectType, scheduledDueDate, selectionKind, completedJobId, completedJob });
@@ -3388,8 +3429,11 @@ export function AdminMaintenancePage() {
           <StatusPill tone={(data?.defects || []).length ? "warning" : "success"}>{(data?.defects || []).length ? `${(data?.defects || []).length} open` : "All clear"}</StatusPill>
         </div>
         <div className="data-rows">
-          {(data?.defects || []).slice(0, 8).map((defect) => (
-            <div className="data-row maintenance-defect-row" key={defect.id}>
+          {/* The defect a notification linked to is listed first, even when it is not in the top 8. */}
+          {[...(data?.defects || [])]
+            .sort((a, b) => (Number(b.id) === focusDefectId) - (Number(a.id) === focusDefectId))
+            .slice(0, 8).map((defect) => (
+            <div className={`data-row maintenance-defect-row${Number(defect.id) === focusDefectId ? " focused" : ""}`} id={`mx-defect-${defect.id}`} key={defect.id}>
               <div><strong>{defect.vehicle}</strong><p>{defect.defectType} · {defect.description}</p></div>
               <StatusPill tone={defect.severityTone}>{defect.severity}</StatusPill>
               <div className="finance-row-actions">
@@ -3435,6 +3479,11 @@ export function AdminMaintenancePage() {
           profiles={data?.vehicleProfiles || []}
           onClose={() => setVehicleDetailTarget(null)}
           onSaved={load}
+          onOpenCompliance={() => {
+            setVehicleDetailTarget(null);
+            setActiveView("compliance");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
         />
       )}
       {showBreakdownModal && (

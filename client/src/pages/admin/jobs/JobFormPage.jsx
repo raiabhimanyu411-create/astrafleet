@@ -8,7 +8,7 @@ import { ukAddMinutes, ukInstant, ukMinutes, ukNow, formatUkWall } from '../../.
 import { estimateJobCost } from "../../../utils/jobCost";
 import { FormField } from "../../../components/FormField";
 import { FormErrorSummary } from "../../../components/FormErrorSummary";
-import { confirmDialog } from "../../../components/AppDialog";
+import { confirmDialog, toast } from "../../../components/AppDialog";
 import { useFormErrors } from "../../../utils/formErrors";
 import { apiErrorMessage } from "../../../utils/apiError";
 
@@ -402,14 +402,15 @@ export function JobFormPage() {
     setSubmitting(true);
 
     let submitRouteEstimate = routeEstimate;
+    // The route service being down must not stop the job being saved. It is saved without a road
+    // distance and the server fills it in from the postcodes once the service answers again.
+    let routeEstimateFailed = false;
     if (!submitRouteEstimate && (!selectedRoute || validStops.length > 0)) {
       try {
         submitRouteEstimate = await fetchRouteEstimate();
         setRouteEstimate(submitRouteEstimate);
-      } catch (err) {
-        formErrors.show({}, apiErrorMessage(err, "Could not work out the route through the extra stops. Check each stop address."));
-        setSubmitting(false);
-        return;
+      } catch {
+        routeEstimateFailed = true;
       }
     }
 
@@ -464,6 +465,12 @@ export function JobFormPage() {
       }))
     };
 
+    if (routeEstimateFailed) {
+      // Leave the distance out: on a new job the server works it out, on an edit it keeps or recalculates it.
+      delete payload.estimated_distance_km;
+      delete payload.estimated_eta_mins;
+    }
+
     try {
       if (isEdit) {
         await withComplianceOverride(extra => updateJob(id, { ...payload, ...extra }));
@@ -472,6 +479,7 @@ export function JobFormPage() {
         const res = await withComplianceOverride(extra => createJob({ ...payload, ...extra }));
         navigate(`/admin/jobs/${res.data.job.id}`);
       }
+      if (routeEstimateFailed) toast("Job saved without the road distance: the route service did not answer. Open Edit and save again later to fill it in.", "warning");
     } catch (err) {
       formErrors.showServer(err, "Could not save the job.");
     } finally {

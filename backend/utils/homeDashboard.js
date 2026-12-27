@@ -297,7 +297,7 @@ async function transportManagerHome({ today }) {
       },
       {
         key: "defects", title: "Defects reported this week", to: "/admin/maintenance", empty: "No open defects reported in the last 7 days.",
-        rows: defects.map((d) => ({ primary: `${d.reg || "Asset"} · ${d.defect_type}`, secondary: `${d.reported_by || "Reported"} · ${fmtDay(dateOf(d.reported_at))}`, meta: d.severity, tone: ["critical", "high"].includes(d.severity) ? "danger" : "warning", to: "/admin/maintenance" }))
+        rows: defects.map((d) => ({ primary: `${d.reg || "Asset"} · ${d.defect_type}`, secondary: `${d.reported_by || "Reported"} · ${fmtDay(dateOf(d.reported_at))}`, meta: d.severity, tone: ["critical", "high"].includes(d.severity) ? "danger" : "warning", to: `/admin/maintenance?defect=${d.id}` }))
       },
       {
         key: "overrides", title: "Compliance overrides (30 days)", to: "/admin/activity", empty: "No overrides. Every job went out fully compliant.",
@@ -332,7 +332,7 @@ async function workshopHome({ today }) {
 
   const attention = [];
   for (const d of defects.filter((row) => ["critical", "high"].includes(row.severity) && ["reported", "reviewed"].includes(row.workflow_status))) {
-    attention.push({ tone: "danger", title: `${d.reg || "Asset"} · ${d.defect_type}`, detail: `${d.severity[0].toUpperCase()}${d.severity.slice(1)} defect, no repair booked · ${String(d.description || "").slice(0, 80)}`, action: { label: "Book repair", to: "/admin/maintenance" } });
+    attention.push({ tone: "danger", title: `${d.reg || "Asset"} · ${d.defect_type}`, detail: `${d.severity[0].toUpperCase()}${d.severity.slice(1)} defect, no repair booked · ${String(d.description || "").slice(0, 80)}`, action: { label: "Book repair", to: `/admin/maintenance?defect=${d.id}` } });
   }
   for (const j of due.filter((row) => dateOf(row.due_date) < today)) {
     attention.push({ tone: "danger", title: `${j.reg || "Asset"} · ${j.service_type}`, detail: `Overdue since ${fmtDay(dateOf(j.due_date))}${j.garage_name ? ` · ${j.garage_name}` : ""}`, action: { label: "Open", to: "/admin/maintenance" } });
@@ -358,7 +358,7 @@ async function workshopHome({ today }) {
       },
       {
         key: "defects", title: "Open defects", to: "/admin/maintenance", empty: "No open defects.",
-        rows: defects.map((d) => ({ primary: `${d.reg || "Asset"} · ${d.defect_type}`, secondary: String(d.description || "").slice(0, 80), meta: `${d.severity} · ${d.workflow_status}`, tone: ["critical", "high"].includes(d.severity) ? "danger" : "warning", to: "/admin/maintenance" }))
+        rows: defects.map((d) => ({ primary: `${d.reg || "Asset"} · ${d.defect_type}`, secondary: String(d.description || "").slice(0, 80), meta: `${d.severity} · ${d.workflow_status}`, tone: ["critical", "high"].includes(d.severity) ? "danger" : "warning", to: `/admin/maintenance?defect=${d.id}` }))
       },
       {
         key: "stock", title: "Parts to reorder", to: "/admin/maintenance", empty: "Stock levels are fine.",

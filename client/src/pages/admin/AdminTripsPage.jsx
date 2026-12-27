@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { updateAdminTripStatus } from "../../api/adminApi";
 import { getRealtimeSocket } from "../../api/realtime";
 import { StateNotice } from "../../components/StateNotice";
-import { toast } from "../../components/AppDialog";
+import { promptDialog, toast } from "../../components/AppDialog";
 import { usePanelData } from "../../hooks/usePanelData";
 import { withComplianceOverride } from "../../utils/complianceOverride";
 import { ukNow } from "../../utils/ukJobTime";
@@ -57,7 +57,9 @@ export function AdminTripsPage() {
   const { data, error, loading, refetch } = usePanelData("/api/admin/trips");
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState("planning");
+  // Overview links open a tab directly, e.g. ?tab=live (on the road) or ?tab=issues (late or blocked).
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState(() => (TABS.some(([key]) => key === searchParams.get("tab")) ? searchParams.get("tab") : "planning"));
   const [focus, setFocus] = useState("");
   const [busyId, setBusyId] = useState(null);
 
@@ -107,9 +109,23 @@ export function AdminTripsPage() {
   const clearFilters = () => { setSearch(""); setFocus(""); };
 
   async function moveTo(trip, nextStatus, label) {
+    // Blocking takes the job off the road and releases its truck: ask why first, like the Jobs page.
+    let reason;
+    if (nextStatus === "blocked") {
+      reason = await promptDialog({
+        title: `Block ${trip.trip}?`,
+        message: "The job stops here and its truck and trailer are released. Record why, so the team knows.",
+        label: "Reason",
+        placeholder: "e.g. Vehicle breakdown, customer site closed",
+        minLength: 5,
+        confirmLabel: "Block job",
+        tone: "danger"
+      });
+      if (!reason) return;
+    }
     setBusyId(trip.id);
     try {
-      await withComplianceOverride((extra) => updateAdminTripStatus(trip.id, { status: nextStatus, ...extra }));
+      await withComplianceOverride((extra) => updateAdminTripStatus(trip.id, { status: nextStatus, ...(reason ? { reason } : {}), ...extra }));
       toast(`${trip.trip}: ${label.toLowerCase()} done.`, "success");
       refetch(false);
     } catch (err) {

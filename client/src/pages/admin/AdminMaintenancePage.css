@@ -4202,3 +4202,11 @@
   font-size: 13px;
   line-height: 1.25;
 }
+
+/* The defect a notification opened. */
+.maintenance-defect-row.focused {
+  outline: 2px solid #E8A300;
+  outline-offset: 2px;
+  border-radius: 10px;
+  background: #FFF8E1;
+}
