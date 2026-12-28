@@ -96,6 +96,12 @@ async function run() {
   together.forEach((response, index) => expect(`driver ${index + 1} of 4 saved together`, response, 201));
   const [codes] = await db.query("SELECT DISTINCT employee_code FROM drivers WHERE id IN (?)", [together.map(response => response.body.id)]);
   assert.equal(codes.length, 4, "each driver has their own code");
+  // More saves at once than the server has database connections (10): it must not freeze.
+  const crowd = await Promise.race([
+    Promise.all(Array.from({ length: 15 }, (_, n) => addDriver(`Crowd ${n + 1}`))),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("server froze when 15 drivers were saved at once")), 20000).unref())
+  ]);
+  assert.ok(crowd.every(response => response.status === 201), "15 drivers saved together are all saved");
   expect("a used employee code is refused", await addDriver("Same Code", { employee_code: codes[0].employee_code }), 409);
 
   // Maintenance shows the expiry typed on the truck, the one dispatch blocks on.

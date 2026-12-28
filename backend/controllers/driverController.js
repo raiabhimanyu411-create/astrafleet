@@ -2166,10 +2166,19 @@ exports.createDriver = async (req, res) => {
     }
   }
 
+  // Anything that uses the shared pool runs before this connection is taken or after it is given back.
+  // Waiting for a second connection while holding one freezes the whole server once every connection is
+  // held this way (10 drivers saved at the same moment).
+  try {
+    await ensureDriverOpsSchema();
+  } catch (err) {
+    return res.status(500).json({ message: "Driver create error", error: err.message });
+  }
+
+  let created;
   const conn = await db.getConnection();
   let codeLocked = false;
   try {
-    await ensureDriverOpsSchema();
     if (!req.body.employee_code) {
       await lockDriverCodes(conn);
       codeLocked = true;
@@ -2251,20 +2260,7 @@ exports.createDriver = async (req, res) => {
     }
 
     await conn.commit();
-    // Before logActivity: that needs its own connection, which waiting requests may be holding.
-    if (codeLocked) {
-      await unlockDriverCodes(conn);
-      codeLocked = false;
-    }
-    await logActivity(req, {
-      module: "drivers",
-      action: "create",
-      entityType: "driver",
-      entityId: result.insertId,
-      entityLabel: full_name,
-      details: { employee_code, compliance_status: compliance_status || "review" }
-    });
-    res.status(201).json({ message: "Driver created.", id: result.insertId });
+    created = { id: result.insertId, employee_code, compliance_status: compliance_status || "review" };
   } catch (err) {
     await conn.rollback();
     if (err.code === "ER_DUP_ENTRY") {
@@ -2279,6 +2275,16 @@ exports.createDriver = async (req, res) => {
     if (codeLocked) await unlockDriverCodes(conn).catch(() => conn.destroy());
     conn.release();
   }
+
+  await logActivity(req, {
+    module: "drivers",
+    action: "create",
+    entityType: "driver",
+    entityId: created.id,
+    entityLabel: fullName,
+    details: { employee_code: created.employee_code, compliance_status: created.compliance_status }
+  });
+  res.status(201).json({ message: "Driver created.", id: created.id });
 };
 
 // Optional login changes on edit: create a login for a driver without one, or reset the password.
