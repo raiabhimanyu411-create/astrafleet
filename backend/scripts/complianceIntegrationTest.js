@@ -29,6 +29,9 @@ async function invoke(handler, request = {}) {
   return response;
 }
 
+// An inspection is approved by someone other than the person who submitted it.
+const REVIEWER = { id: 2, name: "Transport Manager", role: "admin" };
+
 async function main() {
   const admin = await mysql.createConnection(connectionOptions);
   try {
@@ -76,6 +79,7 @@ async function main() {
     const safetyInspectionId = response.body.id;
 
     response = await invoke(compliance.reviewInspection, {
+      sessionUser: REVIEWER,
       params: { id: safetyInspectionId },
       body: { action: "approve", qa_by: "Transport Manager", qa_signature: "Transport Manager", qa_notes: "Complete" }
     });
@@ -149,7 +153,7 @@ async function main() {
       items
     } });
     assert.strictEqual(response.statusCode, 201, JSON.stringify(response.body));
-    response = await invoke(compliance.reviewInspection, { params: { id: response.body.id }, body: {
+    response = await invoke(compliance.reviewInspection, { sessionUser: REVIEWER, params: { id: response.body.id }, body: {
       action: "approve", qa_by: "Transport Manager", qa_signature: "Transport Manager"
     } });
     assert.strictEqual(response.statusCode, 200, JSON.stringify(response.body));

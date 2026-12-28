@@ -243,9 +243,9 @@ export function VehicleFormPage() {
                 </Field>
                 <Field label="Inspection frequency (weeks)" error={errors.inspection_frequency_weeks}>
                   <select className="af-select" value={fields.inspection_frequency_weeks} name="inspection_frequency_weeks" onChange={e => set("inspection_frequency_weeks", e.target.value)}>
-                    <option value="6">6 weeks</option>
-                    <option value="10">10 weeks</option>
-                    <option value="12">12 weeks</option>
+                    {[...new Set(["6", "10", "12", String(fields.inspection_frequency_weeks || "6")])]
+                      .sort((a, b) => Number(a) - Number(b))
+                      .map(weeks => <option key={weeks} value={weeks}>{weeks} weeks</option>)}
                   </select>
                 </Field>
                 <Field label="Fleet code" hint="Leave blank to auto-generate" error={errors.fleet_code}>

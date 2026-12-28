@@ -2751,13 +2751,7 @@ exports.replaceJobVehicle = async (req, res) => {
       [job.vehicle_id, job.driver_id, id, reason, reportedBy]
     );
 
-    const year = new Date().getFullYear();
-    const [[jobNumRow]] = await conn.query(
-      `SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(job_number, '-', -1) AS UNSIGNED)), 0) AS maxNum
-       FROM maintenance_jobs WHERE job_number LIKE ?`,
-      [`MJ-${year}-%`]
-    );
-    const maintenanceJobNumber = `MJ-${year}-${String(Number(jobNumRow.maxNum || 0) + 1).padStart(4, "0")}`;
+    const maintenanceJobNumber = await require("./maintenanceController").nextJobNumber();
     const dueDate = addWallMinutes(ukNowDateTimeKey(), 3 * 24 * 60).slice(0, 10);
 
     await conn.query(

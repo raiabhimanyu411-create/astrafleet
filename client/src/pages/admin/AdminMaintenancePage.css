@@ -1094,13 +1094,20 @@
 }
 
 .inventory-manager { display: grid; gap: 12px; }
-.inventory-summary-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border: 1px solid #d9e4e8; border-radius: 12px; background: #f8fbfc; }
+/* The card is narrow beside the tyre card, so the layout follows the card's own width, not the screen's. */
+.inventory-manager { container-type: inline-size; min-width: 0; }
+@container (max-width: 640px) {
+  .maintenance-page-shell .inventory-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .maintenance-page-shell .inventory-row-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .maintenance-page-shell .inventory-form-grid { grid-template-columns: 1fr; }
+}
+.inventory-summary-bar { flex-wrap: wrap; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border: 1px solid #d9e4e8; border-radius: 12px; background: #f8fbfc; }
 .inventory-summary-bar > div { display: flex; gap: 18px; flex-wrap: wrap; }
 .inventory-summary-bar span { color: #56717e; font-size: .7rem; font-weight: 800; }
 .inventory-summary-bar span b { margin-right: 4px; color: var(--success-text); font-size: .88rem; }
 .inventory-summary-bar span.warning b { color: var(--warning-text); }
 .inventory-summary-bar span.danger b { color: var(--danger); }
-.inventory-add-button { min-height: 38px; padding: 0 15px; border: 0; border-radius: 9px; background: var(--primary); color: #fff; font: inherit; font-size: .76rem; font-weight: 900; cursor: pointer; box-shadow: 0 5px 12px var(--primary-ring); }
+.inventory-add-button { flex: none; min-height: 38px; padding: 0 15px; border: 0; border-radius: 9px; background: var(--primary); color: #fff; font: inherit; font-size: .76rem; font-weight: 900; cursor: pointer; box-shadow: 0 5px 12px var(--primary-ring); }
 .inventory-add-button:hover { background: var(--primary-hover); }
 
 .inventory-editor { padding: 15px; border: 1px solid #9fd6d1; border-radius: 13px; background: linear-gradient(145deg, #f7fffe, #f4f9fa); box-shadow: 0 10px 25px rgba(15,118,110,.08); }

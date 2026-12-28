@@ -77,6 +77,36 @@ function normalizeItems(assetType, items) {
   });
 }
 
+// Optional tread depth (mm) and pressure (psi) of each tyre. Empty rows are dropped.
+function normalizeTyres(body) {
+  const rows = body.tyre_readings || body.tyreReadings;
+  const number = (value) => (value === "" || value == null ? null : Number(value));
+  return (Array.isArray(rows) ? rows : [])
+    .map((row) => ({
+      position: cleanText(row?.position).slice(0, 40),
+      treadMm: number(row?.treadMm ?? row?.tread_mm),
+      pressurePsi: number(row?.pressurePsi ?? row?.pressure_psi)
+    }))
+    .filter((row) => row.position || row.treadMm != null || row.pressurePsi != null);
+}
+
+function validateTyres(tyres, items) {
+  const errors = [];
+  const inRange = (value, max) => value == null || (Number.isFinite(value) && value >= 0 && value <= max);
+  if (tyres.length > 40) errors.push("Enter at most 40 tyres.");
+  tyres.forEach((tyre, index) => {
+    if (!tyre.position) errors.push(`Tyre ${index + 1}: enter its position, e.g. Front left.`);
+    if (!inRange(tyre.treadMm, 30)) errors.push(`Tyre ${index + 1}: tread depth must be 0 to 30 mm.`);
+    if (!inRange(tyre.pressurePsi, 200)) errors.push(`Tyre ${index + 1}: pressure must be 0 to 200 psi.`);
+  });
+  // The legal minimum for goods vehicles over 3.5 tonnes and their trailers is 1 mm.
+  const worn = tyres.find((tyre) => tyre.treadMm != null && tyre.treadMm < 1);
+  if (worn && items.find((item) => item.key === "wheels_tyres")?.status !== "fail") {
+    errors.push(`${worn.position || "A tyre"} has less than 1 mm tread, so “Wheels, tyres and wheel security” must be marked Fail.`);
+  }
+  return errors;
+}
+
 function validateInspection(body = {}) {
   const errors = [];
   const { assetType, assetId } = normalizeAsset(body);
@@ -120,6 +150,9 @@ function validateInspection(body = {}) {
     }
   });
 
+  const tyreReadings = normalizeTyres(body);
+  errors.push(...validateTyres(tyreReadings, items));
+
   const failedItems = items.filter((item) => item.status === "fail");
   const advisoryItems = items.filter((item) => item.status === "advisory");
   const overallResult = brakeResult === "fail" || failedItems.length > 0
@@ -149,6 +182,7 @@ function validateInspection(body = {}) {
       inspectionDocument,
       brakeDocument,
       wheelRetorqueDocument: body.wheel_retorque_document || body.wheelRetorqueDocument || null,
+      tyreReadings,
       items
     }
   };

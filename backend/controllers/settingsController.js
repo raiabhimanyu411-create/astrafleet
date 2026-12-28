@@ -48,7 +48,7 @@ const SETTINGS = [
   // ── Maintenance intervals ──
   { key: "new_vehicle_inspection_weeks", group: "maintenance", label: "Safety inspection – new trucks", unit: "weeks", default: 6, options: [6, 10, 12],
     help: "Starting inspection frequency for trucks added from now on. Existing trucks keep their own frequency." },
-  { key: "trailer_inspection_weeks", group: "maintenance", label: "Safety inspection – trailers", unit: "weeks", default: 10, min: 4, max: 26, integer: true,
+  { key: "trailer_inspection_weeks", group: "maintenance", label: "Safety inspection – trailers", unit: "weeks", default: 10, min: 4, max: 13, integer: true,
     help: "How often trailers are inspected." },
   { key: "mot_interval_months", group: "maintenance", label: "MOT", unit: "months", default: 12, min: 1, max: 24, integer: true,
     help: "UK law requires an annual MOT for HGVs and trailers. Change only if your operator licence says otherwise." },
@@ -258,7 +258,7 @@ exports.updateSettings = async (req, res) => {
     // New intervals only matter once due dates are recalculated; do it now, in the background.
     const maintenanceChanged = changed.some((key) => MAINTENANCE_KEYS.has(key));
     if (maintenanceChanged) {
-      require("./maintenanceController").refreshFleetMaintenance()
+      require("./maintenanceController").refreshFleetMaintenance({ previousTrailerWeeks: before.trailer_inspection_weeks })
         .then((result) => console.log("[Settings] maintenance due dates recalculated", result))
         .catch((error) => console.error("[Settings] maintenance recalculation failed:", error.message));
     }

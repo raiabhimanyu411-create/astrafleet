@@ -35,20 +35,25 @@ const withFlags = (inner) => `
     (inspection_due IS NULL) AS inspection_missing
   FROM (${inner}) x`;
 
+// When is the next safety inspection due? Counted from the last completed one; an earlier planned date counts
+// too, a later one never does (moving the plan must not hide an overdue inspection). Nothing completed yet: a plan
+// only counts with the "last completed" date it was made from. A plan alone is not an inspection -> not recorded.
+function inspectionDueSql(alias, ownJobs, defaultWeeks) {
+  const jobs = `FROM maintenance_jobs j WHERE ${ownJobs} AND j.service_type IN ${PMI_TYPES}`;
+  const countedFrom = (date) => `ADDDATE(DATE_SUB(${date}, INTERVAL WEEKDAY(${date}) DAY),
+          (GREATEST(COALESCE(${alias}.inspection_frequency_weeks, ${defaultWeeks}), 2) - 1) * 7)`;
+  const counted = `(SELECT ${countedFrom("MAX(j.service_date)")} ${jobs} AND j.status='completed' AND j.service_date IS NOT NULL)`;
+  const planned = `(SELECT MIN(j.due_date) ${jobs} AND j.status IN ${OPEN_JOB})`;
+  const stated = `(SELECT MIN(LEAST(j.due_date, ${countedFrom("j.service_date")})) ${jobs} AND j.status IN ${OPEN_JOB} AND j.service_date IS NOT NULL)`;
+  return `COALESCE(LEAST(${counted}, COALESCE(${planned}, ${counted})), ${stated})`;
+}
+
 const VEHICLE_SQL = withFlags(`
     SELECT v.id, v.registration_number, v.status,
       COALESCE((SELECT MAX(r.next_due_date) FROM maintenance_records r WHERE r.vehicle_id=v.id AND LOWER(r.service_type)='mot'), v.mot_expiry) AS mot_due,
       COALESCE((SELECT MAX(r.next_due_date) FROM maintenance_records r WHERE r.vehicle_id=v.id AND LOWER(r.service_type)='insurance'), v.insurance_expiry) AS insurance_due,
       COALESCE((SELECT MAX(r.next_due_date) FROM maintenance_records r WHERE r.vehicle_id=v.id AND LOWER(r.service_type) IN ('road tax','road_tax')), v.road_tax_expiry) AS road_tax_due,
-      COALESCE(
-        (SELECT MIN(j.due_date) FROM maintenance_jobs j
-          WHERE j.vehicle_id=v.id AND j.trailer_id IS NULL AND j.service_type IN ${PMI_TYPES} AND j.status IN ${OPEN_JOB}),
-        (SELECT ADDDATE(DATE_SUB(MAX(j.service_date), INTERVAL WEEKDAY(MAX(j.service_date)) DAY),
-                        (GREATEST(COALESCE(v.inspection_frequency_weeks, 6), 2) - 1) * 7)
-           FROM maintenance_jobs j
-          WHERE j.vehicle_id=v.id AND j.trailer_id IS NULL AND j.service_type IN ${PMI_TYPES}
-            AND j.status='completed' AND j.service_date IS NOT NULL)
-      ) AS inspection_due,
+      ${inspectionDueSql("v", "j.vehicle_id=v.id AND j.trailer_id IS NULL", 6)} AS inspection_due,
       (SELECT COUNT(*) FROM defect_reports d
         WHERE d.vehicle_id=v.id AND d.status <> 'resolved' AND d.severity IN ('high','critical')) AS serious_defects
     FROM vehicles v
@@ -59,16 +64,7 @@ const TRAILER_SQL = withFlags(`
       NULL AS road_tax_due, 1 AS no_road_tax,
       COALESCE((SELECT MAX(r.next_due_date) FROM trailer_maintenance_records r WHERE r.trailer_id=t.id AND LOWER(r.service_type)='mot'), t.mot_expiry) AS mot_due,
       t.insurance_expiry AS insurance_due,
-      COALESCE(
-        (SELECT MIN(j.due_date) FROM maintenance_jobs j
-          WHERE j.trailer_id=t.id AND j.service_type IN ${PMI_TYPES} AND j.status IN ${OPEN_JOB}),
-        t.next_inspection_due,
-        (SELECT ADDDATE(DATE_SUB(MAX(j.service_date), INTERVAL WEEKDAY(MAX(j.service_date)) DAY),
-                        (GREATEST(COALESCE(t.inspection_frequency_weeks, 10), 2) - 1) * 7)
-           FROM maintenance_jobs j
-          WHERE j.trailer_id=t.id AND j.service_type IN ${PMI_TYPES}
-            AND j.status='completed' AND j.service_date IS NOT NULL)
-      ) AS inspection_due,
+      COALESCE(${inspectionDueSql("t", "j.trailer_id=t.id", 10)}, t.next_inspection_due) AS inspection_due,
       (SELECT COUNT(*) FROM defect_reports d
         WHERE d.trailer_id=t.id AND d.status <> 'resolved' AND d.severity IN ('high','critical')) AS serious_defects
     FROM trailers t

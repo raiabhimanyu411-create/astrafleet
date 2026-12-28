@@ -15,17 +15,25 @@ const {
   validDate
 } = require("../utils/maintenanceComplianceRules");
 
-let schemaReady = false;
+let schemaReady = null;
 
 async function addColumnIfMissing(table, column, definition) {
   const [rows] = await db.query(`SHOW COLUMNS FROM ${table} LIKE ?`, [column]);
   if (rows.length === 0) await db.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }
 
-async function addUniqueIndexIfMissing(table, indexName, columns) {
+async function dropIndexIfPresent(table, indexName) {
   const [rows] = await db.query(`SHOW INDEX FROM ${table} WHERE Key_name=?`, [indexName]);
-  if (rows.length === 0) {
-    await db.query(`ALTER TABLE ${table} ADD UNIQUE INDEX ${indexName} (${columns.join(",")})`);
+  if (rows.length > 0) await db.query(`ALTER TABLE ${table} DROP INDEX ${indexName}`);
+}
+
+// Bring the asset's completed records and due dates in line with the saved evidence. The evidence is already
+// stored, so a problem here must not report the save as failed: the next Refresh or restart does the same step.
+async function refreshAssetDates(assetType, assetId) {
+  try {
+    await require("./maintenanceController").refreshAssetCompliance(assetType, assetId);
+  } catch (error) {
+    console.error(`[Compliance] due dates of ${assetType} ${assetId} not refreshed:`, error.message);
   }
 }
 
@@ -74,6 +82,20 @@ function nextInspectionWeek(inspectionDate, frequencyWeeks) {
   return date.toISOString().slice(0, 10);
 }
 
+function parseTyreReadings(value) {
+  try {
+    return JSON.parse(value || "[]");
+  } catch (_error) {
+    return [];
+  }
+}
+
+function tyreText(value) {
+  return parseTyreReadings(value)
+    .map((tyre) => [tyre.position, tyre.treadMm != null && `${tyre.treadMm} mm`, tyre.pressurePsi != null && `${tyre.pressurePsi} psi`].filter(Boolean).join(" "))
+    .join("; ") || "-";
+}
+
 function documentHash(dataUrl) {
   return crypto.createHash("sha256").update(String(dataUrl || "")).digest("hex");
 }
@@ -96,8 +118,18 @@ async function readAsset(connection, assetType, assetId) {
   return asset || null;
 }
 
-async function ensureComplianceSchema() {
-  if (schemaReady) return;
+// One run at a time: the first page load and the start-up recount can both ask for it.
+function ensureComplianceSchema() {
+  if (!schemaReady) {
+    schemaReady = createComplianceSchema().catch((error) => {
+      schemaReady = null;
+      throw error;
+    });
+  }
+  return schemaReady;
+}
+
+async function createComplianceSchema() {
   await addColumnIfMissing("vehicles", "inspection_frequency_source", "VARCHAR(120) DEFAULT NULL");
   await addColumnIfMissing("vehicles", "inspection_frequency_reference", "VARCHAR(120) DEFAULT NULL");
   await addColumnIfMissing("trailers", "inspection_frequency_source", "VARCHAR(120) DEFAULT NULL");
@@ -162,11 +194,9 @@ async function ensureComplianceSchema() {
       CONSTRAINT fk_compliance_item_inspection FOREIGN KEY (inspection_id) REFERENCES compliance_inspections(id)
     ) ENGINE=InnoDB
   `);
-  await addUniqueIndexIfMissing(
-    "compliance_inspections",
-    "uniq_compliance_inspection_event",
-    ["asset_type", "asset_id", "inspection_kind", "inspection_date"]
-  );
+  // A rejected or brake-failed inspection may be entered again for the same day, so one row per day is
+  // checked in createInspection instead of by a unique index.
+  await dropIndexIfPresent("compliance_inspections", "uniq_compliance_inspection_event");
 
   await db.query(`
     CREATE TABLE IF NOT EXISTS compliance_documents (
@@ -299,7 +329,11 @@ async function ensureComplianceSchema() {
       INDEX idx_missed_asset (asset_type, asset_id, due_date)
     ) ENGINE=InnoDB
   `);
-  schemaReady = true;
+  // Set once a passed MOT / the brake test of an approved inspection was recorded as completed work.
+  await addColumnIfMissing("compliance_mot_tests", "recorded_job_at", "DATETIME DEFAULT NULL");
+  await addColumnIfMissing("compliance_inspections", "recorded_job_at", "DATETIME DEFAULT NULL");
+  // Tread depth and pressure per tyre: [{ position, treadMm, pressurePsi }].
+  await addColumnIfMissing("compliance_inspections", "tyre_readings", "TEXT DEFAULT NULL");
 }
 
 exports.ensureComplianceSchema = async (_req, res, next) => {
@@ -386,6 +420,7 @@ async function portalData() {
     providerName: record.provider_name,
     overallResult: record.overall_result,
     brakeResult: record.brake_result,
+    tyreReadings: parseTyreReadings(record.tyre_readings),
     qaStatus: record.qa_status,
     qaBy: record.qa_by || "",
     qaAt: record.qa_at,
@@ -511,6 +546,18 @@ exports.createInspection = async (req, res) => {
       await connection.rollback();
       return res.status(404).json({ message: "Vehicle or trailer was not found." });
     }
+    const meta = assetMeta(value.assetType);
+    // Locked, so two people cannot submit the same inspection at the same moment.
+    await connection.query(`SELECT id FROM ${meta.table} WHERE id=? FOR UPDATE`, [value.assetId]);
+    const [sameDay] = await connection.query(
+      `SELECT id, qa_status, brake_result FROM compliance_inspections
+       WHERE asset_type=? AND asset_id=? AND inspection_kind=? AND inspection_date=? ORDER BY id DESC`,
+      [value.assetType, value.assetId, value.inspectionKind, value.inspectionDate]
+    );
+    if (sameDay.some((row) => row.qa_status === "approved" || (row.qa_status === "submitted" && row.brake_result === "pass"))) {
+      await connection.rollback();
+      return res.status(409).json({ message: "This inspection type is already recorded for the asset on that date." });
+    }
     const frequencyWeeks = Math.max(2, Number(asset.inspection_frequency_weeks || assetMeta(value.assetType).defaultFrequency));
     const nextDue = nextInspectionWeek(value.inspectionDate, frequencyWeeks);
     const [inserted] = await connection.query(
@@ -518,28 +565,40 @@ exports.createInspection = async (req, res) => {
         (asset_type,asset_id,registration_snapshot,make_model_snapshot,operator_name,inspection_kind,
          inspection_date,scheduled_date,odometer_km,frequency_weeks,next_due,provider_name,inspector_name,
          inspector_signature,brake_method,brake_result,brake_reference,overall_result,roadworthy_declared,
-         notes,created_by,created_by_user_id)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         notes,created_by,created_by_user_id,tyre_readings)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [value.assetType, value.assetId, asset.registration_number, asset.make_model, value.operatorName,
         value.inspectionKind, value.inspectionDate, value.scheduledDate, value.odometerKm, frequencyWeeks,
         nextDue, value.providerName, value.inspectorName, value.inspectorSignature, value.brakeMethod,
         value.brakeResult, value.brakeReference, value.overallResult, value.declaration ? 1 : 0,
-        value.notes || null, req.sessionUser?.name || "System", req.sessionUser?.id || null]
+        value.notes || null, req.sessionUser?.name || "System", req.sessionUser?.id || null,
+        value.tyreReadings.length ? JSON.stringify(value.tyreReadings) : null]
     );
     const inspectionId = inserted.insertId;
     for (const item of value.items) {
       let defectId = null;
       if (["advisory", "fail"].includes(item.status)) {
         const severity = item.status === "fail" && ["low", "medium"].includes(item.severity) ? "high" : item.severity;
-        const [defect] = await connection.query(
-          `INSERT INTO defect_reports
-            (vehicle_id,trailer_id,asset_type,defect_type,description,severity,reported_by,status,workflow_status,reported_at)
-           VALUES (?,?,?,?,?,?,?,'open','reported',NOW())`,
-          [value.assetType === "vehicle" ? value.assetId : null,
-            value.assetType === "trailer" ? value.assetId : null,
-            value.assetType, item.label, item.notes, severity, value.inspectorName]
-        );
-        defectId = defect.insertId;
+        // Entered again after a rejection: keep the defect the first sheet reported, do not report it twice.
+        const [[reported]] = sameDay.length ? await connection.query(
+          `SELECT d.id FROM compliance_inspection_items i JOIN defect_reports d ON d.id=i.defect_id
+           WHERE i.inspection_id IN (?) AND i.item_key=? AND d.status!='resolved' ORDER BY d.id DESC LIMIT 1`,
+          [sameDay.map((row) => row.id), item.key]
+        ) : [[]];
+        if (reported) {
+          await connection.query(`UPDATE defect_reports SET description=?, severity=? WHERE id=?`, [item.notes, severity, reported.id]);
+          defectId = reported.id;
+        } else {
+          const [defect] = await connection.query(
+            `INSERT INTO defect_reports
+              (vehicle_id,trailer_id,asset_type,defect_type,description,severity,reported_by,status,workflow_status,reported_at)
+             VALUES (?,?,?,?,?,?,?,'open','reported',NOW())`,
+            [value.assetType === "vehicle" ? value.assetId : null,
+              value.assetType === "trailer" ? value.assetId : null,
+              value.assetType, item.label, item.notes, severity, value.inspectorName]
+          );
+          defectId = defect.insertId;
+        }
       }
       await connection.query(
         `INSERT INTO compliance_inspection_items
@@ -570,24 +629,32 @@ exports.createInspection = async (req, res) => {
       [value.assetId, value.inspectionDate, "Safety inspection", value.inspectorName, value.overallResult,
         `Compliance inspection #${inspectionId}. ${value.notes || ""}`.trim(), nextDue]
     );
-    const meta = assetMeta(value.assetType);
     if (value.overallResult === "fail" || value.brakeResult === "fail") {
-      await connection.query(`UPDATE ${meta.table} SET status='maintenance' WHERE id=?`, [value.assetId]);
+      // An old failed sheet typed in late does not take a truck off the road that passed a later inspection
+      // (its defects are still reported and need their repair evidence).
+      const [[laterPass]] = await connection.query(
+        `SELECT id FROM compliance_inspections WHERE asset_type=? AND asset_id=? AND qa_status='approved' AND inspection_date>? LIMIT 1`,
+        [value.assetType, value.assetId, value.inspectionDate]
+      );
+      if (!laterPass) await connection.query(`UPDATE ${meta.table} SET status='maintenance' WHERE id=?`, [value.assetId]);
     }
+    const [[earlier]] = value.odometerKm == null ? [[]] : await connection.query(
+      `SELECT MAX(odometer_km) AS km FROM compliance_inspections WHERE asset_type=? AND asset_id=? AND inspection_date<? AND qa_status!='rejected'`,
+      [value.assetType, value.assetId, value.inspectionDate]
+    );
+    const warning = Number(earlier?.km || 0) > Number(value.odometerKm || 0)
+      ? `Check the odometer: ${Number(value.odometerKm).toLocaleString("en-GB")} km is lower than ${Number(earlier.km).toLocaleString("en-GB")} km at an earlier inspection.`
+      : undefined;
     await connection.commit();
     await logActivity(req, {
       module: "maintenance", action: "compliance_inspection_submit", entityType: "compliance_inspection",
       entityId: inspectionId, entityLabel: `${asset.registration_number} · ${ukDisplayDate(value.inspectionDate)}`,
       details: { result: value.overallResult, brakeResult: value.brakeResult, itemCount: value.items.length }
     });
-    res.status(201).json({ message: "Inspection submitted for compliance review.", id: inspectionId, nextDue });
+    res.status(201).json({ message: "Inspection submitted for compliance review.", id: inspectionId, nextDue, warning });
   } catch (error) {
     try { await connection.rollback(); } catch (_rollbackError) { /* no-op */ }
-    const duplicate = error.code === "ER_DUP_ENTRY";
-    res.status(duplicate ? 409 : 500).json({
-      message: duplicate ? "This inspection type is already recorded for the asset on that date." : "Could not save the inspection.",
-      error: error.message
-    });
+    res.status(500).json({ message: "Could not save the inspection.", error: error.message });
   } finally {
     connection.release();
   }
@@ -684,6 +751,15 @@ exports.reviewInspection = async (req, res) => {
       return res.status(409).json({ message: "You submitted this inspection (or are its inspector), so someone else must approve it. Ask another manager to review it." });
     }
     if (action === "approve") {
+      const [[newer]] = await connection.query(
+        `SELECT id FROM compliance_inspections
+         WHERE asset_type=? AND asset_id=? AND inspection_kind=? AND inspection_date=? AND id>? AND qa_status!='rejected' LIMIT 1`,
+        [inspection.asset_type, inspection.asset_id, inspection.inspection_kind, rawDate(inspection.inspection_date), inspectionId]
+      );
+      if (newer) {
+        await connection.rollback();
+        return res.status(409).json({ message: `This sheet was replaced by inspection #${newer.id} for the same day. Review that one instead.` });
+      }
       const [[unverified]] = await connection.query(
         `SELECT COUNT(*) AS total FROM compliance_inspection_items
          WHERE inspection_id=? AND item_status IN ('advisory','fail')
@@ -710,14 +786,13 @@ exports.reviewInspection = async (req, res) => {
          AND status='completed' AND service_date=? ORDER BY id DESC LIMIT 1 FOR UPDATE`,
         [inspection.asset_id, rawDate(inspection.inspection_date)]
       );
-      let completedJobId = existingCompleted?.id;
-      if (completedJobId) {
+      if (existingCompleted) {
         await connection.query(
           `UPDATE maintenance_jobs SET garage_name=?,assigned_mechanic=?,completion_notes=?,completed_at=COALESCE(completed_at,NOW()) WHERE id=?`,
-          [inspection.provider_name, inspection.inspector_name, `Approved compliance inspection #${inspectionId}`, completedJobId]
+          [inspection.provider_name, inspection.inspector_name, `Approved compliance inspection #${inspectionId}`, existingCompleted.id]
         );
       } else {
-        const [completedJob] = await connection.query(
+        await connection.query(
           `INSERT INTO maintenance_jobs
             (job_number,asset_type,${assetColumn},service_type,due_date,service_date,status,garage_name,
              assigned_mechanic,completion_notes,completed_at)
@@ -726,32 +801,8 @@ exports.reviewInspection = async (req, res) => {
             inspection.inspection_date, inspection.inspection_date, inspection.provider_name,
             inspection.inspector_name, `Approved compliance inspection #${inspectionId}`]
         );
-        completedJobId = completedJob.insertId;
-      }
-      const [[existingOpen]] = await connection.query(
-        `SELECT id FROM maintenance_jobs WHERE ${assetColumn}=? AND service_type='Safety inspection'
-         AND status IN ('planned','booked','in_progress') ORDER BY due_date ASC,id DESC LIMIT 1 FOR UPDATE`,
-        [inspection.asset_id]
-      );
-      if (existingOpen) {
-        await connection.query(
-          `UPDATE maintenance_jobs SET due_date=?,priority=?,recurrence_source_job_id=?,notes=? WHERE id=?`,
-          [rawDate(inspection.next_due), rawDate(inspection.next_due) < ukDateKey() ? "critical" : "normal",
-            completedJobId, "Generated from approved DVSA compliance inspection", existingOpen.id]
-        );
-      } else {
-        await connection.query(
-          `INSERT INTO maintenance_jobs
-            (job_number,asset_type,${assetColumn},service_type,due_date,status,priority,recurrence_source_job_id,notes)
-           VALUES (?,?,?,'Safety inspection',?,'planned',?,?,'Generated from approved DVSA compliance inspection')`,
-          [`CMP-NEXT-${inspectionId}-${String(Date.now()).slice(-5)}`, inspection.asset_type, inspection.asset_id,
-            rawDate(inspection.next_due), rawDate(inspection.next_due) < ukDateKey() ? "critical" : "normal", completedJobId]
-        );
       }
       const meta = assetMeta(inspection.asset_type);
-      if (inspection.asset_type === "trailer") {
-        await connection.query(`UPDATE trailers SET next_inspection_due=? WHERE id=?`, [inspection.next_due, inspection.asset_id]);
-      }
       const [[openDefects]] = await connection.query(
         `SELECT COUNT(*) AS total FROM defect_reports WHERE ${idField}=? AND status!='resolved'`,
         [inspection.asset_id]
@@ -766,6 +817,8 @@ exports.reviewInspection = async (req, res) => {
       );
     }
     await connection.commit();
+    // The next due date is counted from the latest approved inspection, never from the one approved last.
+    if (action === "approve") await refreshAssetDates(inspection.asset_type, inspection.asset_id);
     await logActivity(req, {
       module: "maintenance", action: `compliance_inspection_${action}d`, entityType: "compliance_inspection",
       entityId: inspectionId, entityLabel: inspection.registration_snapshot, details: { qaBy, qaNotes }
@@ -817,9 +870,13 @@ exports.createMotTest = async (req, res) => {
       [inserted.insertId, value.document, documentHash(value.document), req.sessionUser?.name || "System"]
     );
     const meta = assetMeta(value.assetType);
-    if (["pass", "prs"].includes(value.result)) {
-      await connection.query(`UPDATE ${meta.table} SET mot_expiry=? WHERE id=?`, [value.expiryDate, value.assetId]);
-    } else {
+    const passed = ["pass", "prs"].includes(value.result);
+    // An old failure typed in after a later pass is history: the truck has been retested since.
+    const [[laterPass]] = passed ? [[]] : await connection.query(
+      `SELECT id FROM compliance_mot_tests WHERE asset_type=? AND asset_id=? AND result IN ('pass','prs') AND test_date>=? LIMIT 1`,
+      [value.assetType, value.assetId, value.testDate]
+    );
+    if (!passed && !laterPass) {
       await connection.query(`UPDATE ${meta.table} SET status='maintenance' WHERE id=?`, [value.assetId]);
       await connection.query(
         `INSERT INTO defect_reports (vehicle_id,trailer_id,asset_type,defect_type,description,severity,reported_by,status,workflow_status)
@@ -829,6 +886,8 @@ exports.createMotTest = async (req, res) => {
       );
     }
     await connection.commit();
+    // Closes the planned MOT, sets the expiry printed on the certificate and plans the next one.
+    if (passed) await refreshAssetDates(value.assetType, value.assetId);
     await logActivity(req, {
       module: "maintenance", action: "mot_result_recorded", entityType: "compliance_mot_test",
       entityId: inserted.insertId, entityLabel: asset.registration_number,
@@ -855,6 +914,7 @@ exports.updateInspectionFrequency = async (req, res) => {
   if (!sourceName) return res.status(400).json({ field: "source_name", message: "Enter where this frequency comes from (e.g. your operator licence)." });
   if (!licenceReference) return res.status(400).json({ field: "licence_reference", message: "Enter the operator licence (VOL) reference." });
   if (!validDate(effectiveFrom)) return res.status(400).json({ field: "effective_from", message: "Enter the date this frequency starts." });
+  if (effectiveFrom > ukDateKey()) return res.status(400).json({ field: "effective_from", message: "This date is in the future. Record the new frequency on the day it starts." });
   if (changeReason.length < 5) return res.status(400).json({ field: "change_reason", message: "Give a reason for the change (at least 5 characters)." });
   const connection = await db.getConnection();
   try {
@@ -877,6 +937,7 @@ exports.updateInspectionFrequency = async (req, res) => {
       [weeks, sourceName, licenceReference, assetId]
     );
     await connection.commit();
+    await refreshAssetDates(assetType, assetId);
     await logActivity(req, {
       module: "maintenance", action: "inspection_frequency_changed", entityType: assetType,
       entityId: assetId, entityLabel: asset.registration_number, reason: changeReason,
@@ -977,6 +1038,10 @@ exports.verifyRecall = async (req, res) => {
   if (signature.length < 2) return res.status(400).json({ field: "verifier_signature", message: "Add the checker’s signature." });
   if (!isDataUrl(evidence)) return res.status(400).json({ field: "evidence", message: "Attach a photo or file as evidence." });
   try {
+    const [[recall]] = await db.query(`SELECT issued_date FROM compliance_recalls WHERE id=?`, [id]);
+    if (recall && actionedAt < rawDate(recall.issued_date)) {
+      return res.status(400).json({ field: "actioned_at", message: `The work date is before the recall was issued (${ukDisplayDate(rawDate(recall.issued_date))}).` });
+    }
     const [result] = await db.query(
       `UPDATE compliance_recalls SET status='verified',action_details=?,actioned_at=?,verified_by=?,verifier_signature=?,
        evidence_data=?,evidence_sha256=?,evidence_uploaded_at_utc=UTC_TIMESTAMP()
@@ -1146,14 +1211,14 @@ exports.getAuditPack = async (req, res) => {
                 ORDER BY service_date DESC, id DESC`, [assetId])
     ]);
     const itemRows = items[0].map((item) => `<tr><td>#${item.inspection_id}</td><td>${escapeHtml(item.item_label)}</td><td>${escapeHtml(item.item_status)}</td><td>${escapeHtml(item.notes || "-")}</td><td>${escapeHtml(item.repair_description || "-")}</td><td>${escapeHtml(item.verifier_name || "-")}</td><td>${escapeHtml(item.repair_document_sha256 || "-")}</td></tr>`).join("");
-    const inspectionRows = inspections[0].map((inspection) => `<tr><td>#${inspection.id}</td><td>${fmtDate(inspection.inspection_date)}</td><td>${escapeHtml(inspection.inspection_kind)}</td><td>${escapeHtml(inspection.overall_result)}</td><td>${escapeHtml(inspection.brake_method)} / ${escapeHtml(inspection.brake_result)}</td><td>${escapeHtml(inspection.inspector_name)}<br><small>Signature: ${escapeHtml(inspection.inspector_signature)}</small></td><td>${escapeHtml(inspection.qa_status)} ${inspection.qa_by ? `by ${escapeHtml(inspection.qa_by)}<br><small>Signature: ${escapeHtml(inspection.qa_signature || "-")}</small>` : ""}</td></tr>`).join("");
+    const inspectionRows = inspections[0].map((inspection) => `<tr><td>#${inspection.id}</td><td>${fmtDate(inspection.inspection_date)}</td><td>${escapeHtml(inspection.inspection_kind)}</td><td>${escapeHtml(inspection.overall_result)}</td><td>${escapeHtml(inspection.brake_method)} / ${escapeHtml(inspection.brake_result)}</td><td>${escapeHtml(tyreText(inspection.tyre_readings))}</td><td>${escapeHtml(inspection.inspector_name)}<br><small>Signature: ${escapeHtml(inspection.inspector_signature)}</small></td><td>${escapeHtml(inspection.qa_status)} ${inspection.qa_by ? `by ${escapeHtml(inspection.qa_by)}<br><small>Signature: ${escapeHtml(inspection.qa_signature || "-")}</small>` : ""}</td></tr>`).join("");
     const documentRows = docs[0].map((document, index) => `<tr><td>${escapeHtml(document.document_type)}</td><td>${escapeHtml(document.inspection_id || "-")}</td><td>${escapeHtml(document.mot_test_id || "-")}</td><td><a href="${escapeHtml(document.file_data)}" download="evidence-${index + 1}">Open / download evidence</a></td><td>${escapeHtml(document.file_sha256)}</td><td>${escapeHtml(document.uploaded_by || "-")}<br><small>${escapeHtml(String(document.uploaded_at || ""))}</small></td></tr>`).join("");
     const simpleRows = (rows, cells) => rows.map((row) => `<tr>${cells.map((cell) => `<td>${escapeHtml(typeof cell === "function" ? cell(row) : row[cell] ?? "-")}</td>`).join("")}</tr>`).join("");
     const html = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>DVSA maintenance audit pack - ${escapeHtml(asset.registration_number)}</title><style>body{font:14px Arial;color:#111;margin:28px}h1,h2{margin:0 0 10px}h2{margin-top:28px}table{width:100%;border-collapse:collapse;margin:10px 0}th,td{border:1px solid #bbb;padding:7px;text-align:left;vertical-align:top}.meta{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.muted{color:#555}@media print{body{margin:10mm}h2{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}}</style></head><body>
       <h1>DVSA Maintenance Audit Pack</h1><p class="muted">Generated ${escapeHtml(new Date().toLocaleString("en-GB", { timeZone: "Europe/London" }))} · records cover at least the previous 15 months where available.</p>
       <div class="meta"><b>Registration: ${escapeHtml(asset.registration_number)}</b><span>Fleet code: ${escapeHtml(asset.fleet_code || "-")}</span><span>Make/model: ${escapeHtml(asset.make_model || "-")}</span><span>Operator: ${escapeHtml(asset.company_name || "-")}</span><span>Inspection frequency: ${escapeHtml(asset.inspection_frequency_weeks)} weeks</span><span>Status: ${escapeHtml(asset.status)}</span></div>
       <h2>Workshop maintenance records</h2><p class="muted">Completed inspection, MOT, brake test and service jobs from the Maintenance tab, as recorded. Full DVSA inspection sheets are listed in the next section.</p><table><thead><tr><th>Date</th><th>Job</th><th>Type</th><th>Garage / inspector</th><th>Notes</th></tr></thead><tbody>${simpleRows(workshop[0], [(r)=>fmtDate(r.service_date),"job_number","service_type",(r)=>[r.garage_name, r.assigned_mechanic].filter(Boolean).join(" · ") || "-",(r)=>r.completion_notes || r.notes || "-"]) || '<tr><td colspan="5">No records</td></tr>'}</tbody></table>
-      <h2>Safety inspections (DVSA inspection sheets)</h2><table><thead><tr><th>ID</th><th>Date</th><th>Type</th><th>Result</th><th>Brake assessment</th><th>Inspector</th><th>QA</th></tr></thead><tbody>${inspectionRows || '<tr><td colspan="7">No records</td></tr>'}</tbody></table>
+      <h2>Safety inspections (DVSA inspection sheets)</h2><table><thead><tr><th>ID</th><th>Date</th><th>Type</th><th>Result</th><th>Brake assessment</th><th>Tyres (tread, pressure)</th><th>Inspector</th><th>QA</th></tr></thead><tbody>${inspectionRows || '<tr><td colspan="8">No records</td></tr>'}</tbody></table>
       <h2>Inspection items, defects and repairs</h2><table><thead><tr><th>Inspection</th><th>Item</th><th>Result</th><th>Finding</th><th>Repair</th><th>Verified by</th><th>Repair evidence SHA-256</th></tr></thead><tbody>${itemRows || '<tr><td colspan="7">No records</td></tr>'}</tbody></table>
       <h2>MOT history</h2><table><thead><tr><th>Date</th><th>Result</th><th>Certificate</th><th>Expiry</th><th>Defects (failed / fixed at test)</th><th>Advisories</th><th>Provider</th></tr></thead><tbody>${simpleRows(mot[0], [(r)=>fmtDate(r.test_date),(r)=>r.result === "prs" ? "PRS (pass after rectification)" : r.result,"certificate_number",(r)=>fmtDate(r.expiry_date),"failure_reason","advisories","provider_name"]) || '<tr><td colspan="7">No records</td></tr>'}</tbody></table>
       <h2>Defect and rectification register</h2><table><thead><tr><th>Reported</th><th>Defect</th><th>Severity</th><th>Status</th><th>Reported by</th><th>Resolved</th></tr></thead><tbody>${simpleRows(defects[0], [(r)=>String(r.reported_at||""),"defect_type","severity","workflow_status","reported_by",(r)=>String(r.resolved_at||"-")]) || '<tr><td colspan="6">No records</td></tr>'}</tbody></table>

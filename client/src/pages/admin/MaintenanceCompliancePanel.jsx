@@ -82,6 +82,7 @@ function initialInspection() {
     inspection_document: "",
     brake_document: "",
     wheel_retorque_document: "",
+    tyre_readings: [],
     items: []
   };
 }
@@ -117,6 +118,10 @@ function InspectionForm({ data, onSaved }) {
     }));
   }
 
+  function setTyre(index, name, value) {
+    set("tyre_readings", form.tyre_readings.map((tyre, position) => position === index ? { ...tyre, [name]: value } : tyre));
+  }
+
   async function chooseFile(event, name) {
     try {
       set(name, await readFile(event.target.files?.[0]));
@@ -130,9 +135,9 @@ function InspectionForm({ data, onSaved }) {
     setSaving(true);
     setError("");
     try {
-      await createComplianceInspection(form);
+      const response = await createComplianceInspection(form);
       setForm(initialInspection());
-      await onSaved("Inspection submitted for QA review.");
+      await onSaved(["Inspection submitted for QA review.", response.data?.warning].filter(Boolean).join(" "));
     } catch (requestError) {
       setError(errorMessage(requestError, "Could not save inspection."));
     } finally {
@@ -194,6 +199,17 @@ function InspectionForm({ data, onSaved }) {
           ))}
         </div>
       )}
+
+      <div className="compliance-section-title"><h4>Tyre readings (optional)</h4><span>Tread depth and pressure as measured; below 1 mm the tyre item must be Fail</span></div>
+      {form.tyre_readings.map((tyre, index) => (
+        <div className="compliance-tyre-row" key={index}>
+          <Field label="Position"><input value={tyre.position} onChange={(event) => setTyre(index, "position", event.target.value)} placeholder="e.g. Front left" required /></Field>
+          <Field label="Tread (mm)"><input type="number" min="0" max="30" step="0.1" value={tyre.treadMm} onChange={(event) => setTyre(index, "treadMm", event.target.value)} /></Field>
+          <Field label="Pressure (psi)"><input type="number" min="0" max="200" step="1" value={tyre.pressurePsi} onChange={(event) => setTyre(index, "pressurePsi", event.target.value)} /></Field>
+          <button type="button" className="header-action-button" onClick={() => set("tyre_readings", form.tyre_readings.filter((_tyre, position) => position !== index))}>Remove</button>
+        </div>
+      ))}
+      <button type="button" className="header-action-button" onClick={() => set("tyre_readings", [...form.tyre_readings, { position: "", treadMm: "", pressurePsi: "" }])}>+ Add tyre</button>
 
       <div className="compliance-section-title"><h4>Brake-performance assessment</h4><span>Required at every safety inspection</span></div>
       <div className="compliance-form-grid">
@@ -282,6 +298,9 @@ function InspectionRecords({ records, onSaved }) {
         <div className="compliance-record-detail">
           <div className="compliance-section-title"><h4>{selected.registrationNumber} · inspection #{selected.id}</h4><span>Next due {selected.nextDueLabel}</span></div>
           <p>Inspector: <strong>{selected.inspectorName}</strong> · Provider: <strong>{selected.providerName}</strong> · Brake: <strong>{selected.brakeResult}</strong></p>
+          {(selected.tyreReadings || []).length > 0 && (
+            <p>Tyres: <strong>{selected.tyreReadings.map((tyre) => [tyre.position, tyre.treadMm != null && `${tyre.treadMm} mm`, tyre.pressurePsi != null && `${tyre.pressurePsi} psi`].filter(Boolean).join(" ")).join("; ")}</strong></p>
+          )}
           <div className="compliance-item-results">
             {selected.items.map((item) => (
               <div key={item.id} className={`compliance-item-result ${item.status}`}>

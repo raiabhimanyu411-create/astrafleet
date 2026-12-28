@@ -274,6 +274,29 @@ function combinedModelName(make, model, modelName) {
   return [makeText, modelText].filter(Boolean).join(" ");
 }
 
+// Inspecting less often needs the operator licence evidence, which only Compliance controls records.
+function inspectionWeeksBlock(existing, weeks) {
+  if (weeks === undefined || weeks === null || weeks === "") return null;
+  if (Number(weeks) <= Number(existing.inspection_frequency_weeks || 6)) return null;
+  return {
+    field: "inspection_frequency_weeks",
+    message: "To inspect less often, change the frequency in Maintenance → DVSA Compliance → Controls, with the operator licence reference and the reason."
+  };
+}
+
+// Dates and weeks typed on the truck are carried to its maintenance records, so the planner agrees at once and a
+// later Refresh or restart does not put the old values back.
+async function keepMaintenanceInStep(existing, typed) {
+  const maintenance = require("./maintenanceController");
+  const changed = (column) => typed[column] && String(typed[column]).slice(0, 10) !== rawDate(existing[column]);
+  if (changed("road_tax_expiry")) await maintenance.applyRoadTaxCorrection(existing.id, typed.road_tax_expiry);
+  if (changed("mot_expiry")) await maintenance.applyCertificateCorrection(existing.id, "MOT", typed.mot_expiry);
+  if (changed("insurance_expiry")) await maintenance.applyCertificateCorrection(existing.id, "Insurance", typed.insurance_expiry);
+  if (typed.inspection_frequency_weeks && Number(typed.inspection_frequency_weeks) !== Number(existing.inspection_frequency_weeks || 6)) {
+    await maintenance.refreshAssetCompliance("vehicle", existing.id);
+  }
+}
+
 // UK plates are stored without spaces in upper case, so "mx22 kht" and "MX22KHT" are the same vehicle.
 // Number fields a person types: reject impossible values with a clear message instead of letting the
 // database refuse them (which used to come back as a bare "Vehicle create error" 500).
@@ -919,6 +942,8 @@ exports.updateVehicle = async (req, res) => {
     }
     const dateBlock = await legalDateChangeBlock(db, req, existing, { mot_expiry, insurance_expiry, road_tax_expiry });
     if (dateBlock) return res.status(dateBlock.status).json(dateBlock.body);
+    const weeksBlock = inspectionWeeksBlock(existing, inspection_frequency_weeks);
+    if (weeksBlock) return res.status(403).json(weeksBlock);
     const finalModelName = combinedModelName(make, model, model_name);
     const registration = normalizeRegistration(registration_number) || existing.registration_number;
     if (registration !== existing.registration_number) {
@@ -946,10 +971,8 @@ exports.updateVehicle = async (req, res) => {
       ]
     );
 
-    // A corrected road tax date must survive the maintenance recount on restart.
-    if (road_tax_expiry && String(road_tax_expiry).slice(0, 10) !== rawDate(existing.road_tax_expiry)) {
-      await require("./maintenanceController").applyRoadTaxCorrection(id, road_tax_expiry);
-    }
+    // Corrected dates must survive the maintenance recount on restart.
+    await keepMaintenanceInStep(existing, { mot_expiry, insurance_expiry, road_tax_expiry, inspection_frequency_weeks });
     const [[updated]] = await db.query(`SELECT * FROM vehicles WHERE id = ?`, [id]);
     await logActivity(req, {
       module: "vehicles",
@@ -1008,6 +1031,8 @@ exports.updateVehicleInline = async (req, res) => {
       mot_expiry: req.body?.motExpiry, insurance_expiry: req.body?.insuranceExpiry, road_tax_expiry: req.body?.roadTaxExpiry
     });
     if (dateBlock) return res.status(dateBlock.status).json(dateBlock.body);
+    const weeksBlock = inspectionWeeksBlock(existing, req.body?.inspectionFrequencyWeeks);
+    if (weeksBlock) return res.status(403).json(weeksBlock);
 
     for (const [field, rawValue] of Object.entries(req.body || {})) {
       const column = fieldMap[field];
@@ -1049,6 +1074,10 @@ exports.updateVehicleInline = async (req, res) => {
         [id]
       );
     }
+    await keepMaintenanceInStep(existing, {
+      mot_expiry: req.body.motExpiry, insurance_expiry: req.body.insuranceExpiry, road_tax_expiry: req.body.roadTaxExpiry,
+      inspection_frequency_weeks: req.body.inspectionFrequencyWeeks
+    });
     const [[updated]] = await db.query(`SELECT * FROM vehicles WHERE id = ?`, [id]);
 
     await logActivity(req, {

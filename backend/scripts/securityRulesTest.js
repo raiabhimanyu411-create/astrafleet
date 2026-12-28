@@ -90,7 +90,7 @@ async function run() {
 
   // Files.
   const upload = (file, n) => call(planner, "POST", "/maintenance/jobs", {
-    asset_type: "vehicle", vehicle_id: 1, service_type: "Repair", status: "planned", due_date: day(300 + n), bill_attachment_data: file
+    asset_type: "vehicle", vehicle_id: 1, service_type: "Full Service", status: "planned", due_date: day(300 + n), bill_attachment_data: file
   });
   let n = 0;
   for (const [name, file] of [

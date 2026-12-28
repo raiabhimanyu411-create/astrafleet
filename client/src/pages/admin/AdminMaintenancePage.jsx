@@ -57,6 +57,7 @@ const emptyJob = {
   defect_id: "",
   service_type: "",
   service_date: "",
+  expiry_date: "",
   due_date: "",
   road_tax_interval_months: String(DEFAULT_ROAD_TAX_INTERVAL_MONTHS),
   completed_mileage_km: "",
@@ -115,13 +116,12 @@ function applyMaintenanceIntervals(settings) {
   });
 }
 
-function getMaintenanceItems(assetType) {
-  const trailerWeeks = maintenanceIntervals.trailerInspectionWeeks;
-  return assetType === "trailer"
-    ? allMaintenanceItems
-        .filter((item) => item.trailerOk)
-        .map((item) => item.value === "Safety inspection" ? { ...item, interval: weekCycleLabel(trailerWeeks), days: trailerWeeks * 7 } : item)
-    : allMaintenanceItems;
+// weeks: how often this truck or trailer is inspected (its own frequency, not a fleet-wide number).
+function getMaintenanceItems(assetType, weeks) {
+  const inspectionWeeks = Number(weeks) || (assetType === "trailer" ? maintenanceIntervals.trailerInspectionWeeks : 6);
+  return allMaintenanceItems
+    .filter((item) => assetType !== "trailer" || item.trailerOk)
+    .map((item) => item.days ? { ...item, interval: weekCycleLabel(inspectionWeeks), days: inspectionWeeks * 7 } : item);
 }
 const maintenanceItems = allMaintenanceItems;
 function dateKey(date) {
@@ -498,14 +498,13 @@ function roadTaxExpiryKey(serviceDate, months, previousExpiry) {
   return end.toISOString().slice(0, 10);
 }
 
-function nextDueForItem(serviceType, serviceDate, roadTaxIntervalMonths, assetType = "vehicle", inspectionFrequencyWeeks = 6, previousRoadTaxExpiry = null) {
+function nextDueForItem(serviceType, serviceDate, roadTaxIntervalMonths, assetType = "vehicle", inspectionFrequencyWeeks = null, previousRoadTaxExpiry = null) {
   const item = maintenanceItems.find((option) => option.value === serviceType);
   if (!item || !serviceDate) return "";
   if (item.roadTax) return roadTaxExpiryKey(serviceDate, roadTaxIntervalMonths, previousRoadTaxExpiry);
   if (item.days) {
-    const frequencyWeeks = assetType === "trailer"
-      ? Math.max(2, Number(maintenanceIntervals.trailerInspectionWeeks || 10))
-      : Math.max(2, Number(inspectionFrequencyWeeks || 6));
+    const fallbackWeeks = assetType === "trailer" ? maintenanceIntervals.trailerInspectionWeeks || 10 : 6;
+    const frequencyWeeks = Math.max(2, Number(inspectionFrequencyWeeks || fallbackWeeks));
     return inspectionDueWeekKey(serviceDate, frequencyWeeks);
   }
   if (item.months) return addMonthsToKey(serviceDate, item.months);
@@ -664,10 +663,11 @@ function toJobForm(job) {
     ? nextDueForItem("Road Tax", job.serviceDateRaw, job.roadTaxIntervalMonths)
     : "";
   return {
-    vehicle_id: job.vehicleId ? `vehicle:${job.vehicleId}` : "",
+    vehicle_id: job.trailerId ? `trailer:${job.trailerId}` : job.vehicleId ? `vehicle:${job.vehicleId}` : "",
     defect_id: job.defectId || "",
     service_type: job.serviceType || "",
     service_date: job.serviceDateRaw || "",
+    expiry_date: job.certificateExpiryRaw || "",
     due_date: roadTaxDueDate || job.dueDateRaw || "",
     road_tax_interval_months: String(normalizeRoadTaxIntervalMonths(job.roadTaxIntervalMonths)),
     completed_mileage_km: job.completedMileageKm || "",
@@ -764,7 +764,8 @@ function AutofillStatus({ autofill }) {
 function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved }) {
   const [form, setForm] = useState(initialForm || emptyJob);
   const selectedAssetType = form.vehicle_id?.startsWith("trailer:") ? "trailer" : "vehicle";
-  const availableItems = getMaintenanceItems(selectedAssetType);
+  const selectedVehicle = vehicles.find((vehicle) => vehicle.assetId === form.vehicle_id);
+  const availableItems = getMaintenanceItems(selectedAssetType, selectedVehicle?.inspectionFrequencyWeeks);
   // Nothing is ticked by default: one save must never reset MOT, tax and insurance by accident.
   const [selectedServices, setSelectedServices] = useState(initialForm?.service_type ? [initialForm.service_type] : []);
   const [saving, setSaving] = useState(false);
@@ -803,13 +804,15 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
   }
 
   const selectedItem = availableItems.find((item) => item.value === form.service_type);
-  const selectedVehicle = vehicles.find((vehicle) => vehicle.assetId === form.vehicle_id);
+  // The policy end date is asked for whenever insurance is saved as done.
+  const needsPolicyExpiry = form.status === "completed"
+    && (editingJob ? form.service_type === "Insurance" : selectedServices.includes("Insurance"));
   const hasItemDetails = Boolean(form.estimated_cost_gbp !== "" || form.labour_cost_gbp !== ""
     || form.parts_cost_gbp !== "" || form.final_cost_gbp !== "" || form.bill_attachment_data
     || form.bill_number || form.bill_date || form.bill_amount_gbp !== "" || (form.bill_notes || "").trim()
     || (form.parts_required || "").trim() || (form.notes || "").trim() || (form.completion_notes || "").trim());
   const bulkRows = availableItems.map((item) => {
-    const nextDue = nextDueForItem(
+    const nextDue = item.value === "Insurance" && needsPolicyExpiry ? form.expiry_date : nextDueForItem(
       item.value,
       form.service_date,
       form.road_tax_interval_months,
@@ -900,6 +903,11 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
           <Field label={editingJob ? "Date Completed / Done" : "Last Completed Date"}>
             <input className="af-input" type="date" max={ukDateKey()} value={form.service_date} onChange={(e) => set("service_date", e.target.value)} required={!editingJob} />
           </Field>
+          {needsPolicyExpiry && (
+            <Field label="Policy Expiry Date (from the policy)">
+              <input className="af-input" type="date" min={form.service_date || undefined} value={form.expiry_date} onChange={(e) => set("expiry_date", e.target.value)} required />
+            </Field>
+          )}
           {(!editingJob || form.service_type === "Road Tax") && (
             <Field label="Road Tax Period">
               <select className="af-select" value={form.road_tax_interval_months} onChange={(e) => set("road_tax_interval_months", e.target.value)}>
@@ -1092,6 +1100,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
   const [activeType, setActiveType] = useState(target?.preselectType || null);
   const [form, setForm] = useState({
     service_date: ukDateKey(),
+    expiry_date: "",
     due_date: "",
     garage_name: "",
     final_cost_gbp: "",
@@ -1119,6 +1128,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
       service_date: isCompletedSelection
         ? (completedJob?.serviceDateRaw || target?.scheduledDueDate || selectedItem?.lastDoneRaw || ukDateKey())
         : ukDateKey(),
+      expiry_date: completedJob?.certificateExpiryRaw || (isCompletedSelection ? completedJob?.nextDueDateRaw : "") || "",
       due_date: target?.scheduledDueDate || "",
       garage_name: isCompletedSelection && completedJob?.garageName !== "-" ? (completedJob?.garageName || "") : "",
       final_cost_gbp: isCompletedSelection ? (completedJob?.finalCostGbp ?? "") : "",
@@ -1157,6 +1167,9 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
       service_date: isSelectedCompletedEvent || isUpdatingExistingCompletion
         ? (completedJob?.serviceDateRaw || target?.scheduledDueDate || item?.lastDoneRaw || ukDateKey())
         : ukDateKey(),
+      expiry_date: isSelectedCompletedEvent
+        ? (completedJob?.certificateExpiryRaw || completedJob?.nextDueDateRaw || "")
+        : isUpdatingExistingCompletion ? (item?.nextDueRaw || "") : "",
       // Only a schedule-chip selection owns a concrete original due date.
       // Opening the latest completion from the vehicle card must leave this
       // blank so attaching paperwork cannot replace its historical due date
@@ -1190,6 +1203,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
   }
 
   const nextDue = useMemo(() => {
+    if (activeType === "Insurance") return form.expiry_date;
     if (!activeType || !form.service_date) return "";
     // A new road tax payment renews the tax that runs now; a corrected old payment is recounted by the server.
     const item = profile?.items?.find((option) => option.type === activeType);
@@ -1203,7 +1217,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
       profile?.inspectionFrequencyWeeks,
       editingOld ? null : item?.nextDueRaw
     ) || "";
-  }, [activeType, form.service_date, form.road_tax_interval_months, profile?.inspectionFrequencyWeeks, profile?.items, target]);
+  }, [activeType, form.service_date, form.expiry_date, form.road_tax_interval_months, profile?.inspectionFrequencyWeeks, profile?.items, target]);
   const activeItem = profile?.items?.find((item) => item.type === activeType);
   const isInspectionCycle = ["Safety inspection", "Brake test"].includes(activeType);
   const nextDueWeekStart = isInspectionCycle ? maintenanceCalendarWeekStartKey(nextDue) : "";
@@ -1236,6 +1250,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
         asset_id: `${target.assetType === "trailer" ? "trailer" : "vehicle"}:${profile.vehicleId}`,
         service_type: activeType,
         service_date: form.service_date,
+        expiry_date: activeType === "Insurance" ? form.expiry_date : undefined,
         due_date: form.due_date,
         garage_name: form.garage_name,
         final_cost_gbp: form.final_cost_gbp,
@@ -1460,6 +1475,11 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
               <Field label="Date Done">
                 <input className="af-input" type="date" max={ukDateKey()} value={form.service_date} onChange={(e) => set("service_date", e.target.value)} required />
               </Field>
+              {activeType === "Insurance" && (
+                <Field label="Policy Expiry Date (from the policy)">
+                  <input className="af-input" type="date" min={form.service_date || undefined} value={form.expiry_date} onChange={(e) => set("expiry_date", e.target.value)} required />
+                </Field>
+              )}
               <Field label="Garage / Vendor" autoFilled={isAutoFilled("garage_name")}>
                 <input className="af-input" value={form.garage_name} onChange={(e) => set("garage_name", e.target.value)} placeholder="Workshop or vendor name" />
               </Field>
@@ -2890,6 +2910,10 @@ export function AdminMaintenancePage() {
             : "Leave empty if the bill has not arrived yet."
         },
         { name: "serviceDate", label: "Date completed", type: "date", required: true, defaultValue: job.serviceDateRaw || ukDateKey(), max: ukDateKey() },
+        ...(job.serviceType === "Insurance" ? [{
+          name: "expiryDate", label: "Policy expiry date", type: "date", required: true, defaultValue: job.certificateExpiryRaw || "",
+          hint: "The end date printed on the new policy."
+        }] : []),
         ...(job.defectId ? [{
           name: "repairedBy", label: "Repaired by", required: true, minLength: 2, placeholder: "Mechanic or garage name",
           defaultValue: [job.assignedMechanic, job.garageName].find((name) => name && !["-", "—"].includes(name)) || ""
@@ -2898,12 +2922,13 @@ export function AdminMaintenancePage() {
       ]
     });
     if (!values) return;
-    const { finalCost, serviceDate, completionNotes, repairedBy } = values;
+    const { finalCost, serviceDate, completionNotes, repairedBy, expiryDate } = values;
     setSavingAction(job.id);
     try {
       await completeMaintenanceJob(job.id, {
         final_cost_gbp: finalCost,
         service_date: serviceDate,
+        expiry_date: expiryDate,
         completed_mileage_km: job.completedMileageKm,
         next_due_mileage_km: job.nextDueMileageKm,
         bill_amount_gbp: job.billAmountGbp,
