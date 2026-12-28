@@ -6,6 +6,8 @@ const { ukDaysUntil } = require("../utils/maintenanceDates");
 const { verifySessionToken } = require("./authController");
 const { emitDriverChatMessage, emitDriverLocationUpdate, emitJobUpdate } = require("../realtime");
 const bcrypt = require("bcrypt");
+const { receiptIssue } = require("../utils/uploadCheck");
+const { canSeeBankDetails } = require("../utils/workspaceRoles");
 const { buildChangeSet, logActivity, revokeUserSessions } = require("../utils/auditLogger");
 const { attachJobCoordinates } = require("../utils/postcodeGeo");
 const { snapshotCostSettings } = require("../utils/jobCostSettings");
@@ -1082,6 +1084,9 @@ exports.createMyExpense = async (req, res) => {
       if (!trip) return res.status(404).json({ message: "Assigned trip not found for this expense." });
     }
 
+    const receiptProblem = receiptIssue(receiptData);
+    if (receiptProblem) return res.status(400).json({ field: "receiptData", message: receiptProblem });
+
     const finalNotes = allowedCategory === "fuel"
       ? [`Fuel litres: ${fuelLitresValue}`, notes || ""].filter(Boolean).join(". ")
       : notes || null;
@@ -1118,6 +1123,19 @@ exports.createMyDefectReport = async (req, res) => {
     const allowedSeverity = ["low", "medium", "high", "critical"].includes(severity) ? severity : "medium";
     let targetVehicleId = vehicleId || null;
     let targetTripId = null;
+    if (targetVehicleId) {
+      // A critical defect takes a truck off the road, so a driver reports only on their own trucks.
+      const [[ownTruck]] = await db.query(
+        `SELECT v.id FROM vehicles v
+         WHERE v.id=? AND (v.id=? OR EXISTS (
+           SELECT 1 FROM trips t WHERE t.vehicle_id=v.id AND t.driver_id=? AND t.deleted_at IS NULL))`,
+        [targetVehicleId, driver.assigned_vehicle_id || 0, driver.id]
+      );
+      if (!ownTruck) {
+        return res.status(403).json({ field: "vehicleId", message: "This truck is not on any of your jobs. Send a message to the office so they can record the defect." });
+      }
+      targetVehicleId = ownTruck.id;
+    }
     if (!targetVehicleId && tripId) {
       // The mobile app sends the job it is on; only trust it when that job belongs to this driver.
       const [[ownJob]] = await db.query(
@@ -1503,8 +1521,13 @@ exports.sendMyMessage = async (req, res) => {
     const driver = await getDriverFromSession(req);
     if (!driver) return res.status(404).json({ message: "Driver profile not linked." });
 
-    const { body, tripId } = req.body;
+    const { body } = req.body;
     if (!body?.trim()) return res.status(400).json({ message: "Message body required." });
+    // Linked to a job only when it is this driver's job; the message itself is always sent.
+    const [[ownTrip]] = req.body.tripId
+      ? await db.query(`SELECT id FROM trips WHERE id=? AND driver_id=?`, [req.body.tripId, driver.id])
+      : [[]];
+    const tripId = ownTrip?.id || null;
 
     const [result] = await db.query(
       `INSERT INTO driver_messages (driver_id, sender_role, sender_name, body, trip_id) VALUES (?, 'driver', ?, ?, ?)`,
@@ -2062,7 +2085,7 @@ exports.getDriverById = async (req, res) => {
       address: d.address,
       postcode: d.postcode,
       dateOfBirth: fmtDate(d.date_of_birth),
-      nationalInsurance: d.national_insurance,
+      nationalInsurance: canSeeBankDetails(req.sessionUser) ? d.national_insurance : null,
       homeDepot: d.home_depot,
       onboardingStatus: d.onboarding_status,
       shiftStatus: d.shift_status,
@@ -2107,10 +2130,9 @@ exports.getDriverById = async (req, res) => {
         name: d.emergency_contact_name,
         phone: d.emergency_contact_phone
       },
-      bank: {
-        sortCode: d.bank_sort_code,
-        accountNumber: d.bank_account_number
-      },
+      bank: canSeeBankDetails(req.sessionUser)
+        ? { sortCode: d.bank_sort_code, accountNumber: d.bank_account_number }
+        : null,
 
       documents: docs.map(doc => ({
         id: doc.id,
@@ -2176,6 +2198,7 @@ exports.createDriver = async (req, res) => {
   }
 
   let created;
+  const bankAllowed = canSeeBankDetails(req.sessionUser);
   const conn = await db.getConnection();
   let codeLocked = false;
   try {
@@ -2237,12 +2260,12 @@ exports.createDriver = async (req, res) => {
         userId,
         employee_code, full_name, phone || null, home_depot || null,
         address || null, postcode || null,
-        date_of_birth || null, national_insurance || null,
+        date_of_birth || null, bankAllowed ? national_insurance || null : null,
         license_number, license_expiry, medical_expiry,
         cpc_number || null, cpc_expiry || null,
         tacho_card_number || null, tacho_card_expiry || null,
         emergency_contact_name || null, emergency_contact_phone || null,
-        bank_sort_code || null, bank_account_number || null,
+        bankAllowed ? bank_sort_code || null : null, bankAllowed ? bank_account_number || null : null,
         assigned_vehicle_id || null,
         req.sessionUser?.role === "admin" ? salary_gbp || null : null,
         req.sessionUser?.role === "admin" ? commission_rate || null : null,
@@ -2338,6 +2361,17 @@ async function saveLicenceCheck(conn, driverId, body) {
   return null;
 }
 
+// A changed bank account or NI number must show in the activity report (it decides where pay goes), but
+// not in full: only the last digits are kept there.
+function bankChanges(before, after) {
+  const last = value => (value ? `ending ${String(value).slice(-3)}` : "empty");
+  const changed = ["bank_sort_code", "bank_account_number", "national_insurance"]
+    .filter(key => String(before[key] || "") !== String(after[key] || ""));
+  return changed.length
+    ? { private_changes: Object.fromEntries(changed.map(key => [key, { before: last(before[key]), after: last(after[key]) }])) }
+    : {};
+}
+
 // PUT /api/drivers/:id
 exports.updateDriver = async (req, res) => {
   try {
@@ -2347,6 +2381,7 @@ exports.updateDriver = async (req, res) => {
     const { id } = req.params;
     const [[existing]] = await db.query(`SELECT * FROM drivers WHERE id = ?`, [id]);
     if (!existing) return res.status(404).json({ message: "Driver not found." });
+    const bankAllowed = canSeeBankDetails(req.sessionUser);
 
     const {
       full_name, employee_code, phone, home_depot, address, postcode,
@@ -2380,7 +2415,7 @@ exports.updateDriver = async (req, res) => {
         address ?? existing.address ?? null,
         postcode ?? existing.postcode ?? null,
         date_of_birth || existing.date_of_birth || null,
-        national_insurance ?? existing.national_insurance ?? null,
+        (bankAllowed ? national_insurance : null) ?? existing.national_insurance ?? null,
         license_number || existing.license_number,
         license_expiry || existing.license_expiry,
         medical_expiry || existing.medical_expiry,
@@ -2390,8 +2425,8 @@ exports.updateDriver = async (req, res) => {
         tacho_card_expiry || existing.tacho_card_expiry || null,
         emergency_contact_name ?? existing.emergency_contact_name ?? null,
         emergency_contact_phone ?? existing.emergency_contact_phone ?? null,
-        bank_sort_code ?? existing.bank_sort_code ?? null,
-        bank_account_number ?? existing.bank_account_number ?? null,
+        (bankAllowed ? bank_sort_code : null) ?? existing.bank_sort_code ?? null,
+        (bankAllowed ? bank_account_number : null) ?? existing.bank_account_number ?? null,
         assigned_vehicle_id ?? existing.assigned_vehicle_id ?? null,
         // Only admins see or change pay (UK GDPR); employees keep the stored value.
         req.sessionUser?.role === "admin" ? salary_gbp ?? existing.salary_gbp ?? null : existing.salary_gbp ?? null,
@@ -2422,7 +2457,7 @@ exports.updateDriver = async (req, res) => {
       entityType: "driver",
       entityId: id,
       entityLabel: updated.full_name,
-      details: { changes: buildChangeSet(existing, updated, ["full_name", "employee_code", "phone", "home_depot", "license_number", "license_expiry", "medical_expiry", "assigned_vehicle_id", "salary_gbp", "commission_rate", "internal_score", "accident_incident_record", "penalty_deduction_record", "onboarding_status", "shift_status", "compliance_status"]) }
+      details: { changes: buildChangeSet(existing, updated, ["full_name", "employee_code", "phone", "home_depot", "license_number", "license_expiry", "medical_expiry", "assigned_vehicle_id", "salary_gbp", "commission_rate", "internal_score", "accident_incident_record", "penalty_deduction_record", "onboarding_status", "shift_status", "compliance_status"]), ...bankChanges(existing, updated) }
     });
     res.json({ message: loginResult.message ? `Driver updated. ${loginResult.message}` : "Driver updated." });
   } catch (err) {

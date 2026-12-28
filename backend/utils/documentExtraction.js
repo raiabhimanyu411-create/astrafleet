@@ -19,6 +19,9 @@ function getOcrWorker() {
       return createWorker("eng", 1, {
         langPath: eng.langPath,
         gzip: eng.gzip,
+        // Without this, tesseract.js throws outside any promise when an image is damaged, and that stops
+        // the whole server. The failed read still rejects, so the caller handles it.
+        errorHandler: () => {},
         cachePath: path.join(os.tmpdir(), "astrafleet-tesseract")
       });
     })().catch(error => {
@@ -71,8 +74,9 @@ async function pdfText(buffer) {
 async function extractText({ mime, buffer }) {
   if (mime === "application/pdf") return { text: await pdfText(buffer), method: "pdf-text" };
   if (/^image\/(png|jpe?g|webp|bmp|gif|tiff?)$/.test(mime)) {
-    const worker = await getOcrWorker();
-    const result = await withTimeout(worker.recognize(buffer), OCR_TIMEOUT_MS, "Reading the image took too long.");
+    const result = await withTimeout(
+      getOcrWorker().then(worker => worker.recognize(buffer)), OCR_TIMEOUT_MS, "Reading the image took too long."
+    );
     return { text: result.data.text || "", method: "ocr" };
   }
   return { text: "", method: "unsupported" };
@@ -171,7 +175,14 @@ function parseInvoiceFields(rawText) {
 async function extractDocumentFields(dataUrl) {
   const decoded = decodeDataUrl(dataUrl);
   if (!decoded || !decoded.buffer.length) return { status: "unreadable", reason: "The document could not be opened.", fields: {} };
-  const { text, method } = await extractText(decoded);
+  let extracted;
+  try {
+    extracted = await extractText(decoded);
+  } catch (error) {
+    console.warn("[Documents] Could not read an uploaded file:", error?.message || error);
+    return { status: "unreadable", reason: "The file is damaged or incomplete. Attach it again, or fill the details in.", fields: {} };
+  }
+  const { text, method } = extracted;
   if (method === "unsupported") {
     return { status: "unsupported", reason: "Only PDF and image files can be read automatically. Please fill the details in.", fields: {} };
   }

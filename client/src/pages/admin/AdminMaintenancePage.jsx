@@ -555,6 +555,15 @@ function writeAttachmentPreview(blobUrl, mime, existingPreview = null) {
   return true;
 }
 
+// message is our own fixed text, never file content.
+function showPreviewMessage(existingPreview, message) {
+  const preview = existingPreview || window.open("", "_blank");
+  if (!preview) return;
+  preview.document.open();
+  preview.document.write(`<p style='font-family:system-ui;padding:24px'>${message}</p>`);
+  preview.document.close();
+}
+
 // Browsers block top-level navigation to data: URLs (shows a blank tab) and some
 // mime types force a silent download instead of opening. Converting to a blob: URL
 // first makes "open in new tab" behave the same way as a normal uploaded file link.
@@ -562,19 +571,22 @@ function openAttachment(dataUrl, existingPreview = null) {
   if (!dataUrl) return;
   const match = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(dataUrl);
   if (!match) {
-    if (existingPreview) existingPreview.location.href = dataUrl;
-    else window.open(dataUrl, "_blank", "noopener,noreferrer");
+    // Not a stored file (a link, for example): never open it, it could lead anywhere.
+    showPreviewMessage(existingPreview, "This attachment is not a file, so it was not opened.");
     return;
   }
-  const [, mime, isBase64, payload] = match;
+  const [, declaredMime, isBase64, payload] = match;
+  // Only photos and PDFs open in the browser. Anything else (a web page, an SVG) is offered as a download.
+  const isPreviewable = declaredMime === "application/pdf" || (declaredMime.startsWith("image/") && !declaredMime.includes("svg"));
+  const isOffice = /^application\/(msword|vnd\.(ms-excel|openxmlformats-officedocument)[\w.-]*)$/.test(declaredMime);
+  const mime = isPreviewable || isOffice ? declaredMime : "application/octet-stream";
   try {
     const binary = isBase64 ? atob(payload) : decodeURIComponent(payload);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-    const blob = new Blob([bytes], { type: mime || "application/octet-stream" });
+    const blob = new Blob([bytes], { type: mime });
     const blobUrl = URL.createObjectURL(blob);
-    const previewable = (mime || "").startsWith("image/") || mime === "application/pdf" || (mime || "").startsWith("text/");
-    if (previewable) {
+    if (isPreviewable) {
       if (!writeAttachmentPreview(blobUrl, mime, existingPreview)) {
         window.open(blobUrl, "_blank", "noopener,noreferrer");
       }
@@ -606,13 +618,7 @@ function openAttachment(dataUrl, existingPreview = null) {
     }
     setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
   } catch (_err) {
-    if (existingPreview) {
-      existingPreview.document.open();
-      existingPreview.document.write("<p style='font-family:system-ui;padding:24px'>Could not preview this document.</p>");
-      existingPreview.document.close();
-    } else {
-      window.open(dataUrl, "_blank", "noopener,noreferrer");
-    }
+    showPreviewMessage(existingPreview, "Could not preview this document.");
   }
 }
 

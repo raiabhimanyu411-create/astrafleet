@@ -5,10 +5,12 @@ numericParams(router, ["id", "jobId", "defectId", "itemId", "assetId"]);
 const maintenance = require("../controllers/maintenanceController");
 const compliance = require("../controllers/maintenanceComplianceController");
 const { requireModuleAccess } = require("../middleware/accessControl");
+const { checkUploads } = require("../utils/uploadCheck");
 
 router.use(maintenance.ensureMaintenanceSchema);
 router.use(compliance.ensureComplianceSchema);
 router.use(requireModuleAccess("maintenance"));
+router.use(checkUploads);
 
 router.get("/", maintenance.getMaintenancePortal);
 router.post("/reconcile", maintenance.reconcileFleetMaintenance);

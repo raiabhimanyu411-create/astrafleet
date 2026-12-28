@@ -1,7 +1,7 @@
 const { Router } = require("express");
 const { getMyProfile, getMySession, login, logout, registerEmployee, updateMyProfile } = require("../controllers/authController");
 
-const { loginLimit } = require("../middleware/loginLimit");
+const { loginLimit, registerLimit } = require("../middleware/loginLimit");
 
 const router = Router();
 router.post("/login", loginLimit, login);
@@ -9,6 +9,6 @@ router.post("/logout", logout);
 router.get("/session", getMySession);
 router.get("/me", getMyProfile);
 router.patch("/me", updateMyProfile);
-router.post("/employees/register", registerEmployee);
+router.post("/employees/register", registerLimit, registerEmployee);
 
 module.exports = router;

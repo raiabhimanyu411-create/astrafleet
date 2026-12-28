@@ -82,7 +82,12 @@ function requireAnyModule(moduleKeys) {
 function requireDriverSession(req, res, next) {
   verifyActiveSession(req.headers["x-session-token"])
     .then((payload) => {
-      if (payload?.role === "driver") return next();
+      if (payload?.role === "driver") {
+        // The activity log reads these headers; take them from the login, never from what was sent.
+        req.headers["x-session-user-id"] = String(payload.id);
+        req.headers["x-session-role"] = "driver";
+        return next();
+      }
       if (process.env.ALLOW_LEGACY_DRIVER_USER_ID === "true" && !req.headers["x-session-token"]) return next();
       return res.status(401).json({ code: "SESSION_EXPIRED", message: "Login session has expired." });
     })

@@ -62,4 +62,11 @@ function canSeeMoney(sessionUser) {
   return !role || !isWorkspaceRole(role) || WORKSPACE_ROLES[role].money;
 }
 
-module.exports = { WORKSPACE_ROLES, ROLE_KEYS, isWorkspaceRole, workspaceRoleList, canSeeMoney };
+// Drivers' bank account and National Insurance number: admins, owners and accounts only (UK GDPR).
+// An employee without a job role does not see them, unlike job costs above.
+function canSeeBankDetails(sessionUser) {
+  if (sessionUser?.role === "admin") return true;
+  return sessionUser?.role === "employee" && ["owner", "finance"].includes(sessionUser.workspaceRole);
+}
+
+module.exports = { WORKSPACE_ROLES, ROLE_KEYS, isWorkspaceRole, workspaceRoleList, canSeeMoney, canSeeBankDetails };

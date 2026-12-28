@@ -128,6 +128,9 @@ async function verifyActiveSession(token) {
   return payload;
 }
 
+// Compared when the email is unknown, so a wrong email takes as long to refuse as a wrong password.
+const UNKNOWN_USER_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), 10);
+
 async function login(req, res) {
   const { password } = req.body;
   const email = String(req.body.email || "").trim().toLowerCase();
@@ -145,11 +148,12 @@ async function login(req, res) {
     );
 
     if (rows.length === 0) {
+      await bcrypt.compare(String(password), UNKNOWN_USER_HASH);
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
     const user = rows[0];
-    const match = await bcrypt.compare(password, user.password);
+    const match = await bcrypt.compare(String(password), user.password);
     if (!match) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
@@ -200,14 +204,20 @@ async function login(req, res) {
 
 async function logout(req, res) {
   try {
+    // Only a real, open login is logged as a logout; the id and role headers alone prove nothing.
+    const payload = await verifyActiveSession(req.headers["x-session-token"] || req.body?.sessionToken);
     await closeUserSession(req);
-    await logActivity(req, {
-      module: "session",
-      action: "logout",
-      entityType: "user",
-      entityId: req.headers["x-session-user-id"] || null,
-      details: { role: req.headers["x-session-role"] || null }
-    });
+    if (payload) {
+      req.headers["x-session-user-id"] = String(payload.id);
+      req.headers["x-session-role"] = payload.role;
+      await logActivity(req, {
+        module: "session",
+        action: "logout",
+        entityType: "user",
+        entityId: payload.id,
+        details: { role: payload.role }
+      });
+    }
     res.json({ message: "Logged out." });
   } catch (err) {
     res.status(500).json({ message: "Logout error", error: err.message });
@@ -365,12 +375,15 @@ async function registerEmployee(req, res) {
   try {
     await ensureEmployeeAuthSchema();
 
+    // Same answer whether or not the email is known: this page is open to anyone, so it must not tell
+    // a stranger who has an account here.
+    const answer = {
+      message: "Request sent. An admin must approve it before you can sign in. If you already have an account with this email, sign in or ask your admin to reset the password."
+    };
     const [existing] = await pool.execute("SELECT id FROM users WHERE email = ?", [email]);
-    if (existing.length > 0) {
-      return res.status(409).json({ error: "An account with this email already exists." });
-    }
-
     const hash = await bcrypt.hash(password, 10);
+    if (existing.length > 0) return res.status(201).json(answer);
+
     const employeeCode = `EMP-${Date.now().toString().slice(-6)}`;
 
     await pool.execute(
@@ -380,10 +393,7 @@ async function registerEmployee(req, res) {
       [name, email, hash, employeeCode, phone || null, department, jobTitle]
     );
 
-    res.status(201).json({
-      message: "Employee registration submitted. Admin approval is required before login.",
-      employeeCode
-    });
+    res.status(201).json(answer);
   } catch (err) {
     console.error("Employee registration error:", err);
     res.status(500).json({ error: "Server error. Please try again." });
