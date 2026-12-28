@@ -4,6 +4,7 @@ const { numericParams } = require("../middleware/numericParams");
 numericParams(router, ["id", "jobId", "defectId", "itemId", "assetId"]);
 const maintenance = require("../controllers/maintenanceController");
 const compliance = require("../controllers/maintenanceComplianceController");
+const sheet = require("../controllers/maintenanceSheetController");
 const { requireModuleAccess } = require("../middleware/accessControl");
 const { checkUploads } = require("../utils/uploadCheck");
 
@@ -13,6 +14,9 @@ router.use(requireModuleAccess("maintenance"));
 router.use(checkUploads);
 
 router.get("/", maintenance.getMaintenancePortal);
+router.get("/sheet", sheet.getSheet);
+router.post("/sheet", sheet.saveSheet);
+router.get("/sheet/history", sheet.getCellHistory);
 router.post("/reconcile", maintenance.reconcileFleetMaintenance);
 router.post("/automation/plan", maintenance.autoPlanDueWork);
 router.post("/inventory", maintenance.createInventoryItem);

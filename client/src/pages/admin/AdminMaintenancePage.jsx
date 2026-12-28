@@ -30,6 +30,7 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { MaintenanceCompliancePanel } from "./MaintenanceCompliancePanel";
+import MaintenanceSheet from "./MaintenanceSheet";
 import "./AdminMaintenancePage.css";
 import { MaintenanceDocumentThumbnail } from "./MaintenanceDocumentThumbnail";
 import { documentSubmission, filterMaintenanceDocuments, formatUkDateTime } from "./maintenanceDocuments";
@@ -2809,6 +2810,7 @@ export function AdminMaintenancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeView, setActiveView] = useState("annual");
+  const [complianceStart, setComplianceStart] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [editingJob, setEditingJob] = useState(null);
   const [drawerJob, setDrawerJob] = useState(null);
@@ -3028,6 +3030,7 @@ export function AdminMaintenancePage() {
 
   const maintenanceViews = [
     { id: "annual", label: "Annual schedule" },
+    { id: "sheet", label: "Sheet" },
     { id: "fleet", label: "Fleet checks" },
     { id: "compliance", label: "DVSA Compliance" },
     { id: "assets", label: "Parts & tyres" },
@@ -3184,7 +3187,7 @@ export function AdminMaintenancePage() {
             className={activeView === view.id ? "active" : ""}
             key={view.id}
             type="button"
-            onClick={() => setActiveView(view.id)}
+            onClick={() => { setComplianceStart(null); setActiveView(view.id); }}
           >
             {view.label}
           </button>
@@ -3194,6 +3197,20 @@ export function AdminMaintenancePage() {
       {activeView === "annual" && (
       <section className="content-card excel-schedule-card">
         <ExcelScheduleView data={data} onOpenVehicle={openVehicleDetail} />
+      </section>
+      )}
+
+      {activeView === "sheet" && (
+      <section className="content-card mx-sheet-card">
+        <MaintenanceSheet
+          pageData={data}
+          onOpenAsset={(row) => openVehicleDetail({ vehicleId: row.id }, row.type)}
+          onOpenRecord={(row, serviceType) => {
+            setComplianceStart({ view: serviceType === "MOT" ? "mot" : "inspection", assetId: row.key });
+            setActiveView("compliance");
+          }}
+          onLeaveChanged={() => load()}
+        />
       </section>
       )}
 
@@ -3291,7 +3308,7 @@ export function AdminMaintenancePage() {
       </section>
       )}
 
-      {activeView === "compliance" && <MaintenanceCompliancePanel />}
+      {activeView === "compliance" && <MaintenanceCompliancePanel start={complianceStart} />}
 
 
       {activeView === "records" && (

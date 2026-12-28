@@ -1,6 +1,9 @@
 import api from "./axios";
 
 export const getMaintenancePortal = () => api.get("/api/maintenance");
+export const getMaintenanceSheet = () => api.get("/api/maintenance/sheet");
+export const saveMaintenanceSheet = (changes) => api.post("/api/maintenance/sheet", { changes });
+export const getMaintenanceSheetHistory = (row, field) => api.get("/api/maintenance/sheet/history", { params: { row, field } });
 export const reconcileMaintenanceFleet = () => api.post("/api/maintenance/reconcile");
 export const autoPlanMaintenanceWork = () => api.post("/api/maintenance/automation/plan");
 export const createInventoryItem = (data) => api.post("/api/maintenance/inventory", data);

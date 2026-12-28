@@ -87,8 +87,8 @@ function initialInspection() {
   };
 }
 
-function InspectionForm({ data, onSaved }) {
-  const [form, setForm] = useState(() => initialInspection());
+function InspectionForm({ data, assetId = "", onSaved }) {
+  const [form, setForm] = useState(() => ({ ...initialInspection(), asset_id: assetId }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const assets = data?.assets || [];
@@ -334,8 +334,8 @@ function InspectionRecords({ records, onSaved }) {
   );
 }
 
-function MotForm({ data, onSaved }) {
-  const [form, setForm] = useState({ asset_id: "", test_date: todayUk(), result: "", certificate_number: "", expiry_date: "", failure_reason: "", advisories: "", tester_name: "", provider_name: "", odometer_km: "", retest_of: "", document: "" });
+function MotForm({ data, assetId = "", onSaved }) {
+  const [form, setForm] = useState({ asset_id: assetId, test_date: todayUk(), result: "", certificate_number: "", expiry_date: "", failure_reason: "", advisories: "", tester_name: "", provider_name: "", odometer_km: "", retest_of: "", document: "" });
   const passed = ["pass", "prs"].includes(form.result);
   const isTrailer = form.asset_id.startsWith("trailer:");
   const [error, setError] = useState(""); const [saving, setSaving] = useState(false);
@@ -435,12 +435,13 @@ function AuditPacks({ data }) {
   return <section className="compliance-card"><div className="compliance-card-head"><div><span>Auditor hand-off</span><h3>15-Month Maintenance Audit Packs</h3></div><button className="af-submit-btn" type="button" onClick={downloadBackup} disabled={downloading === "backup"}>{downloading === "backup" ? "Preparing backup…" : "Download fleet recovery backup"}</button></div><p>Each pack includes inspections, item results, repairs, MOT history, VOR periods, defects, recalls, frequency changes and a SHA-256 evidence manifest.</p>{error && <p className="compliance-error">{error}</p>}<div className="compliance-audit-grid">{data.assets.map((asset) => <button type="button" key={asset.assetId} onClick={() => download(asset)} disabled={downloading === asset.assetId}><strong>{asset.registrationNumber}</strong><span>{asset.fleetCode} · {asset.assetType}</span><small>{downloading === asset.assetId ? "Preparing…" : "Download printable audit pack"}</small></button>)}</div></section>;
 }
 
-export function MaintenanceCompliancePanel() {
+// start: { view, assetId } opens one form with its truck or trailer already chosen.
+export function MaintenanceCompliancePanel({ start = null }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [view, setView] = useState("inspection");
+  const [view, setView] = useState(start?.view || "inspection");
   async function load(message = "") {
     setLoading(true);
     try { const response = await getMaintenanceCompliance(); setData(response.data); setError(""); if (message) setSuccess(message); }
@@ -476,9 +477,9 @@ export function MaintenanceCompliancePanel() {
           <article className={summary.motFailures ? "danger" : ""}><span>MOT failures (24m)</span><strong>{summary.motFailures || 0}</strong></article>
         </div>
         <nav className="compliance-tabs" aria-label="DVSA compliance workflows">{tabs.map(([id, label]) => <button type="button" className={view === id ? "active" : ""} key={id} onClick={() => setView(id)}>{label}</button>)}</nav>
-        {view === "inspection" && <InspectionForm data={data} onSaved={load} />}
+        {view === "inspection" && <InspectionForm data={data} assetId={start?.assetId} onSaved={load} />}
         {view === "records" && <InspectionRecords records={data.inspections} onSaved={load} />}
-        {view === "mot" && <MotForm data={data} onSaved={load} />}
+        {view === "mot" && <MotForm data={data} assetId={start?.assetId} onSaved={load} />}
         {view === "controls" && <Controls data={data} onSaved={load} />}
         {view === "audit" && <AuditPacks data={data} />}
       </>}

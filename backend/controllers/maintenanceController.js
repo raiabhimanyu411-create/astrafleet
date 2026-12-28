@@ -12,8 +12,8 @@ const { roadTaxExpiry, roadTaxExpiries } = require("../utils/roadTax");
 
 const INSPECTION_INTERVAL_DAYS = 42;
 const DEFAULT_ROAD_TAX_INTERVAL_MONTHS = 6;
-// Their real end date is printed on the certificate or policy.
-const CERTIFICATE_TYPES = new Set(["MOT", "Insurance"]);
+// Their real end date is printed on the certificate, policy or calibration plaque.
+const CERTIFICATE_TYPES = new Set(["MOT", "Insurance", "Tacho Calibration"]);
 const UK_TIME_ZONE = "Europe/London";
 const UK_DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   timeZone: UK_TIME_ZONE,
@@ -564,6 +564,9 @@ async function syncMaintenanceSchema() {
   await addColumnIfMissing("maintenance_jobs", "road_tax_interval_months", "INT DEFAULT NULL");
   // MOT / insurance: the expiry printed on the certificate or policy. It wins over "date done + 12 months".
   await addColumnIfMissing("maintenance_jobs", "certificate_expiry", "DATE DEFAULT NULL");
+  // A full service date a person chose, and the completed service it follows (0: none). Kept on Refresh.
+  await addColumnIfMissing("maintenance_jobs", "chosen_due_date", "DATE DEFAULT NULL");
+  await addColumnIfMissing("maintenance_jobs", "chosen_after_job_id", "INT DEFAULT NULL");
   // Road tax: the expiry that was running when this payment was made, and an admin's correction of
   // this payment's expiry. Both feed the DVLA chain in utils/roadTax.js.
   await addColumnIfMissing("maintenance_jobs", "road_tax_prior_expiry", "DATE DEFAULT NULL");
@@ -1472,6 +1475,72 @@ async function archiveJobDocument(connection, job, reason, archivedBy = "System"
   return result.insertId;
 }
 
+// The next full service is planning, not law: a date a person chose stays until the next service is completed.
+async function chosenServiceDate(jobId, latestCompletedId) {
+  const [[job]] = await db.query(`SELECT chosen_due_date, chosen_after_job_id FROM maintenance_jobs WHERE id=?`, [jobId]);
+  if (!job?.chosen_due_date || Number(job.chosen_after_job_id || 0) !== Number(latestCompletedId || 0)) return null;
+  return rawDate(job.chosen_due_date);
+}
+
+async function keepChosenServiceDate(jobId, vehicleId, dueDate) {
+  await db.query(
+    `UPDATE maintenance_jobs j
+     LEFT JOIN (
+       SELECT id FROM maintenance_jobs
+       WHERE vehicle_id=? AND service_type='Full Service' AND status='completed' AND service_date IS NOT NULL
+       ORDER BY service_date DESC, id DESC LIMIT 1
+     ) done ON 1=1
+     SET j.chosen_due_date=?, j.chosen_after_job_id=COALESCE(done.id, 0)
+     WHERE j.id=?`,
+    [vehicleId, dueDate, jobId]
+  );
+  await db.query(`UPDATE vehicles SET next_service_due=? WHERE id=?`, [dueDate, vehicleId]);
+}
+
+// Plans the next full service of a truck, or changes its open plan. details: any of due_date, garage_name,
+// estimated_cost_gbp, notes; what is not given stays as it is. Returns the job id, or null when there is no
+// plan yet and no date to make one with.
+exports.planFullService = async (vehicleId, details) => {
+  let open = await findOpenMaintenanceJob("vehicle", vehicleId, "Full Service");
+  if (!open) {
+    if (!details.due_date) return null;
+    const jobNumber = await nextJobNumber();
+    const [created] = await db.query(
+      `INSERT INTO maintenance_jobs (job_number, asset_type, vehicle_id, service_type, due_date, priority, status)
+       VALUES (?, 'vehicle', ?, 'Full Service', ?, ?, 'planned')`,
+      [jobNumber, vehicleId, details.due_date, recurringPriority(daysUntil(details.due_date))]
+    );
+    open = { id: created.insertId };
+  }
+  const columns = ["due_date", "garage_name", "estimated_cost_gbp", "notes"].filter((column) => details[column] !== undefined);
+  await db.query(
+    `UPDATE maintenance_jobs SET ${columns.map((column) => `${column}=?`).join(", ")} WHERE id=?`,
+    [...columns.map((column) => details[column]), open.id]
+  );
+  if (details.due_date) await keepChosenServiceDate(open.id, vehicleId, details.due_date);
+  return open.id;
+};
+
+// Takes back a plan that was only a date (typed by mistake). The job is cancelled, not deleted.
+// Returns the reason when it cannot be taken back, otherwise "".
+exports.removeServicePlan = async (vehicleId) => {
+  const open = await findOpenMaintenanceJob("vehicle", vehicleId, "Full Service");
+  if (!open) return "";
+  const [[job]] = await db.query(`SELECT * FROM maintenance_jobs WHERE id=?`, [open.id]);
+  const [[done]] = await db.query(
+    `SELECT id FROM maintenance_jobs WHERE vehicle_id=? AND service_type='Full Service' AND status='completed' LIMIT 1`,
+    [vehicleId]
+  );
+  if (done) return "The next service is counted from the last one, so its date cannot be emptied. Type another date instead.";
+  if (job.status !== "planned") return "This service is already booked or in progress. Change it in the maintenance job.";
+  const filled = ["garage_name", "assigned_mechanic", "notes", "parts_required", "bill_number", "bill_attachment_data"].some((column) => job[column])
+    || ["estimated_cost_gbp", "labour_cost_gbp", "parts_cost_gbp", "final_cost_gbp", "bill_amount_gbp"].some((column) => Number(job[column]) > 0);
+  if (filled) return "This service has a garage, cost, notes or bill. Empty those first.";
+  await db.query(`UPDATE maintenance_jobs SET status='cancelled' WHERE id=?`, [open.id]);
+  await db.query(`UPDATE vehicles SET next_service_due=NULL WHERE id=?`, [vehicleId]);
+  return "";
+};
+
 async function ensureRecurringJob(vehicleId, serviceType, dueDate, sourceJobId = null) {
   if (!vehicleId || !serviceType || !dueDate) return null;
   const [openRows] = await db.query(
@@ -1482,11 +1551,13 @@ async function ensureRecurringJob(vehicleId, serviceType, dueDate, sourceJobId =
   );
   if (openRows.length > 0) {
     const [existing, ...duplicates] = openRows;
+    const chosen = serviceType === "Full Service" ? await chosenServiceDate(existing.id, sourceJobId) : null;
+    const nextDate = chosen || dueDate;
     await db.query(
       `UPDATE maintenance_jobs
        SET due_date=?, priority=?, recurrence_source_job_id=COALESCE(?,recurrence_source_job_id)
        WHERE id=?`,
-      [dueDate, recurringPriority(daysUntil(dueDate)), sourceJobId || null, existing.id]
+      [nextDate, recurringPriority(daysUntil(nextDate)), sourceJobId || null, existing.id]
     );
     // Old empty planner duplicates can be removed safely; data-bearing jobs
     // are retained for the startup integrity audit instead of being destroyed.
@@ -1598,6 +1669,15 @@ async function roadTaxPriorExpiryFor(vehicleId, serviceDate, jobId) {
   return rawDate(vehicle?.road_tax_expiry) || null;
 }
 
+// Nothing completed yet, only planned: the plan moves with the typed expiry, so the schedule shows the same date.
+function moveOpenPlan(vehicleId, serviceType, dueDate) {
+  return db.query(
+    `UPDATE maintenance_jobs SET due_date=?, priority=?
+     WHERE vehicle_id=? AND service_type=? AND status IN ('planned','booked','in_progress')`,
+    [dueDate, recurringPriority(daysUntil(dueDate)), vehicleId, serviceType]
+  );
+}
+
 // An admin typed a road tax expiry on the truck. Keep it as a correction of the newest payment so the
 // startup recount (and the next renewal) uses it instead of putting the counted date back.
 // Returns true when it was stored on a payment.
@@ -1612,7 +1692,10 @@ async function applyRoadTaxCorrection(vehicleId, expiry) {
      ORDER BY service_date DESC, id DESC LIMIT 1`,
     [vehicleId]
   );
-  if (!latest) return false;
+  if (!latest) {
+    await moveOpenPlan(vehicleId, "Road Tax", key);
+    return false;
+  }
   // When the typed date is what the count gives anyway, no correction is needed.
   const { rows } = await roadTaxChainForVehicle(db, vehicleId);
   const counted = roadTaxExpiries(rows.map((row) => (
@@ -1627,7 +1710,7 @@ async function applyRoadTaxCorrection(vehicleId, expiry) {
 }
 exports.applyRoadTaxCorrection = applyRoadTaxCorrection;
 
-// An admin typed an MOT or insurance expiry on the truck: keep it on the latest completed one, so a Refresh or
+// An admin typed an MOT, insurance or tachograph expiry on the truck: keep it on the latest completed one, so a Refresh or
 // restart does not put the counted date back. Nothing completed yet: the typed date on the truck is used as is.
 exports.applyCertificateCorrection = async (vehicleId, serviceType, expiry) => {
   const key = rawDate(expiry);
@@ -1640,7 +1723,10 @@ exports.applyCertificateCorrection = async (vehicleId, serviceType, expiry) => {
      ORDER BY service_date DESC, id DESC LIMIT 1`,
     [vehicleId, serviceType]
   );
-  if (!latest) return false;
+  if (!latest) {
+    await moveOpenPlan(vehicleId, serviceType, key);
+    return false;
+  }
   await db.query(`UPDATE maintenance_jobs SET certificate_expiry=? WHERE id=?`, [key, latest.id]);
   await upsertMaintenanceProjectionFromJob(latest, key);
   await alignRecurringJobFromLatestCompletion("vehicle", vehicleId, serviceType, key, latest.id);
@@ -1695,7 +1781,8 @@ async function alignRecurringJobFromLatestCompletion(assetType, assetId, service
     const dueColumn = dueColumnForService(assetType, serviceType);
     if (dueColumn) {
       const assetTable = assetType === "trailer" ? "trailers" : "vehicles";
-      await db.query(`UPDATE ${assetTable} SET ${dueColumn}=? WHERE id=?`, [alignedDueDate, assetId]);
+      const chosen = recurringJobId && serviceType === "Full Service" ? await chosenServiceDate(recurringJobId, latest?.id || sourceJobId) : null;
+      await db.query(`UPDATE ${assetTable} SET ${dueColumn}=? WHERE id=?`, [chosen || alignedDueDate, assetId]);
     }
   }
   return alignedDueDate;
@@ -2751,7 +2838,7 @@ exports.getMaintenancePortal = async (_req, res) => {
       Number(vehicle?.inspection_frequency_weeks || 6)
     ) * 7;
 
-    const typedExpiryColumn = { MOT: "mot_expiry", "Road Tax": "road_tax_expiry", Insurance: "insurance_expiry" };
+    const typedExpiryColumn = { MOT: "mot_expiry", "Road Tax": "road_tax_expiry", Insurance: "insurance_expiry", "Tacho Calibration": "tacho_calibration_expiry" };
     const dueForVehicleType = (vehicle, type) => {
       const inspectionIntervalDays = inspectionIntervalDaysForVehicle(vehicle);
       const openJob = openJobByVehicleAndType.get(`${vehicle.id}:${type}`);
@@ -4484,6 +4571,10 @@ exports.updateJob = async (req, res) => {
         else await returnVehicleToRoad(db, assetId);
       }
     }
+    if (job.service_type === "Full Service" && job.asset_type === "vehicle" && job.status !== "completed"
+      && rawDate(existingJob.due_date) !== job.due_date) {
+      await keepChosenServiceDate(id, assetId, job.due_date);
+    }
     await setAssetWorkshopStatus(job.asset_type, assetId, job.status);
     await logJobChange(req, "job_update", job, id, { previousDueDate: rawDate(existingJob.due_date), previousStatus: existingJob.status });
     res.json({ message: "Maintenance job updated." });
@@ -5449,4 +5540,6 @@ exports.completeEventFromSchedule = async (req, res) => {
   }
 };
 
+exports.calculateNextDueDate = calculateNextDueDate;
+exports.isGeneratedMaintenanceNote = isGeneratedMaintenanceNote;
 exports.__test = { syncMaintenanceSchema };
