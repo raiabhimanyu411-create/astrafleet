@@ -1,4 +1,4 @@
-// Maintenance → Today and Next week, the DVLA check and the monthly PDF report.
+// Maintenance → Today and Plan, the DVLA check and the monthly PDF report.
 const db = require("../db/connection");
 const { logActivity } = require("../utils/auditLogger");
 const { checkFleet, checkVehicle, dvlaState, isDvlaEnabled } = require("../utils/dvla");

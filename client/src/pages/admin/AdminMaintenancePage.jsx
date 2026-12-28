@@ -30,6 +30,8 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { MaintenanceCompliancePanel } from "./MaintenanceCompliancePanel";
+import { MonthlyReport } from "./MaintenanceMonthlyReport";
+import { MoreMenu } from "./MoreMenu";
 import { MaintenanceToday } from "./MaintenanceToday";
 import { MaintenanceWeek } from "./MaintenanceWeek";
 import "./AdminMaintenancePage.css";
@@ -1089,7 +1091,7 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
   );
 }
 
-// These are completed only through the DVSA Compliance tab (evidence + QA); the server refuses them here.
+// These are completed only through Records → Inspections & MOT (evidence + QA); the server refuses them here.
 const DVSA_WORKFLOW_TYPES = new Set(["Safety inspection", "Brake test", "MOT"]);
 
 function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenCompliance }) {
@@ -1435,13 +1437,13 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
           <div className="vehicle-detail-done-form">
             <div className="section-head">
               <div>
-                <h3>{activeType} is recorded in DVSA Compliance</h3>
-                <p className="finance-empty">DVSA needs the inspection sheet, evidence and a QA check, so {activeType} is marked done in the DVSA Compliance tab, not here.</p>
+                <h3>{activeType} is recorded in Inspections & MOT</h3>
+                <p className="finance-empty">DVSA needs the inspection sheet, evidence and a QA check, so {activeType} is marked done in Records → Inspections & MOT, not here.</p>
               </div>
               <button className="header-action-button" type="button" onClick={() => setActiveType(null)}>Cancel</button>
             </div>
             <div className="finance-command-bar">
-              <button className="af-submit-btn" type="button" onClick={onOpenCompliance}>Open DVSA Compliance</button>
+              <button className="af-submit-btn" type="button" onClick={onOpenCompliance}>Open Inspections & MOT</button>
             </div>
           </div>
         )}
@@ -1553,7 +1555,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
                 </button>
               )}
               {DVSA_WORKFLOW_TYPES.has(activeType) ? (
-                <button className="af-submit-btn" type="button" onClick={onOpenCompliance}>Change it in DVSA Compliance</button>
+                <button className="af-submit-btn" type="button" onClick={onOpenCompliance}>Change it in Inspections & MOT</button>
               ) : (
                 <button className="af-submit-btn" disabled={saving || undoing || removingDocument} type="submit">
                   {saving ? "Saving..." : isEditingCompleted ? `Update ${activeType}` : `Mark ${activeType} Done`}
@@ -2804,6 +2806,23 @@ function MaintenanceDocuments({ documents, loading, onOpenJob }) {
   );
 }
 
+// Three tabs, so a new employee only needs Today. The rest is one click further.
+const MAINTENANCE_TABS = [
+  { id: "today", label: "Today", views: [{ id: "today", label: "Today" }] },
+  { id: "plan", label: "Plan", views: [{ id: "week", label: "Week" }, { id: "annual", label: "Whole year" }] },
+  {
+    id: "records",
+    label: "Records",
+    views: [
+      { id: "compliance", label: "Inspections & MOT" },
+      { id: "defects", label: "Defects" },
+      { id: "records", label: "Documents & costs" },
+      { id: "assets", label: "Parts & tyres" },
+      { id: "fleet", label: "All trucks" }
+    ]
+  }
+];
+
 export function AdminMaintenancePage() {
   const navigate = useNavigate();
   const loadRequestRef = useRef(0);
@@ -2821,7 +2840,7 @@ export function AdminMaintenancePage() {
   const [showBreakdownModal, setShowBreakdownModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showVorModal, setShowVorModal] = useState(false);
-  const [statPanel, setStatPanel] = useState(null);
+  const [showOffRoad, setShowOffRoad] = useState(false);
 
   function load({ reconcile = false } = {}) {
     const requestId = loadRequestRef.current + 1;
@@ -2880,7 +2899,7 @@ export function AdminMaintenancePage() {
     }
     if (linkDefect) {
       setFocusDefectId(Number(linkDefect));
-      requestAnimationFrame(() => document.getElementById(`mx-defect-${linkDefect}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+      setActiveView("defects");
     }
     setSearchParams({}, { replace: true });
   }, [data, linkVehicle, linkTrailer, linkDefect, setSearchParams]);
@@ -2890,11 +2909,17 @@ export function AdminMaintenancePage() {
     setVehicleDetailTarget({ vehicleId: row.vehicleId, assetType, preselectType, scheduledDueDate, selectionKind, completedJobId, completedJob });
   }
 
-  // A line on Today or Next week opens the place where that work is recorded.
+  // The defect that was clicked or linked to is listed first and marked.
+  // A line on Today or Plan opens the place where that work is recorded.
   function openPlanItem(group, item) {
     if (item.defectId) {
       setFocusDefectId(item.defectId);
-      document.getElementById(`mx-defect-${item.defectId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setActiveView("defects");
+      return;
+    }
+    if (group === "offRoad") {
+      setShowOffRoad(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
     const view = item.open === "compliance" ? (item.what.startsWith("Safety recall") ? "controls" : "records")
@@ -3017,44 +3042,14 @@ export function AdminMaintenancePage() {
     }
   }
 
-  const findStat = (items, label) => (items || []).find((item) => item.label === label);
-  const notRoadLegalItems = findStat(data?.stats, "Not road-legal")?.items || [];
   const offRoadItems = (data?.plannerRows || []).filter((row) => ["maintenance", "stopped"].includes(row.status));
-  // This page counts trucks and trailers together; Overview and Vehicles count trucks only. Say which.
-  const splitByType = (items) => {
-    const trailers = items.filter((item) => item.assetType === "trailer").length;
-    const trucks = items.length - trailers;
-    if (!items.length) return "";
-    return `${trucks} truck${trucks === 1 ? "" : "s"} · ${trailers} trailer${trailers === 1 ? "" : "s"}`;
-  };
-  const primaryCards = [
-    {
-      key: "offroad",
-      label: "Off road",
-      value: offRoadItems.length,
-      split: splitByType(offRoadItems),
-      note: "Unavailable because of maintenance or stopped status",
-      tone: offRoadItems.length > 0 ? "danger" : "success"
-    },
-    {
-      key: "notlegal",
-      label: "Not road-legal",
-      value: notRoadLegalItems.length,
-      split: splitByType(notRoadLegalItems),
-      note: "Not off road, but must not be dispatched: MOT, insurance, road tax, PMI or serious defect",
-      tone: notRoadLegalItems.length > 0 ? "danger" : "success"
-    }
-  ];
+  const currentTab = MAINTENANCE_TABS.find((tab) => tab.views.some((view) => view.id === activeView));
 
-  const maintenanceViews = [
-    { id: "today", label: "Today" },
-    { id: "week", label: "Next week" },
-    { id: "annual", label: "Annual schedule" },
-    { id: "fleet", label: "Fleet checks" },
-    { id: "compliance", label: "DVSA Compliance" },
-    { id: "assets", label: "Parts & tyres" },
-    { id: "records", label: "History & docs" }
-  ];
+  function openView(id) {
+    setComplianceStart(null);
+    setShowOffRoad(false);
+    setActiveView(id);
+  }
 
   return (
     <AdminWorkspaceLayout
@@ -3065,30 +3060,21 @@ export function AdminMaintenancePage() {
       hideHeaderIntro
       className="maintenance-page-shell"
     >
-      <div className="maintenance-command-bar">
-        <section className="maintenance-summary-grid" aria-label="Maintenance summary">
-          {primaryCards.map((card) => (
-            <article
-              className={`maintenance-summary-card clickable ${card.tone}${statPanel === card.key ? " active" : ""}`}
-              key={card.label}
-              role="button"
-              tabIndex={0}
-              onClick={() => setStatPanel((current) => current === card.key ? null : card.key)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setStatPanel((current) => current === card.key ? null : card.key);
-                }
-              }}
+      <div className="mp-bar">
+        <nav className="maintenance-view-tabs" aria-label="Maintenance">
+          {MAINTENANCE_TABS.map((tab) => (
+            <button
+              className={currentTab.id === tab.id ? "active" : ""}
+              aria-current={currentTab.id === tab.id ? "page" : undefined}
+              key={tab.id}
+              type="button"
+              onClick={() => openView(tab.views[0].id)}
             >
-              <span>{card.label}</span>
-              <strong>{card.value}</strong>
-              {card.split && <small className="maintenance-summary-split">{card.split}</small>}
-              <p>{card.note}</p>
-            </article>
+              {tab.label}
+            </button>
           ))}
-        </section>
-        <div className="maintenance-command-actions">
+        </nav>
+        <div className="mp-bar-actions">
           <button
             className="af-submit-btn"
             type="button"
@@ -3101,29 +3087,34 @@ export function AdminMaintenancePage() {
             + Add maintenance
           </button>
           <button className="header-action-button danger" type="button" onClick={() => setShowBreakdownModal(true)}>Report breakdown</button>
-          <button className="header-action-button" type="button" onClick={() => setShowVorModal(true)}>Mark off road (VOR)</button>
-          <button
-            className="header-action-button"
-            type="button"
-            disabled={savingAction === "fleet-refresh"}
-            onClick={() => load({ reconcile: true })}
-          >
-            {savingAction === "fleet-refresh" ? "Refreshing..." : "Refresh"}
-          </button>
-          <button className="header-action-button" type="button" onClick={() => setShowExportModal(true)}>Export schedule</button>
-          <button className="header-action-button" type="button" onClick={() => navigate("/admin/vehicles")}>Vehicle register</button>
+          <MoreMenu
+            items={[
+              { label: "Mark off road (VOR)", onClick: () => setShowVorModal(true) },
+              { label: "Export schedule", onClick: () => setShowExportModal(true) },
+              { label: savingAction === "fleet-refresh" ? "Refreshing..." : "Refresh all dates", disabled: savingAction === "fleet-refresh", onClick: () => load({ reconcile: true }) },
+              { label: "Vehicle register", onClick: () => navigate("/admin/vehicles") }
+            ]}
+          />
         </div>
       </div>
+      {currentTab.views.length > 1 && (
+        <nav className="mp-switch" aria-label={currentTab.label}>
+          {currentTab.views.map((view) => (
+            <button className={activeView === view.id ? "active" : ""} aria-current={activeView === view.id ? "page" : undefined} key={view.id} type="button" onClick={() => openView(view.id)}>
+              {view.label}
+            </button>
+          ))}
+        </nav>
+      )}
 
-      {statPanel && (
+      {showOffRoad && (
         <div className="maintenance-stat-panel">
           <div className="section-head">
-            <h3>{statPanel === "notlegal" ? "Not road-legal" : "Off Road Vehicles"}</h3>
-            <button className="header-action-button" type="button" onClick={() => setStatPanel(null)}>Close</button>
+            <h3>Off road</h3>
+            <button className="header-action-button" type="button" onClick={() => setShowOffRoad(false)}>Close</button>
           </div>
           <div className="maintenance-stat-panel-list">
-            {statPanel === "offroad" && (
-              <>
+            <>
                 {offRoadItems.map((row) => {
                   const overdueDays = row.vorTillRaw ? -daysFromToday(row.vorTillRaw) : null;
                   const isOverdue = overdueDays !== null && overdueDays > 0;
@@ -3168,52 +3159,14 @@ export function AdminMaintenancePage() {
                   );
                 })}
                 {offRoadItems.length === 0 && <p className="finance-empty">No vehicles off road.</p>}
-              </>
-            )}
-            {statPanel === "notlegal" && (
-              <>
-                {notRoadLegalItems.map((item) => (
-                  <div
-                    key={`legal-${item.assetType}-${item.id}`}
-                    className="maintenance-stat-panel-item"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => openVehicleDetail({ vehicleId: item.id }, item.assetType)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        openVehicleDetail({ vehicleId: item.id }, item.assetType);
-                      }
-                    }}
-                  >
-                    <strong>{item.registration}</strong>
-                    <span>{item.assetType === "trailer" ? "Trailer" : "Truck"}</span>
-                    <p className="maintenance-vor-overdue">{item.reasons.join(" · ")}</p>
-                  </div>
-                ))}
-                {notRoadLegalItems.length === 0 && <p className="finance-empty">Every truck and trailer is road-legal.</p>}
-              </>
-            )}
+            </>
           </div>
         </div>
       )}
 
       <StateNotice loading={loading} error={error} />
 
-      <nav className="maintenance-view-tabs" aria-label="Maintenance views">
-        {maintenanceViews.map((view) => (
-          <button
-            className={activeView === view.id ? "active" : ""}
-            key={view.id}
-            type="button"
-            onClick={() => { setComplianceStart(null); setActiveView(view.id); }}
-          >
-            {view.label}
-          </button>
-        ))}
-      </nav>
-
-      {activeView === "today" && <MaintenanceToday refreshKey={data} onOpen={openPlanItem} onOpenWeek={() => setActiveView("week")} />}
+      {activeView === "today" && <MaintenanceToday refreshKey={data} onOpen={openPlanItem} />}
       {activeView === "week" && <MaintenanceWeek refreshKey={data} onOpen={openPlanItem} />}
 
       {activeView === "annual" && (
@@ -3318,6 +3271,8 @@ export function AdminMaintenancePage() {
 
       {activeView === "compliance" && <MaintenanceCompliancePanel start={complianceStart} />}
 
+
+      {activeView === "records" && <MonthlyReport />}
 
       {activeView === "records" && (
       <section className="content-grid">
@@ -3477,6 +3432,7 @@ export function AdminMaintenancePage() {
       </section>
       )}
 
+      {activeView === "defects" && (
       <section className="content-card mx-defect-workflow">
         <div className="section-head">
           <div>
@@ -3488,7 +3444,7 @@ export function AdminMaintenancePage() {
           {/* The defect a notification linked to is listed first, even when it is not in the top 8. */}
           {[...(data?.defects || [])]
             .sort((a, b) => (Number(b.id) === focusDefectId) - (Number(a.id) === focusDefectId))
-            .slice(0, 8).map((defect) => (
+            .map((defect) => (
             <div className={`data-row maintenance-defect-row${Number(defect.id) === focusDefectId ? " focused" : ""}`} id={`mx-defect-${defect.id}`} key={defect.id}>
               <div><strong>{defect.vehicle}</strong><p>{defect.defectType} · {defect.description}</p></div>
               <StatusPill tone={defect.severityTone}>{defect.severity}</StatusPill>
@@ -3518,6 +3474,7 @@ export function AdminMaintenancePage() {
           {!loading && (data?.defects || []).length === 0 && <p className="mx-records-empty">No open driver defects. New walkaround defects will appear here.</p>}
         </div>
       </section>
+      )}
 
       {showModal && (
         <JobModal

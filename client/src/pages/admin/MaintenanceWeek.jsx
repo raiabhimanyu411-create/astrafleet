@@ -71,14 +71,14 @@ export function MaintenanceWeek({ refreshKey, onOpen }) {
       <header className="mp-head">
         <div>
           <h2>{shortDate(data.start)} to {shortDate(data.end)} {data.end.slice(0, 4)}</h2>
-          <p>Click a free day to send the truck to the garage. It can then not be put on a job that day.</p>
+          <p>Click a free day to book the garage.</p>
         </div>
         <div className="mp-weeks">
           <button className="header-action-button" type="button" disabled={thisWeek} onClick={() => setStart(addDays(data.start, -7))}>Previous week</button>
           <button className="header-action-button" type="button" onClick={() => setStart(addDays(data.start, 7))}>Following week</button>
         </div>
       </header>
-      {error && <p className="mp-dvla-error" role="alert">{error}</p>}
+      {error && <p className="mp-error" role="alert">{error}</p>}
       {data.rows.length ? (
         <div className="mp-table-shell">
           <table className="mp-table">

@@ -458,17 +458,6 @@ export function MaintenanceCompliancePanel({ start = null }) {
       <StateNotice loading={loading && !data} error={error} />
       {success && <p className="compliance-success" role="status">{success}<button type="button" onClick={() => setSuccess("")}>Dismiss</button></p>}
       {data && <>
-        <section className="compliance-intro">
-          <div>
-            <span className="compliance-eyebrow">Vehicle standards · UK operations</span>
-            <h2>DVSA Compliance Centre</h2>
-            <p>Complete inspections, verify repairs and prepare audit-ready evidence from one controlled workspace.</p>
-          </div>
-          <div className="compliance-intro-meta">
-            <span><i className="compliance-live-dot" /> Live compliance register</span>
-            <span>15-month evidence retention</span>
-          </div>
-        </section>
         <div className="compliance-summary">
           <article><span>Awaiting QA</span><strong>{summary.submittedAwaitingQa || 0}</strong></article>
           <article className={summary.openSafetyDefects ? "danger" : ""}><span>Open inspection defects</span><strong>{summary.openSafetyDefects || 0}</strong></article>

@@ -1,23 +1,36 @@
-/* Maintenance → Today and Next week. Tokens from index.css. */
+/* Maintenance: the bar with tabs and buttons, Today and Plan. Tokens from index.css. */
 .mp-page { display: grid; gap: 18px; min-width: 0; margin-bottom: 18px; color: var(--text); font-size: var(--fs-14); }
+
+/* Tabs on the left, the two daily buttons and More on the right. */
+.mp-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+.maintenance-page-shell .mp-bar .maintenance-view-tabs { position: static; margin: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; animation: none; }
+.maintenance-page-shell .mp-bar .maintenance-view-tabs button { min-height: 48px; padding: 0 18px; font-size: var(--fs-16); }
+.mp-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0; }
+.mp-bar-actions .danger { color: var(--danger-text); }
+.mp-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.mp-switch button { min-height: 36px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text-soft); font: inherit; font-size: var(--fs-14); font-weight: 500; cursor: pointer; }
+.mp-switch button:hover { border-color: var(--primary); color: var(--primary); }
+.mp-switch button.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.mp-menu { position: relative; }
+.mp-menu-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 40; display: grid; min-width: 210px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-lg); }
+.mp-menu-list button { padding: 10px 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.mp-menu-list button:hover, .mp-menu-list button:focus-visible { background: var(--surface-3); }
 
 .mp-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; }
 .mp-head h2 { margin: 0; font-size: var(--fs-20); font-weight: 700; }
 .mp-head p { margin: 4px 0 0; color: var(--text-soft); }
-.mp-report { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mp-report { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
 .mp-report label { color: var(--text-soft); font-weight: 600; }
 .mp-report .af-select { width: auto; }
 .mp-weeks { display: flex; gap: 8px; }
 
-/* Columns, so a short list does not leave a hole beside a long one. */
-.mp-groups { columns: 420px 2; column-gap: 16px; }
-.mp-groups .mp-group { margin-bottom: 16px; break-inside: avoid; }
-.mp-group, .mp-dvla { min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
-.mp-group h3, .mp-dvla h3 { margin: 0 0 8px; font-size: var(--fs-16); font-weight: 700; }
-.mp-group h3 span { margin-left: 4px; color: var(--muted); font-weight: 600; }
-.mp-group.is-late h3 span { color: var(--danger-text); }
-.mp-group ul, .mp-dvla ul { display: grid; margin: 0; padding: 0; list-style: none; }
-.mp-group li + li, .mp-dvla li + li { border-top: 1px solid var(--border); }
+.mp-group, .mp-fold { min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.mp-group h2 { margin: 0; font-size: var(--fs-20); font-weight: 700; }
+.mp-group h3 { margin: 0 0 8px; font-size: var(--fs-16); font-weight: 700; }
+.mp-date { margin: 2px 0 10px; color: var(--muted); }
+.mp-group h2 span, .mp-group h3 span, .mp-fold summary span { margin-left: 4px; color: var(--muted); font-weight: 600; }
+.mp-group ul, .mp-fold ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.mp-group li + li, .mp-fold li + li { border-top: 1px solid var(--border); }
 
 .mp-item {
   display: grid;
@@ -40,13 +53,17 @@
 .mp-item.warning .mp-detail { color: var(--warning-text); }
 .mp-item.info .mp-detail { color: var(--info-text); }
 .mp-more { margin-top: 8px; padding: 4px 8px; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
-.mp-week-link { justify-self: start; }
 
-.mp-dvla p { margin: 0; color: var(--text-soft); }
-.mp-dvla h3 { margin-bottom: 4px; }
+.mp-today { gap: 12px; }
+.mp-today .mp-item { grid-template-columns: 110px minmax(0, 1fr) auto; }
+.mp-action { grid-row: 1 / span 2; grid-column: 3; align-self: center; padding: 7px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--primary); font-size: var(--fs-13); font-weight: 600; white-space: nowrap; }
+.mp-item:hover .mp-action { border-color: var(--primary); background: var(--primary-soft); }
+
+.mp-fold summary { font-size: var(--fs-16); font-weight: 600; cursor: pointer; }
+.mp-fold[open] summary { margin-bottom: 8px; }
 .mp-dvla-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.mp-dvla ul { margin-top: 10px; }
-.mp-dvla-error { margin: 0; padding: 10px 14px; border: 1px solid var(--danger-ring); border-radius: var(--radius); background: var(--danger-soft); color: var(--danger-text); }
+.mp-dvla-head p { margin: 0; color: var(--text-soft); }
+.mp-error { margin: 0; padding: 10px 14px; border: 1px solid var(--danger-ring); border-radius: var(--radius); background: var(--danger-soft); color: var(--danger-text); }
 .mp-empty { margin: 0; padding: 18px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); color: var(--muted); }
 
 .mp-table-shell { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
@@ -73,10 +90,16 @@
 .mp-day.is-job { background: var(--warning-soft); color: var(--warning-text); font-weight: 600; }
 .mp-day.is-past { color: var(--subtle); }
 .mp-day:disabled { opacity: 0.6; cursor: wait; }
-.mp-item:focus-visible, .mp-more:focus-visible, .mp-reg:focus-visible, .mp-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.mp-item:focus-visible, .mp-more:focus-visible, .mp-switch button:focus-visible, .mp-fold summary:focus-visible, .mp-reg:focus-visible, .mp-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 @media (max-width: 700px) {
   .mp-report { width: 100%; }
   .mp-report .af-select { flex: 1; }
-  .mp-item { grid-template-columns: 84px minmax(0, 1fr); }
+  .mp-item, .mp-today .mp-item { grid-template-columns: 84px minmax(0, 1fr); }
+  .mp-action { grid-row: auto; grid-column: 2; justify-self: start; margin-top: 6px; }
+  .mp-bar-actions { position: relative; width: 100%; padding: 10px 0; }
+  .mp-menu { position: static; }
+  .mp-bar-actions > .af-submit-btn { flex: 1; }
+  .mp-switch { flex-wrap: nowrap; overflow-x: auto; }
+  .mp-switch button { flex: none; }
 }

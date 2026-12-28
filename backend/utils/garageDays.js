@@ -1,4 +1,4 @@
-// The day a truck or trailer goes to the garage, chosen in Maintenance → Next week.
+// The day a truck or trailer goes to the garage, chosen in Maintenance → Plan.
 // Kept apart from the due date: booking the garage never moves a legal date. A garage day belongs to one cycle,
 // so once a newer completed job of the same type exists it no longer counts.
 const GARAGE_BOOKED = `j.garage_date IS NOT NULL AND j.status IN ('planned','booked','in_progress')

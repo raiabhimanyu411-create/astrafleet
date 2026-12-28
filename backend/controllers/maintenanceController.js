@@ -1188,7 +1188,7 @@ async function cycleDateIssue(req, job, existing = null) {
     return {
       status: 403,
       field: "service_date",
-      message: `The last ${job.service_type.toLowerCase()} is recorded as ${ukDisplayDate(stated)}. Only an admin can move that date forward. If a new one was done, record it in DVSA Compliance.`
+      message: `The last ${job.service_type.toLowerCase()} is recorded as ${ukDisplayDate(stated)}. Only an admin can move that date forward. If a new one was done, record it in Records → Inspections & MOT.`
     };
   }
   const from = done || job.service_date || stated;
@@ -1200,7 +1200,7 @@ async function cycleDateIssue(req, job, existing = null) {
   return {
     status: 400,
     field: "due_date",
-    message: `${job.service_type} is due by ${ukDisplayDate(limit)} and cannot be planned later. When it is done, record it in DVSA Compliance; to change how often it is due, use Compliance controls.`
+    message: `${job.service_type} is due by ${ukDisplayDate(limit)} and cannot be planned later. When it is done, record it in Records → Inspections & MOT; to change how often it is due, use Compliance controls.`
   };
 }
 
@@ -2055,7 +2055,7 @@ function requiresComplianceCompletion(serviceType) {
 }
 
 function complianceCompletionMessage(serviceType) {
-  return `${serviceType} completion requires the DVSA Compliance workflow, mandatory evidence and QA approval.`;
+  return `${serviceType} completion is done in Maintenance → Records → Inspections & MOT, with mandatory evidence and QA approval.`;
 }
 
 function dueColumnForService(assetType, serviceType) {

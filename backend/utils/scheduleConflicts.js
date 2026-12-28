@@ -15,7 +15,7 @@ const END_SQL = `COALESCE(t.calculated_unload_end, t.eta,
 const HELD_UNTIL_SQL = `IF(t.dispatch_status IN ('loading','active'), GREATEST(${END_SQL}, NOW()), ${END_SQL})`;
 
 const FIELDS = { driver: "driver_id", vehicle: "vehicle_id", trailer: "trailer_id" };
-// A truck or trailer with a garage day (Maintenance → Next week) cannot be on a job during the garage's hours that day.
+// A truck or trailer with a garage day (Maintenance → Plan) cannot be on a job during the garage's hours that day.
 const GARAGE_HOURS = { from: "06:00", to: "18:00" };
 const garageWindow = (date) => ({ start: `${date} ${GARAGE_HOURS.from}:00`, end: `${date} ${GARAGE_HOURS.to}:00` });
 
@@ -103,7 +103,7 @@ async function checkScheduleClashes(conn, resources, plan, excludeJobId = 0) {
         status: 409,
         body: {
           code: "SCHEDULE_CLASH",
-          message: `${LABELS[kind]} is at the garage on ${display(`${garage.date} 00:00:00`).slice(0, -6)} (${garage.serviceType}). Choose another ${LABELS[kind].toLowerCase()}, change the times, or move the garage day in Maintenance → Next week.`,
+          message: `${LABELS[kind]} is at the garage on ${display(`${garage.date} 00:00:00`).slice(0, -6)} (${garage.serviceType}). Choose another ${LABELS[kind].toLowerCase()}, change the times, or move the garage day in Maintenance → Plan.`,
           clash: { kind, jobId: null, jobCode: "Garage" }
         }
       };

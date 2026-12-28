@@ -281,7 +281,7 @@ function inspectionWeeksBlock(existing, weeks) {
   if (Number(weeks) <= Number(existing.inspection_frequency_weeks || 6)) return null;
   return {
     field: "inspection_frequency_weeks",
-    message: "To inspect less often, change the frequency in Maintenance → DVSA Compliance → Controls, with the operator licence reference and the reason."
+    message: "To inspect less often, change the frequency in Maintenance → Records → Inspections & MOT → Compliance controls, with the operator licence reference and the reason."
   };
 }
 
