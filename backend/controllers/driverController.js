@@ -77,6 +77,17 @@ async function nextDriverCode(conn) {
   return `DRV-${String(row.next_no).padStart(3, "0")}`;
 }
 
+// Only one new driver at a time picks a code, so two saved together get different codes. The lock belongs
+// to the connection: hold it until the insert is committed, then release it before the connection goes back.
+const DRIVER_CODE_LOCK = "CONCAT(DATABASE(), ':driver_code')";
+async function lockDriverCodes(conn) {
+  const [[row]] = await conn.query(`SELECT GET_LOCK(${DRIVER_CODE_LOCK}, 10) AS locked`);
+  if (Number(row.locked) !== 1) throw new Error("Could not get the driver code lock.");
+}
+async function unlockDriverCodes(conn) {
+  await conn.query(`SELECT RELEASE_LOCK(${DRIVER_CODE_LOCK})`);
+}
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_DRIVER_PASSWORD = 8;
 
@@ -2156,8 +2167,13 @@ exports.createDriver = async (req, res) => {
   }
 
   const conn = await db.getConnection();
+  let codeLocked = false;
   try {
     await ensureDriverOpsSchema();
+    if (!req.body.employee_code) {
+      await lockDriverCodes(conn);
+      codeLocked = true;
+    }
     if (loginEmail) {
       const [[taken]] = await conn.query(`SELECT id FROM users WHERE email = ?`, [loginEmail]);
       if (taken) return res.status(409).json({ field: "email", message: `${loginEmail} is already used by another login. Use a different email for this driver.` });
@@ -2235,6 +2251,11 @@ exports.createDriver = async (req, res) => {
     }
 
     await conn.commit();
+    // Before logActivity: that needs its own connection, which waiting requests may be holding.
+    if (codeLocked) {
+      await unlockDriverCodes(conn);
+      codeLocked = false;
+    }
     await logActivity(req, {
       module: "drivers",
       action: "create",
@@ -2247,11 +2268,15 @@ exports.createDriver = async (req, res) => {
   } catch (err) {
     await conn.rollback();
     if (err.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({ message: "Employee code or email already exists." });
+      const emailTaken = /email/i.test(String(err.sqlMessage).split("for key").pop());
+      return res.status(409).json(emailTaken
+        ? { field: "email", message: `${loginEmail} is already used by another login. Use a different email for this driver.` }
+        : { message: "Employee code already exists." });
     }
     console.error("Driver create error:", err);
     res.status(500).json({ message: "Driver create error", error: err.message });
   } finally {
+    if (codeLocked) await unlockDriverCodes(conn).catch(() => conn.destroy());
     conn.release();
   }
 };

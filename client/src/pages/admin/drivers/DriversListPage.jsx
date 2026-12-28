@@ -568,6 +568,10 @@ export function DriversListPage() {
                         {d.archived
                           ? <Badge tone="neutral">Archived</Badge>
                           : <Badge tone={SHIFT_TONE[d.shiftStatus]}>{SHIFT_LABEL[d.shiftStatus] || d.shiftStatus}</Badge>}
+                        {/* Phones hide the Compliance column, so the warning sits under the shift there. */}
+                        {!d.archived && d.dispatchBlockers?.length > 0 && (
+                          <span className="dv-phone-block"><ComplianceBadge driver={d} /></span>
+                        )}
                       </td>
                       <td>
                         {!d.archived && <ComplianceBadge driver={d} withReason />}

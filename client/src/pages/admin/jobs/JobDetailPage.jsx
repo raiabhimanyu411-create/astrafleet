@@ -237,7 +237,7 @@ export function JobDetailPage() {
   async function handleBlock() {
     setUpdating(true);
     try {
-      await updateJobStatus(id, { status: "blocked", reason: blockReason || "Blocked by admin" });
+      await updateJobStatus(id, { status: "blocked", reason: blockReason.trim() });
       setShowBlockInput(false);
       setBlockReason("");
       load();
@@ -420,7 +420,7 @@ export function JobDetailPage() {
                     value={blockReason}
                     onChange={e => setBlockReason(e.target.value)}
                   />
-                  <button className="header-action-button danger" type="button" onClick={handleBlock} disabled={updating}>
+                  <button className="header-action-button danger" type="button" onClick={handleBlock} disabled={updating || blockReason.trim().length < 5}>
                     {updating ? "..." : "Block"}
                   </button>
                   <button className="header-action-button" type="button" onClick={() => setShowBlockInput(false)}>

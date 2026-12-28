@@ -47,6 +47,9 @@ mysql -u "$DB_USER" -p "$DB_NAME" < backend/db/schema.sql
 node backend/db/seed.js
 ```
 
+The seed prints a random password once for each login it creates (or set `SEED_ADMIN_PASSWORD` and
+`SEED_DRIVER_PASSWORD`). Never write a real password in the code.
+
 ## UK time
 
 All times are UK time (GMT/BST), whatever timezone the server or MySQL host uses. The backend sets

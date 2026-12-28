@@ -86,6 +86,23 @@ async function run() {
   const { checkJobStartable } = require("../utils/dispatchCompliance");
   assert.equal(await checkJobStartable(db, { headers: {}, body: {} }, approved.job.id, { allowOverride: false }), null, "a driver can start a job the admin approved");
 
+  // Blocking needs a reason, on both routes.
+  expect("job cannot be blocked without a reason", await call(admin, "PATCH", `/jobs/${approved.job.id}/status`, { status: "blocked" }), 400);
+  expect("trip cannot be blocked without a reason", await call(admin, "PATCH", `/admin/trips/${approved.job.id}/status`, { status: "blocked" }), 400);
+
+  // Drivers saved at the same moment get different codes; a real duplicate is still refused.
+  const addDriver = (name, extra = {}) => call(admin, "POST", "/drivers", { full_name: name, ...extra });
+  const together = await Promise.all([1, 2, 3, 4].map(n => addDriver(`Together ${n}`)));
+  together.forEach((response, index) => expect(`driver ${index + 1} of 4 saved together`, response, 201));
+  const [codes] = await db.query("SELECT DISTINCT employee_code FROM drivers WHERE id IN (?)", [together.map(response => response.body.id)]);
+  assert.equal(codes.length, 4, "each driver has their own code");
+  expect("a used employee code is refused", await addDriver("Same Code", { employee_code: codes[0].employee_code }), 409);
+
+  // Maintenance shows the expiry typed on the truck, the one dispatch blocks on.
+  const portal = expect("maintenance page", await call(admin, "GET", "/maintenance"), 200);
+  const expiredTruck = portal.vehicleProfiles.find(profile => profile.assetType !== "trailer" && Number(profile.vehicleId) === 2);
+  assert.ok(expiredTruck.items.find(item => item.type === "MOT").daysLeft < 0, "the expired MOT is shown as expired");
+
   // Never-inspected truck.
   await db.query("DELETE FROM vehicles WHERE registration_number='NW26XYZ'");
   const fresh = expect("add a truck", await call(admin, "POST", "/vehicles", {

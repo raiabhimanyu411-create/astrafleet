@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { withComplianceOverride } from "../../utils/complianceOverride";
 import { useNavigate, useParams } from "react-router-dom";
 import { deleteAdminTrip, getAdminTripById, updateAdminTripStatus } from "../../api/adminApi";
-import { confirmDialog } from "../../components/AppDialog";
+import { confirmDialog, promptDialog } from "../../components/AppDialog";
 import { DeleteReasonModal } from "../../components/DeleteReasonModal";
 import { StatusPill } from "../../components/StatusPill";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
@@ -52,16 +52,20 @@ export function AdminTripDetailPage() {
 
   async function handleStatus(status) {
     setActionError("");
-    const ok = await confirmDialog({
-      title: `Change ${trip.tripCode} to ${statusLabel(status)}?`,
-      message: "Normally the driver app moves the job on. Change it by hand only to correct a mistake.",
-      confirmLabel: `Change to ${statusLabel(status)}`,
-      tone: status === "blocked" ? "danger" : "primary"
-    });
-    if (!ok) return;
+    const title = `Change ${trip.tripCode} to ${statusLabel(status)}?`;
+    const message = "Normally the driver app moves the job on. Change it by hand only to correct a mistake.";
+    const confirmLabel = `Change to ${statusLabel(status)}`;
+    let reason;
+    if (status === "blocked") {
+      reason = await promptDialog({
+        title, message, confirmLabel, label: "Reason", minLength: 5, tone: "danger",
+        placeholder: "e.g. Vehicle breakdown, customer site closed"
+      });
+      if (!reason) return;
+    } else if (!(await confirmDialog({ title, message, confirmLabel, tone: "primary" }))) return;
     setNextStatus("");
     try {
-      await withComplianceOverride(extra => updateAdminTripStatus(id, { status, ...extra }));
+      await withComplianceOverride(extra => updateAdminTripStatus(id, { status, ...(reason ? { reason } : {}), ...extra }));
       loadTrip();
     } catch (err) {
       setActionError(apiErrorMessage(err, "Trip status could not be updated."));

@@ -2143,7 +2143,7 @@ exports.updateJobStatus = async (req, res) => {
     }
 
     const cleanReason = String(reason || "").trim();
-    if (['failed', 'cancelled'].includes(status) && status !== job.dispatch_status && !cleanReason) {
+    if (['blocked', 'failed', 'cancelled'].includes(status) && status !== job.dispatch_status && !cleanReason) {
       return res.status(400).json({ message: `Enter a reason before marking the job ${status}.` });
     }
 

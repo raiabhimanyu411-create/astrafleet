@@ -669,7 +669,11 @@ export function JobsListPage() {
 
   async function setStatus(job, status) {
     setError("");
-    let reason = status === "blocked" ? "Blocked from dispatch board" : undefined;
+    if (status === "blocked") {
+      setBlockTarget(job); // Asks for the reason, then handleBlock saves it.
+      return;
+    }
+    let reason;
     if (["failed", "cancelled"].includes(status)) {
       reason = await promptDialog({
         title: `Mark ${job.code || "this job"} as ${status}?`,

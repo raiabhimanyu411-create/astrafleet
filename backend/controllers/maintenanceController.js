@@ -2491,6 +2491,7 @@ exports.getMaintenancePortal = async (_req, res) => {
       Number(vehicle?.inspection_frequency_weeks || 6)
     ) * 7;
 
+    const typedExpiryColumn = { MOT: "mot_expiry", "Road Tax": "road_tax_expiry", Insurance: "insurance_expiry" };
     const dueForVehicleType = (vehicle, type) => {
       const inspectionIntervalDays = inspectionIntervalDaysForVehicle(vehicle);
       const openJob = openJobByVehicleAndType.get(`${vehicle.id}:${type}`);
@@ -2498,10 +2499,11 @@ exports.getMaintenancePortal = async (_req, res) => {
       if (type === "Full Service") {
         return dueFromCompletedJob(latestServiceByVehicleAndType.get(`${vehicle.id}:Full Service`), type);
       }
-      // No road tax payment recorded yet: show the expiry typed on the truck (the one dispatch checks
-      // and the next payment runs on from), not a blank.
-      if (type === "Road Tax" && !latestServiceByVehicleAndType.get(`${vehicle.id}:${type}`)) {
-        return rawDate(vehicle.road_tax_expiry);
+      // Nothing recorded in Maintenance yet: show the expiry typed on the truck (the one dispatch checks),
+      // not a blank. Otherwise an alert says "MOT expired" and the record says "Not scheduled".
+      const typedExpiry = typedExpiryColumn[type];
+      if (typedExpiry && !latestServiceByVehicleAndType.get(`${vehicle.id}:${type}`)) {
+        return rawDate(vehicle[typedExpiry]);
       }
       return dueFromCompletedJob(
         latestServiceByVehicleAndType.get(`${vehicle.id}:${type}`),
@@ -2514,11 +2516,18 @@ exports.getMaintenancePortal = async (_req, res) => {
     const profileItemTypes = ["MOT", "Road Tax", "Insurance", "Tacho Calibration", "Safety inspection", "Brake test", "Full Service"];
     const trailerProfileItemTypes = ["MOT", "Safety inspection"];
 
+    // Same fallback for trailers: the typed MOT expiry until a test is recorded.
+    const dueForTrailerType = (trailer, type) => {
+      const openJob = openJobByVehicleAndType.get(`trailer:${trailer.id}:${type}`);
+      if (openJob?.dueDateRaw) return openJob.dueDateRaw;
+      const latest = latestServiceByVehicleAndType.get(`trailer:${trailer.id}:${type}`);
+      if (type === "MOT" && !latest) return rawDate(trailer.mot_expiry);
+      return dueFromCompletedJob(latest, type, "trailer");
+    };
+
     const trailerComplianceItems = trailerRows.flatMap((t) =>
       trailerProfileItemTypes.map((itemType) => {
-        const latest = latestServiceByVehicleAndType.get(`trailer:${t.id}:${itemType}`);
-        const openJob = openJobByVehicleAndType.get(`trailer:${t.id}:${itemType}`);
-        const dueDateRaw = openJob?.dueDateRaw || dueFromCompletedJob(latest, itemType, "trailer");
+        const dueDateRaw = dueForTrailerType(t, itemType);
         return { vehicleId: t.id, assetType: "trailer", vehicle: t.registration_number, itemType, dueDateRaw, dueDate: fmtDate(dueDateRaw), daysLeft: daysUntil(dueDateRaw) };
       })
     ).filter((item) => item.dueDateRaw).map((item) => ({
@@ -2615,8 +2624,7 @@ exports.getMaintenancePortal = async (_req, res) => {
       vorTill: t.vor_till ? fmtDate(t.vor_till) : "",
       items: trailerProfileItemTypes.map((type) => {
         const latest = latestServiceByVehicleAndType.get(`trailer:${t.id}:${type}`);
-        const openJob = openJobByVehicleAndType.get(`trailer:${t.id}:${type}`);
-        const dueDateRaw = openJob?.dueDateRaw || dueFromCompletedJob(latest, type, "trailer");
+        const dueDateRaw = dueForTrailerType(t, type);
         const daysLeft = daysUntil(dueDateRaw);
         const serviceStatus = statusFromDays(daysLeft);
         return {

@@ -1,20 +1,30 @@
 require("dotenv").config();
 const bcrypt = require("bcrypt");
+const crypto = require("crypto");
 const pool = require("./connection");
 
+// Never write a password in this file: the code is on GitHub. Set SEED_ADMIN_PASSWORD / SEED_DRIVER_PASSWORD,
+// or a random one is made and printed once, only for a login this run creates.
 const users = [
-  { name: "Fleet Admin",  email: "admin@astrafleet.com",  password: "admin123",  role: "admin"  },
-  { name: "Ravi Kumar",   email: "driver@astrafleet.com", password: "driver123", role: "driver" },
+  { name: "Fleet Admin",  email: "admin@astrafleet.com",  envKey: "SEED_ADMIN_PASSWORD",  role: "admin"  },
+  { name: "Ravi Kumar",   email: "driver@astrafleet.com", envKey: "SEED_DRIVER_PASSWORD", role: "driver" },
 ];
 
 async function seed() {
   for (const u of users) {
-    const hash = await bcrypt.hash(u.password, 10);
+    const [[existing]] = await pool.execute("SELECT id FROM users WHERE email = ?", [u.email]);
+    if (existing) {
+      console.log(`✓ Already there, password not changed: ${u.email} (${u.role})`);
+      continue;
+    }
+    const fromEnv = process.env[u.envKey];
+    const password = fromEnv || crypto.randomBytes(12).toString("base64url");
+    const hash = await bcrypt.hash(password, 10);
     await pool.execute(
-      "INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name=name",
+      "INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)",
       [u.name, u.email, hash, u.role]
     );
-    console.log(`✓ Seeded: ${u.email} (${u.role})`);
+    console.log(`✓ Seeded: ${u.email} (${u.role})${fromEnv ? "" : `, password (shown once): ${password}`}`);
   }
 
   await pool.execute(
