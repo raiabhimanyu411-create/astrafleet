@@ -5,7 +5,7 @@ const mysql = require('mysql2/promise');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 const database = `astrafleet_jobs_test_${Date.now()}`;
-const base = { host: process.env.DB_HOST || 'localhost', user: process.env.DB_USER || 'root', password: process.env.DB_PASSWORD || '', allowPublicKeyRetrieval: true };
+const base = { host: process.env.DB_HOST || 'localhost', port: Number(process.env.DB_PORT || 3306), user: process.env.DB_USER || 'root', password: process.env.DB_PASSWORD || '', allowPublicKeyRetrieval: true };
 function response() { return { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } }; }
 async function call(handler, request) { const res = response(); await handler({ body: {}, params: {}, query: {}, headers: {}, socket: {}, sessionUser: { id: 1, name: 'Test Admin', role: 'admin' }, ...request }, res); return res; }
 

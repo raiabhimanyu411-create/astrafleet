@@ -49,6 +49,7 @@ const together = (count, action) => Promise.race([
 
 async function run() {
   await ensureComplianceSchema();
+  await require("../controllers/authController").ensureEmployeeAuthSchema();
   await new Promise((resolve) => httpServer.listen(0, resolve));
   base = `http://127.0.0.1:${httpServer.address().port}/api`;
   const hash = await bcrypt.hash(PASSWORD, 10);

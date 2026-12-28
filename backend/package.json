@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
+    "test": "node scripts/runAllTests.js",
     "test:audit": "node scripts/auditSmokeTest.js",
     "test:compliance": "node scripts/complianceSmokeTest.js",
     "test:compliance:integration": "node scripts/complianceIntegrationTest.js"

@@ -3,9 +3,15 @@ const fs = require("fs");
 const path = require("path");
 const mysql = require("mysql2/promise");
 
+const { ukDateKey } = require("../utils/maintenanceDates");
+
+// Dates are counted from a day last month, so this test keeps passing in later years.
+const day = (n) => ukDateKey(new Date(Date.now() + (n - 30) * 864e5));
+
 const databaseName = `astrafleet_compliance_test_${Date.now()}`;
 const connectionOptions = {
   host: process.env.DB_HOST || "localhost",
+  port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER || "root",
   password: process.env.DB_PASSWORD || "",
   allowPublicKeyRetrieval: true
@@ -61,7 +67,7 @@ async function main() {
     let response = await invoke(compliance.createInspection, { body: {
       asset_id: `vehicle:${assetId}`,
       inspection_kind: "safety",
-      inspection_date: "2026-07-25",
+      inspection_date: day(0),
       operator_name: "Compliance Test Operator",
       provider_name: "Test Workshop",
       inspector_name: "Test Inspector",
@@ -87,10 +93,10 @@ async function main() {
 
     response = await invoke(compliance.createMotTest, { body: {
       asset_id: `vehicle:${assetId}`,
-      test_date: "2026-07-25",
+      test_date: day(0),
       result: "pass",
       certificate_number: "MOT-CMP-1",
-      expiry_date: "2027-07-24",
+      expiry_date: day(364),
       tester_name: "MOT Tester",
       provider_name: "MOT Centre",
       odometer_km: 100000,
@@ -100,36 +106,36 @@ async function main() {
 
     response = await invoke(compliance.updateInspectionFrequency, { body: {
       asset_id: `vehicle:${assetId}`, weeks: 6, source_name: "VOL",
-      licence_reference: "OB-CMP-1", change_reason: "Initial verified frequency", effective_from: "2026-07-25"
+      licence_reference: "OB-CMP-1", change_reason: "Initial verified frequency", effective_from: day(0)
     } });
     assert.strictEqual(response.statusCode, 200, JSON.stringify(response.body));
 
     response = await invoke(compliance.createProvider, { body: {
-      provider_name: "Test Workshop", contract_reference: "CON-CMP-1", contract_start: "2026-01-01",
-      vol_declared: true, last_quality_audit: "2026-01-01", next_quality_audit: "2027-01-01"
+      provider_name: "Test Workshop", contract_reference: "CON-CMP-1", contract_start: day(-205),
+      vol_declared: true, last_quality_audit: day(-205), next_quality_audit: day(160)
     } });
     assert.strictEqual(response.statusCode, 201, JSON.stringify(response.body));
 
     response = await invoke(compliance.createRecall, { body: {
       asset_id: `vehicle:${assetId}`, recall_reference: "REC-CMP-1", description: "Test safety recall",
-      issued_date: "2026-07-01", due_date: "2026-07-30"
+      issued_date: day(-24), due_date: day(5)
     } });
     assert.strictEqual(response.statusCode, 201, JSON.stringify(response.body));
     const recallId = response.body.id;
     response = await invoke(compliance.verifyRecall, { params: { id: recallId }, body: {
-      action_details: "Recall component replaced", actioned_at: "2026-07-25", verified_by: "Recall QA",
+      action_details: "Recall component replaced", actioned_at: day(0), verified_by: "Recall QA",
       verifier_signature: "Recall QA", evidence: attachment
     } });
     assert.strictEqual(response.statusCode, 200, JSON.stringify(response.body));
 
     response = await invoke(compliance.createDailyCheck, { body: {
-      asset_id: `vehicle:${assetId}`, check_date: "2026-07-25", driver_name: "Test Driver",
+      asset_id: `vehicle:${assetId}`, check_date: day(0), driver_name: "Test Driver",
       result: "nil_defect", declaration: true, signature: "Test Driver"
     } });
     assert.strictEqual(response.statusCode, 201, JSON.stringify(response.body));
 
     response = await invoke(maintenance.setVorStatus, { body: {
-      asset_id: `vehicle:${assetId}`, reason: "Planned repair", since: "2026-07-25", till: "2026-07-26"
+      asset_id: `vehicle:${assetId}`, reason: "Planned repair", since: day(0), till: day(1)
     } });
     assert.strictEqual(response.statusCode, 200, JSON.stringify(response.body));
     response = await invoke(maintenance.setVorStatus, { body: { asset_id: `vehicle:${assetId}`, on_road: true } });
@@ -138,7 +144,7 @@ async function main() {
     response = await invoke(compliance.createInspection, { body: {
       asset_id: `vehicle:${assetId}`,
       inspection_kind: "return_to_service",
-      inspection_date: "2026-07-25",
+      inspection_date: day(0),
       operator_name: "Compliance Test Operator",
       provider_name: "Test Workshop",
       inspector_name: "Test Inspector",
@@ -161,7 +167,7 @@ async function main() {
     assert.strictEqual(response.statusCode, 200, JSON.stringify(response.body));
 
     response = await invoke(compliance.recordMissedInspection, { body: {
-      asset_id: `vehicle:${assetId}`, due_date: "2026-07-20", reason: "Workshop cancellation",
+      asset_id: `vehicle:${assetId}`, due_date: day(-5), reason: "Workshop cancellation",
       corrective_action: "Vehicle removed from service and inspection rebooked"
     } });
     assert.strictEqual(response.statusCode, 201, JSON.stringify(response.body));
@@ -195,5 +201,5 @@ async function main() {
 
 main().catch((error) => {
   console.error(error.stack || error.message);
-  process.exitCode = 1;
+  process.exit(1); // the open database pool would otherwise keep a failed run alive
 });

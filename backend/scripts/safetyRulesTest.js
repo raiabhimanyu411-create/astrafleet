@@ -17,7 +17,8 @@ const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const ITEMS = "registration cab_controls mirrors_glass lights steering brakes wheels_tyres suspension axles chassis coupling fuel_exhaust speed_limiter tachograph safety_equipment".split(" ");
 const REPAIR = { repair_notes: "Pads and discs replaced", repaired_by: "Mike Mechanic" };
-const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const { ukDateKey } = require("../utils/maintenanceDates");
+const day = (n) => ukDateKey(new Date(Date.now() + n * 864e5));
 
 let base;
 async function call(user, method, path, body) {

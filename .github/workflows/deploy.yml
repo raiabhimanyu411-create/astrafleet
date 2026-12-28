@@ -1,12 +1,54 @@
-name: Deploy to VPS
+name: Test and deploy
 
 on:
   push:
     branches:
       - main
 
+# One push at a time, so an older push can never overwrite a newer one on the server.
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
+  # Runs on GitHub's own machine with an empty MySQL. It has no access to the live server or its data.
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USER: root
+      DB_PASSWORD: root # the standard password of the throwaway MySQL on GitHub's machine
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            backend/package-lock.json
+
+      - name: Start the test database
+        run: sudo systemctl start mysql.service
+
+      - name: Install
+        run: npm run install:all
+
+      - name: Run all tests
+        run: npm test --prefix backend
+
+      - name: Check that the website builds
+        run: npm run build
+
+  # Only starts when every test above has passed. Otherwise the live site stays on its current code.
   deploy:
+    needs: test
     runs-on: ubuntu-latest
 
     steps:
@@ -36,8 +78,8 @@ jobs:
             echo "Fetching latest code..."
             git fetch origin main
 
-            echo "Resetting VPS code to GitHub main..."
-            git reset --hard origin/main
+            echo "Resetting VPS code to the commit that was tested..."
+            git reset --hard ${{ github.sha }}
 
             echo "Installing dependencies..."
             npm install
