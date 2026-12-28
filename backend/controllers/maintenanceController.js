@@ -567,16 +567,6 @@ async function syncMaintenanceSchema() {
   // A full service date a person chose, and the completed service it follows (0: none). Kept on Refresh.
   await addColumnIfMissing("maintenance_jobs", "chosen_due_date", "DATE DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "chosen_after_job_id", "INT DEFAULT NULL");
-  // The day the truck goes to the garage (utils/garageDays.js). The due date stays what the law or the plan says.
-  await addColumnIfMissing("maintenance_jobs", "garage_date", "DATE DEFAULT NULL");
-  await addColumnIfMissing("maintenance_jobs", "garage_after_job_id", "INT DEFAULT NULL");
-  // The last answer of the DVLA vehicle check (utils/dvla.js).
-  await addColumnIfMissing("vehicles", "dvla_checked_at", "DATETIME DEFAULT NULL");
-  await addColumnIfMissing("vehicles", "dvla_tax_status", "VARCHAR(60) DEFAULT NULL");
-  await addColumnIfMissing("vehicles", "dvla_tax_expiry", "DATE DEFAULT NULL");
-  await addColumnIfMissing("vehicles", "dvla_mot_status", "VARCHAR(60) DEFAULT NULL");
-  await addColumnIfMissing("vehicles", "dvla_mot_expiry", "DATE DEFAULT NULL");
-  await addColumnIfMissing("vehicles", "dvla_error", "VARCHAR(160) DEFAULT NULL");
   // Road tax: the expiry that was running when this payment was made, and an admin's correction of
   // this payment's expiry. Both feed the DVLA chain in utils/roadTax.js.
   await addColumnIfMissing("maintenance_jobs", "road_tax_prior_expiry", "DATE DEFAULT NULL");
@@ -5494,7 +5484,4 @@ exports.completeEventFromSchedule = async (req, res) => {
   }
 };
 
-exports.ensureOpenJob = (assetType, assetId, serviceType, dueDate) => (assetType === "trailer"
-  ? ensureTrailerRecurringJob(assetId, serviceType, dueDate)
-  : ensureRecurringJob(assetId, serviceType, dueDate));
 exports.__test = { syncMaintenanceSchema };

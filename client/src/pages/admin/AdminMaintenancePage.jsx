@@ -30,8 +30,6 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { MaintenanceCompliancePanel } from "./MaintenanceCompliancePanel";
-import { MaintenanceToday } from "./MaintenanceToday";
-import { MaintenanceWeek } from "./MaintenanceWeek";
 import "./AdminMaintenancePage.css";
 import { MaintenanceDocumentThumbnail } from "./MaintenanceDocumentThumbnail";
 import { documentSubmission, filterMaintenanceDocuments, formatUkDateTime } from "./maintenanceDocuments";
@@ -2810,8 +2808,7 @@ export function AdminMaintenancePage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [activeView, setActiveView] = useState("today");
-  const [complianceStart, setComplianceStart] = useState(null);
+  const [activeView, setActiveView] = useState("annual");
   const [showModal, setShowModal] = useState(false);
   const [editingJob, setEditingJob] = useState(null);
   const [drawerJob, setDrawerJob] = useState(null);
@@ -2888,23 +2885,6 @@ export function AdminMaintenancePage() {
   function openVehicleDetail(row, assetType = "vehicle", preselectType = null, scheduledDueDate = "", selectionKind = "", completedJobId = null) {
     const completedJob = completedJobId ? data?.jobs?.find((job) => Number(job.id) === Number(completedJobId)) : null;
     setVehicleDetailTarget({ vehicleId: row.vehicleId, assetType, preselectType, scheduledDueDate, selectionKind, completedJobId, completedJob });
-  }
-
-  // A line on Today or Next week opens the place where that work is recorded.
-  function openPlanItem(group, item) {
-    if (item.defectId) {
-      setFocusDefectId(item.defectId);
-      document.getElementById(`mx-defect-${item.defectId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
-    }
-    const view = item.open === "compliance" ? (item.what.startsWith("Safety recall") ? "controls" : "records")
-      : group !== "missing" && !item.repair ? { "Safety inspection": "inspection", MOT: "mot" }[item.serviceType] : null;
-    if (view) {
-      setComplianceStart({ view, assetId: `${item.assetType}:${item.assetId}` });
-      setActiveView("compliance");
-      return;
-    }
-    openVehicleDetail({ vehicleId: item.assetId }, item.assetType, item.repair ? null : item.serviceType || null);
   }
 
   function openEditJob(job) {
@@ -3047,8 +3027,6 @@ export function AdminMaintenancePage() {
   ];
 
   const maintenanceViews = [
-    { id: "today", label: "Today" },
-    { id: "week", label: "Next week" },
     { id: "annual", label: "Annual schedule" },
     { id: "fleet", label: "Fleet checks" },
     { id: "compliance", label: "DVSA Compliance" },
@@ -3206,15 +3184,12 @@ export function AdminMaintenancePage() {
             className={activeView === view.id ? "active" : ""}
             key={view.id}
             type="button"
-            onClick={() => { setComplianceStart(null); setActiveView(view.id); }}
+            onClick={() => setActiveView(view.id)}
           >
             {view.label}
           </button>
         ))}
       </nav>
-
-      {activeView === "today" && <MaintenanceToday refreshKey={data} onOpen={openPlanItem} onOpenWeek={() => setActiveView("week")} />}
-      {activeView === "week" && <MaintenanceWeek refreshKey={data} onOpen={openPlanItem} />}
 
       {activeView === "annual" && (
       <section className="content-card excel-schedule-card">
@@ -3316,7 +3291,7 @@ export function AdminMaintenancePage() {
       </section>
       )}
 
-      {activeView === "compliance" && <MaintenanceCompliancePanel start={complianceStart} />}
+      {activeView === "compliance" && <MaintenanceCompliancePanel />}
 
 
       {activeView === "records" && (

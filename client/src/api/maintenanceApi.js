@@ -46,10 +46,3 @@ export const getMaintenanceComplianceBackup = () => api.get(
   "/api/maintenance/compliance/backup",
   { responseType: "blob" }
 );
-
-export const getMaintenanceToday = () => api.get("/api/maintenance/today");
-export const getMaintenanceWeek = (start = "") => api.get("/api/maintenance/week", { params: start ? { start } : {} });
-export const bookGarageDay = (data) => api.post("/api/maintenance/week/book", data);
-export const getMaintenanceMonthlyReport = (month) => api.get("/api/maintenance/monthly-report", { params: { month }, responseType: "blob" });
-export const getDvlaState = () => api.get("/api/maintenance/dvla");
-export const checkDvla = (vehicleId = null) => api.post("/api/maintenance/dvla/check", vehicleId ? { vehicle_id: vehicleId } : {});

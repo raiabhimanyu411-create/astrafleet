@@ -117,13 +117,6 @@ async function assetBlockers(conn, type, ids) {
   return result;
 }
 
-// Every truck or trailer in the list with its due dates and blockers, exactly as dispatch sees them.
-async function assetComplianceRows(conn, type, ids) {
-  if (!ids.length) return [];
-  const [rows] = await conn.query(type === "trailer" ? TRAILER_SQL : VEHICLE_SQL, [ids]);
-  return rows.map(row => ({ ...row, blockers: blockersFor(row, type) }));
-}
-
 // Adds `dispatch_blockers` (array of reasons, empty when clear) to pick-list rows.
 async function annotateDispatchBlockers(conn, type, rows) {
   const blockers = await assetBlockers(conn, type, rows.map(row => row.id));
@@ -369,7 +362,7 @@ async function notRoadLegalVehicleIds(conn) {
 }
 
 module.exports = {
-  assetBlockers, assetComplianceRows, annotateDispatchBlockers, checkAssetsDispatchable, overdueInspections,
+  assetBlockers, annotateDispatchBlockers, checkAssetsDispatchable, overdueInspections,
   driverBlockers, annotateDriverBlockers, jobComplianceIssues, notRoadLegalVehicleIds, recordOverride, checkJobStartable, canOverride,
   __test: { driverBlockersFor, maxMedicalExpiry, blockersFor }
 };

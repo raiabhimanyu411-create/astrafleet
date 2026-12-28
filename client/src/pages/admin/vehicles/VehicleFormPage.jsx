@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { createVehicle, getVehicleById, lookUpDvla, updateVehicle } from "../../../api/vehicleApi";
+import { createVehicle, getVehicleById, updateVehicle } from "../../../api/vehicleApi";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { getSettingsDefaults } from "../../../api/settingsApi";
 import { FormField } from "../../../components/FormField";
-import { apiErrorField, apiErrorMessage } from "../../../utils/apiError";
+import { apiErrorField } from "../../../utils/apiError";
 import { FormErrorSummary } from "../../../components/FormErrorSummary";
 import { registrationError, useFormErrors } from "../../../utils/formErrors";
 
@@ -76,15 +76,11 @@ export function VehicleFormPage() {
   // An old plate saved before the format check can still be edited without retyping it.
   const [loadedRegistration, setLoadedRegistration] = useState(null);
 
-  const [dvlaOn, setDvlaOn] = useState(false);
-  const [dvla, setDvla] = useState({ busy: false, note: "" });
-
   // New truck only: start from the inspection frequency set in admin Settings.
   useEffect(() => {
     if (isEdit) return;
     getSettingsDefaults()
       .then(r => {
-        setDvlaOn(Boolean(r.data?.dvlaEnabled));
         const weeks = r.data?.newVehicleInspectionWeeks;
         // Don't override a choice the user already made while this was loading.
         if (weeks) setFields(prev => prev.inspection_frequency_weeks === empty.inspection_frequency_weeks
@@ -132,32 +128,6 @@ export function VehicleFormPage() {
   function set(key, val) {
     setFields(prev => ({ ...prev, [key]: val }));
     formErrors.clear(key);
-  }
-
-  // New truck: make, colour, year, road tax and MOT dates as DVLA holds them. Fields DVLA does not know stay as typed.
-  async function fillFromDvla() {
-    const problem = registrationError(fields.registration_number) || (fields.registration_number.trim() ? "" : "Enter the registration number first.");
-    if (problem) { formErrors.show({ registration_number: problem }); return; }
-    setDvla({ busy: true, note: "" });
-    try {
-      const { data } = await lookUpDvla(fields.registration_number);
-      const taxed = data.taxStatus.toLowerCase() === "taxed";
-      const found = {
-        make: data.make, colour: data.colour, year_of_manufacture: data.year ? String(data.year) : "",
-        road_tax_expiry: taxed ? data.taxExpiry : "", mot_expiry: data.motExpiry, fitness_expiry: data.motExpiry
-      };
-      setFields(prev => ({ ...prev, ...Object.fromEntries(Object.entries(found).filter(([, value]) => value)) }));
-      setShowMore(true);
-      const missing = [!data.motExpiry && "MOT date", taxed && !data.taxExpiry && "road tax date"].filter(Boolean);
-      setDvla({ busy: false, note: [
-        `Filled in from DVLA${data.make ? `: ${data.make}` : ""}.`,
-        data.taxStatus && !taxed ? `DVLA says the road tax is "${data.taxStatus}".` : "",
-        missing.length ? `DVLA has no ${missing.join(" or ")}; type it from the document.` : "",
-        "Insurance is not held by DVLA."
-      ].filter(Boolean).join(" ") });
-    } catch (err) {
-      setDvla({ busy: false, note: apiErrorMessage(err, "Could not check with DVLA. Fill in the form by hand.") });
-    }
   }
 
   // Open the extra section first if a wrong field is inside it, so the cursor can go there.
@@ -259,15 +229,9 @@ export function VehicleFormPage() {
                   </select>
                 </Field>
               </div>
-              {!isEdit && dvlaOn && (
-                <button className="header-action-button" style={{ marginTop: 16, marginRight: 8 }} type="button" onClick={fillFromDvla} disabled={dvla.busy}>
-                  {dvla.busy ? "Asking DVLA..." : "Fill in from DVLA"}
-                </button>
-              )}
               <button className="header-action-button" style={{ marginTop: 16 }} type="button" onClick={() => setShowMore(current => !current)}>
                 {showMore ? "Hide extra details" : "More vehicle details"}
               </button>
-              {dvla.note && <p role="status" style={{ margin: "10px 0 0" }}>{dvla.note}</p>}
             </div>
 
             {showMore && (
