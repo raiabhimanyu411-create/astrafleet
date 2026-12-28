@@ -1,5 +1,6 @@
 const db = require("../db/connection");
 const { logActivity } = require("../utils/auditLogger");
+const { isDvlaEnabled } = require("../utils/dvla");
 
 // Every admin-editable setting lives here. `default` is the value the app used before
 // the Settings page existed, so a fresh install (or "Reset to default") behaves exactly as before.
@@ -183,6 +184,7 @@ exports.getFormDefaults = async (req, res) => {
     await getSettingsMap();
     res.json({
       ...maintenanceIntervals(),
+      dvlaEnabled: isDvlaEnabled(),
       invoiceVatRate: settingNumber("invoice_vat_rate"),
       invoicePaymentTermsDays: settingNumber("invoice_payment_terms_days"),
       // Supplier details for new invoices (empty until set on the Settings page).
@@ -278,3 +280,4 @@ exports.getSettingsMap = getSettingsMap;
 exports.settingNumber = settingNumber;
 exports.maintenanceIntervals = maintenanceIntervals;
 exports.SETTINGS = SETTINGS;
+exports.settingText = settingText;

@@ -172,7 +172,8 @@ if (require.main === module) {
       httpServer.listen(PORT, () => {
         console.log(`Astra Fleet backend listening on http://localhost:${PORT}`);
         maintenanceController.initializeMaintenance()
-          .catch((error) => console.error("[MaintenanceIntegrity] startup verification failed:", error.message));
+          .catch((error) => console.error("[MaintenanceIntegrity] startup verification failed:", error.message))
+          .then(() => require("./utils/dvla").startDailyChecks());
       });
     });
 }

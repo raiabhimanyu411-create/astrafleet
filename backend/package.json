@@ -23,6 +23,7 @@
     "mysql2": "^3.22.3",
     "nodemon": "^3.1.14",
     "pdfjs-dist": "^4.10.38",
+    "pdfkit": "^0.21.0",
     "socket.io": "^4.8.3",
     "tesseract.js": "^6.0.1"
   }

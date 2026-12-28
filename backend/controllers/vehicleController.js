@@ -1,6 +1,7 @@
 const { dataErrorBody } = require("../middleware/safeErrors");
 const { firstMissing } = require("../utils/fieldErrors");
 const { manualTrailerStatusBlock, manualVehicleStatusBlock } = require("../utils/assetStatus");
+const dvla = require("../utils/dvla");
 const { LEGAL_DATES, legalDateChangeBlock, legalDateRangeIssue } = require("../utils/complianceDates");
 const { closeDefect, inspectionDefectBlock, readRepairDetails } = require("../utils/defectClosure");
 const { ensureComplianceSchema } = require("../utils/complianceSchema");
@@ -814,6 +815,19 @@ exports.getVehicleById = async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ message: "Vehicle detail error", error: err.message });
+  }
+};
+
+// POST /api/vehicles/dvla-lookup { registration_number }: what DVLA holds, to fill in the new truck form.
+exports.lookUpDvla = async (req, res) => {
+  try {
+    const registration = normalizeRegistration(req.body?.registration_number);
+    const problem = registrationError(req.body?.registration_number) || (registration ? "" : "Enter the registration number first.");
+    if (problem) return res.status(400).json({ field: "registration_number", message: problem });
+    res.json(await dvla.lookUp(registration));
+  } catch (err) {
+    if (err.dvla) return res.status(err.status).json({ message: err.message });
+    res.status(500).json({ message: "Could not check with DVLA.", error: err.message });
   }
 };
 

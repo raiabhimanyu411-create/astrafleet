@@ -9,6 +9,7 @@ router.use(v.ensureVehicleSchema);
 router.use(requireModuleAccess("vehicles"));
 
 router.get("/",    v.listVehicles);
+router.post("/dvla-lookup", v.lookUpDvla);
 router.post("/trolleys", v.createTrolley);
 router.patch("/trolleys/:id", v.updateTrolleyInline);
 router.delete("/trolleys/:id", v.deleteTrolley);

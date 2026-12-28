@@ -6,6 +6,7 @@
 //   runs until its planned end or now, whichever is later, so a late running job still blocks the next one.
 //   A job with no collection time cannot be checked against others, so any other open job counts as a clash.
 // Times are UK wall-clock, the same as everywhere else in the app (see db/connection.js).
+const { garageDays } = require("./garageDays");
 const OPEN = "('planned','loading','active')";
 const DEFAULT_WINDOW_MINS = 480;
 
@@ -14,6 +15,10 @@ const END_SQL = `COALESCE(t.calculated_unload_end, t.eta,
 const HELD_UNTIL_SQL = `IF(t.dispatch_status IN ('loading','active'), GREATEST(${END_SQL}, NOW()), ${END_SQL})`;
 
 const FIELDS = { driver: "driver_id", vehicle: "vehicle_id", trailer: "trailer_id" };
+// A truck or trailer with a garage day (Maintenance → Next week) cannot be on a job during the garage's hours that day.
+const GARAGE_HOURS = { from: "06:00", to: "18:00" };
+const garageWindow = (date) => ({ start: `${date} ${GARAGE_HOURS.from}:00`, end: `${date} ${GARAGE_HOURS.to}:00` });
+
 const LABELS = { driver: "Driver", vehicle: "Truck", trailer: "Trailer" };
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -90,12 +95,25 @@ async function checkScheduleClashes(conn, resources, plan, excludeJobId = 0) {
     if (clash) {
       return { status: 409, body: { code: "SCHEDULE_CLASH", message: clashMessage(kind, clash), clash: { kind, jobId: clash.id, jobCode: clash.trip_code } } };
     }
+    const garage = window && kind !== "driver" && resources[kind]
+      ? (await garageDays(conn, kind, [resources[kind]])).find((day) => garageWindow(day.date).start < window.end && garageWindow(day.date).end > window.start)
+      : null;
+    if (garage) {
+      return {
+        status: 409,
+        body: {
+          code: "SCHEDULE_CLASH",
+          message: `${LABELS[kind]} is at the garage on ${display(`${garage.date} 00:00:00`).slice(0, -6)} (${garage.serviceType}). Choose another ${LABELS[kind].toLowerCase()}, change the times, or move the garage day in Maintenance → Next week.`,
+          clash: { kind, jobId: null, jobCode: "Garage" }
+        }
+      };
+    }
   }
   return null;
 }
 
-// Open job windows per resource, for pick-lists and the planning board: Map id -> [{ jobId, code, status, start, end }].
-async function openWindows(conn, kind, ids) {
+// Open job windows per resource: Map id -> [{ jobId, code, status, start, end }].
+async function jobWindows(conn, kind, ids) {
   const list = [...new Set((ids || []).map(Number).filter(Boolean))];
   if (!list.length) return new Map();
   const field = FIELDS[kind];
@@ -112,6 +130,18 @@ async function openWindows(conn, kind, ids) {
   for (const row of rows) {
     const key = Number(row.resource_id);
     map.set(key, [...(map.get(key) || []), { jobId: row.id, code: row.trip_code, status: row.dispatch_status, start: row.start_at, end: row.end_at }]);
+  }
+  return map;
+}
+
+// The same for pick-lists and the planning board, with the garage days added (jobId null).
+async function openWindows(conn, kind, ids) {
+  const map = await jobWindows(conn, kind, ids);
+  if (kind === "driver") return map;
+  for (const day of await garageDays(conn, kind, ids)) {
+    const window = garageWindow(day.date);
+    const booked = { jobId: null, code: `Garage (${day.serviceType})`, status: "planned", start: window.start.slice(0, 16).replace(" ", "T"), end: window.end.slice(0, 16).replace(" ", "T") };
+    map.set(day.assetId, [...(map.get(day.assetId) || []), booked]);
   }
   return map;
 }
@@ -134,4 +164,4 @@ async function checkNotBusyNow(conn, jobRow, jobId) {
   return null;
 }
 
-module.exports = { jobWindow, findClash, checkScheduleClashes, checkNotBusyNow, openWindows, clashMessage };
+module.exports = { jobWindow, findClash, checkScheduleClashes, checkNotBusyNow, garageWindow, jobWindows, openWindows, clashMessage };
