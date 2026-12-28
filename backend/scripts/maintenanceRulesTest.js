@@ -294,6 +294,23 @@ async function run() {
   const recallWork = { action_details: "Replaced", verified_by: "Vera", verifier_signature: "Vera", evidence: PNG };
   expect("recall work before the recall", await call(admin, "PATCH", `/maintenance/compliance/recalls/${recall.id}/verify`, { ...recallWork, actioned_at: day(-9) }), 400);
 
+  console.log("\nFull service: a date a person chose stays until the service is done");
+  truck = await newVehicle();
+  const serviced = (date) => call(admin, "POST", "/maintenance/events/done", { asset_id: `vehicle:${truck}`, service_type: "Full Service", service_date: date });
+  assert.ok((await serviced(day(-10))).status < 300);
+  const openPlan = async () => (await jobs(truck, "Full Service")).find((job) => job.status === "planned");
+  const plan = { asset_id: `vehicle:${truck}`, service_type: "Full Service", status: "planned", garage_name: "Midlands" };
+  expect("moved in the edit form", await call(admin, "PUT", `/maintenance/jobs/${(await openPlan()).id}`, { ...plan, due_date: day(33) }), 200);
+  await refresh();
+  same("kept after refresh", await openDue(truck, "Full Service"), [day(33)]);
+  same("the truck shows it", await column(truck, "next_service_due"), day(33));
+  expect("moved with Add maintenance", await call(admin, "POST", "/maintenance/jobs", { ...plan, due_date: day(44) }), 200);
+  await refresh();
+  same("kept as well", await openDue(truck, "Full Service"), [day(44)]);
+  assert.ok((await serviced(day(-1))).status < 300);
+  await refresh();
+  same("a new service counts afresh", (await openDue(truck, "Full Service")).every((due) => due > day(150)), true);
+
   console.log("\nAll maintenance rule checks passed.");
 }
 

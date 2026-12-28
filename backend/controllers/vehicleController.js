@@ -462,7 +462,10 @@ exports.listVehicles = async (req, res) => {
               COALESCE(maint.mot_next_due, v.mot_expiry) AS mot_effective_due,
               COALESCE(maint.insurance_next_due, v.insurance_expiry) AS insurance_effective_due,
               COALESCE(maint.road_tax_next_due, v.road_tax_expiry) AS road_tax_effective_due,
-              COALESCE(maint.service_next_due, v.next_service_due) AS service_effective_due,
+              COALESCE(
+                (SELECT MIN(fs.due_date) FROM maintenance_jobs fs WHERE fs.vehicle_id=v.id AND fs.service_type='Full Service'
+                  AND fs.status IN ('planned','booked','in_progress')),
+                maint.service_next_due, v.next_service_due) AS service_effective_due,
               trip.last_trip_at
        FROM vehicles v
        LEFT JOIN (
