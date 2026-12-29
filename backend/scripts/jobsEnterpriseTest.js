@@ -224,7 +224,28 @@ test("goods are added to a job on the road, for another client", async () => {
   same((await row(id)).goods.find(line => line.id === paper.id).state, "to_yard");
   ok(await office("POST", `/jobs/${id}/goods/${paper.id}/decision`, { decision: "redeliver", unload_at: String(stops[2].id) }));
   paper = (await row(id)).goods.find(line => line.id === paper.id);
-  same([paper.state, paper.unloadLabel], ["on_board", "Drop 4"]);
+  same([paper.state, paper.unloadLabel, paper.refusedLabel], ["on_board", "Drop 4", "Drop 2"]);
+});
+
+test("a refused drop keeps its name, and goods loaded there anyway stay on the truck", async () => {
+  const id = await book(13, -300, { stops: [{ stop_type: "delivery", address: C }, { stop_type: "delivery", address: D }], goods: [
+    { description: "Tiles", unload_point: "stop-0", price_gbp: 100 }, { description: "Paper", load_point: "stop-0", unload_point: "stop-1", price_gbp: 50 },
+    { description: "Steel", unload_point: "drop-1", price_gbp: 70 }, { description: "Glass", load_point: "drop-1", unload_point: "stop-1", price_gbp: 30 }] });
+  await onTheRoad(13, id);
+  const [c, d] = (await row(id)).stops.map(stop => stop.id);
+  const goods = async name => (await row(id)).goods.find(line => line.description === name);
+  ok(await stopStep(13, id, "drop-1", "arrived")); ok(await refuse(13, id, "drop-1"));
+  same([(await goods("Steel")).state, (await goods("Glass")).state], ["refused", "not_collected"]);
+  ok(await office("POST", `/jobs/${id}/goods/${(await goods("Glass")).id}/decision`, { decision: "loaded" }));
+  same((await goods("Glass")).state, "on_board");
+  ok(await stopStep(13, id, c, "arrived"));
+  ok(await driver(13, "POST", `/jobs/${id}/drops/${c}/failed`, { reason: "Refused", goodsLoaded: true }));
+  same([(await goods("Tiles")).state, (await goods("Paper")).state], ["refused", "on_board"]);
+  ok(await office("POST", `/jobs/${id}/goods/${(await goods("Tiles")).id}/decision`, { decision: "redeliver", unload_at: String(d) }));
+  ok(await office("POST", `/jobs/${id}/goods/${(await goods("Steel")).id}/decision`, { decision: "redeliver", unload_at: String(d) }));
+  same((await row(id)).punctuality.points.map(point => point.label), ["Collection", "Drop 1", "Drop 2", "Drop 3"]);
+  ok(await stopStep(13, id, d, "arrived")); ok(await pod(13, id, d));
+  same([(await goods("Tiles")).state, (await goods("Paper")).state, (await row(id)).status], ["delivered", "delivered", "completed"]);
 });
 
 test("goods refused on a finished job are booked again on a new one, and not billed on the first", async () => {
@@ -302,7 +323,7 @@ test("a driver cannot move a job onto another one of theirs", async () => {
   await new Promise(resolve => httpServer.listening ? resolve() : httpServer.listen(0, resolve));
   base = `http://localhost:${httpServer.address().port}/api`;
   admin = await login("admin@test.local");
-  await people(12);
+  await people(13);
   let failed = 0;
   for (const [name, run] of tests) {
     try { await run(); console.log(`ok    ${name}`); } catch (error) { failed++; console.log(`FAIL  ${name}\n${error.stack}`); }

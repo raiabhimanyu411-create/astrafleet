@@ -5,6 +5,7 @@ const db = require("../db/connection");
 const { getDriverFromSession, dropHelpers } = require("./driverController");
 const { emitJobUpdate } = require("../realtime");
 const { ensureDropOutcomeSchema } = require("../utils/dropOutcomes");
+const { ensureJobGoodsSchema } = require("../utils/jobGoods");
 const { jobEventTime } = require("../utils/driverEventTime");
 const { transactionalJobAction } = require("../utils/jobTransaction");
 const { isDone, settleJob } = require("../utils/jobSettle");
@@ -73,6 +74,8 @@ async function closeDrop(req, res, outcome) {
     );
 
     if (outcome === "failed") {
+      // The app asks whether the goods waiting at this stop were still loaded.
+      if (needsProof && req.body?.goodsLoaded === true) await conn.query("UPDATE job_goods SET loaded_anyway=1 WHERE trip_id=? AND load_point=?", [job.id, drop.key]);
       await conn.query(`UPDATE trips SET failed_delivery_reason=? WHERE id=?`, [[job.failed_delivery_reason, `${drop.label}: ${reason}`].filter(Boolean).join(" | "), job.id]);
       await createControlRoomAlert({
         title: `${drop.label} ${needsProof ? "not delivered" : drop.kind === "load" ? "not collected" : "skipped"}`,
@@ -97,10 +100,10 @@ async function closeDrop(req, res, outcome) {
 }
 
 // Tables are prepared before the transaction starts: CREATE TABLE inside it would commit it halfway.
-const ensureSchema = async () => { await ensureDriverOpsSchema(); await ensureDropOutcomeSchema(); };
+const ensureSchema = async () => { await ensureDriverOpsSchema(); await ensureDropOutcomeSchema(); await ensureJobGoodsSchema(); };
 const action = outcome => transactionalJobAction(db, ensureSchema, emitJobUpdate, (req, res) => closeDrop(req, res, outcome));
 
 // POST /api/drivers/me/jobs/:jobId/drops/:dropKey/pod      { signatureData, photoData, deliveryNotes, occurredAt }
 exports.submitDropPod = action("delivered");
-// POST /api/drivers/me/jobs/:jobId/drops/:dropKey/failed   { reason, occurredAt }
+// POST /api/drivers/me/jobs/:jobId/drops/:dropKey/failed   { reason, goodsLoaded, occurredAt }
 exports.failDrop = action("failed");

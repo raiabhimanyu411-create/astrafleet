@@ -79,7 +79,7 @@ async function settleRoute(conn, job, points, route) {
     const type = points.find(point => point.key === item.key)?.kind === "return" ? "return" : stopTypeFromGoods(item.key, stop.stop_type, lines);
     await conn.query("UPDATE job_stops SET stop_order=?, stop_type=? WHERE id=?", [index + 1, type, stop.id]);
   }
-  const drop1 = !lines.some(line => line.unload_point === "drop-1") && lines.some(line => line.load_point === "drop-1") ? "pickup" : null;
+  const drop1 = stopTypeFromGoods("drop-1", null, lines) === "pickup" ? "pickup" : null;
   await conn.query(
     "UPDATE trips SET primary_drop_type=?, load_description=?, freight_amount_gbp=COALESCE(?, freight_amount_gbp) WHERE id=?",
     [drop1, goodsText(lines), goodsFreight(lines), job.id]);
@@ -157,11 +157,17 @@ exports.addGoods = (req, res) => changeJob(req, res, async (conn, { job, stops, 
   };
 });
 
-// POST /api/jobs/:id/goods/:goodsId/decision  { decision: "yard" | "redeliver", unload_at: { address, after } | stop id }
+// POST /api/jobs/:id/goods/:goodsId/decision  { decision: "yard" | "redeliver" | "loaded", unload_at: { address, after } | stop id }
 exports.decideGoods = (req, res) => changeJob(req, res, async (conn, { job, stops, lines, points }) => {
   const line = lines.find(item => Number(item.id) === Number(req.params.goodsId));
   if (!line) throw new Refused(404, "Goods line not found on this job.");
   const { decision, unload_at: unloadAt } = req.body || {};
+  // The drop there was refused, but these goods were put on the truck all the same.
+  if (decision === "loaded") {
+    if (goodsState(line, points, job.dispatch_status) !== "not_collected") throw new Refused(409, "These goods are not marked as not collected.");
+    await conn.query("UPDATE job_goods SET loaded_anyway=1 WHERE id=?", [line.id]);
+    return { action: "goods_loaded", log: { description: line.description }, body: { message: "Saved: the goods are on the truck." } };
+  }
   if (!["yard", "redeliver"].includes(decision)) throw new Refused(400, "Choose: back to the yard, or deliver again.");
   if (!["refused", "to_yard"].includes(goodsState(line, points, job.dispatch_status))) throw new Refused(409, "These goods were not refused, or it is already decided.");
   const open = OPEN.includes(job.dispatch_status);
@@ -189,7 +195,7 @@ exports.decideGoods = (req, res) => changeJob(req, res, async (conn, { job, stop
   if (!place && (!target || DONE.includes(target.status) || target.kind === "return")) throw new Refused(400, "Choose where the goods go now: a later stop or a new address.", "unload_at");
   const key = place ? await insertStop(conn, job, points, route, place, "delivery") : target.key;
   if (route.findIndex(item => item.key === key) <= route.findIndex(item => item.key === line.unload_point)) throw new Refused(400, "Choose a stop after the one that refused the goods.", "unload_at");
-  await conn.query("UPDATE job_goods SET unload_point=?, resolution=NULL, resolution_note=?, resolved_at=? WHERE id=?", [key, `Refused at ${from}, delivering again`, ukNowDateTimeKey(), line.id]);
+  await conn.query("UPDATE job_goods SET refused_point=unload_point, unload_point=?, resolution=NULL, resolution_note=?, resolved_at=? WHERE id=?", [key, `Refused at ${from}, delivering again`, ukNowDateTimeKey(), line.id]);
   await settleRoute(conn, job, points, route);
   const notice = await noteToDriver(conn, {
     driverId: job.driver_id, tripId: job.id, body: `${job.trip_code}: deliver "${line.description}" (refused at ${from}) to ${place ? String(place.address).trim() : target.label}. Please check your updated route.`

@@ -59,6 +59,10 @@ function ensureJobGoodsSchema() {
     // Drive time and distance of every leg, from the last route estimate: [{ mins, km }].
     await addColumn("trips", "estimated_legs_json", "TEXT DEFAULT NULL");
     await addColumn("trailers", "pallet_spaces", "INT DEFAULT NULL");
+    // Loaded although the drop at the same stop was refused.
+    await addColumn("job_goods", "loaded_anyway", "TINYINT(1) NOT NULL DEFAULT 0");
+    // The drop that refused the goods, when they are delivered somewhere else on the same trip.
+    await addColumn("job_goods", "refused_point", "VARCHAR(40) DEFAULT NULL");
     const [columns] = await db.query("SHOW COLUMNS FROM job_stops LIKE 'stop_type'");
     if (columns[0]?.Type && !/'return'/.test(columns[0].Type)) {
       await db.query("ALTER TABLE job_stops MODIFY stop_type ENUM('pickup','delivery','waypoint','return') NOT NULL DEFAULT 'delivery'");
@@ -137,7 +141,7 @@ function goodsFreight(lines) {
 // What a stop is, from the goods: only loaded there = pickup, anything unloaded = delivery, no goods = unchanged.
 function stopTypeFromGoods(key, current, lines) {
   if (current === "return") return "return";
-  if (lines.some(line => line.unload_point === key)) return "delivery";
+  if (lines.some(line => line.unload_point === key || line.refused_point === key)) return "delivery";
   if (lines.some(line => line.load_point === key)) return "pickup";
   return current || "delivery";
 }
@@ -166,8 +170,8 @@ function goodsState(line, points, dispatchStatus) {
   const to = points.find(point => point.key === line.unload_point);
   const over = ["completed", "blocked", "failed", "cancelled"].includes(dispatchStatus);
   if (line.resolution === "redeliver" && to?.status !== "completed" && (over || to?.status === "skipped")) return "rebooked";
-  if (from?.status === "skipped") return "not_collected";
-  if (from?.status !== "completed") return "waiting";
+  if (from?.status === "skipped") { if (!Number(line.loaded_anyway)) return "not_collected"; }
+  else if (from?.status !== "completed") return "waiting";
   if (to?.status === "completed" || (to?.kind === "return" && dispatchStatus === "completed")) return "delivered";
   if (to?.status === "skipped") {
     if (line.resolution === "yard") return points.some(point => point.kind === "return" && point.status === "completed") || over ? "at_yard" : "to_yard";
@@ -185,6 +189,7 @@ function describeGoods(lines, points, { dispatchStatus, jobClient } = {}) {
       id: line.id, description: line.description,
       pallets: line.pallets == null ? null : Number(line.pallets), weightKg: line.weight_kg == null ? null : Number(line.weight_kg),
       loadPoint: line.load_point, loadLabel: label(line.load_point), unloadPoint: line.unload_point, unloadLabel: label(line.unload_point),
+      refusedPoint: line.refused_point || null, refusedLabel: line.refused_point ? label(line.refused_point) : "",
       customerId: line.customer_id, client: line.client_name || jobClient || "—", clientName: line.client_name || "",
       priceValue: line.price_gbp == null ? null : Number(line.price_gbp),
       state, stateLabel: GOODS_STATE[state][0], stateTone: GOODS_STATE[state][1],

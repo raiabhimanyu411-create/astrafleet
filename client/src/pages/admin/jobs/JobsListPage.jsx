@@ -1191,6 +1191,7 @@ export function JobsListPage() {
                             </div>
                           </Fragment>
                         ))}
+                        <div className="job-strip-end">
                         <div className="relay-time-calc-total">
                           <span className="relay-time-calc-label">Total Job</span>
                           <strong>{fmtMins(job.totalJobDurationMins)}</strong>
@@ -1202,6 +1203,7 @@ export function JobsListPage() {
                             <small>{(job.economics.distanceMiles / dropCount).toFixed(1)} mi × {dropCount} drop{dropCount > 1 ? "s" : ""}</small>
                           </div>
                         )}
+                        </div>
                       </div>
                     )}
 

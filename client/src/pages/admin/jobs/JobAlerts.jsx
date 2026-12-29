@@ -24,6 +24,7 @@ export function JobAlerts({ job, busy, podPending, onReset, onReportDelay, onCha
   const issues = groupIssues(job.complianceIssues || []);
   const worst = job.punctuality?.summary?.worstPoint;
   const refused = (job.goods || []).filter(line => line.state === "refused");
+  const notCollected = (job.goods || []).filter(line => line.state === "not_collected");
   const blocked = job.status === "blocked";
   const open = ["planned", "loading", "active"].includes(job.status);
 
@@ -59,6 +60,10 @@ export function JobAlerts({ job, busy, podPending, onReset, onReportDelay, onCha
     ...refused.map(line => ({
       key: `goods-${line.id}`, tone: "danger", text: <><strong>Refused at {line.unloadLabel}</strong> {line.description}. What happens to it?</>,
       action: <><button className="header-action-button" type="button" disabled={saving} onClick={() => decide(line, { decision: "yard" })}>Back to yard</button><button className="header-action-button" type="button" disabled={saving} onClick={() => redeliver(line)}>Deliver again</button></>
+    })),
+    ...(open ? notCollected : []).map(line => ({
+      key: `load-${line.id}`, tone: "warning", text: <><strong>Not collected at {line.loadLabel}</strong> {line.description}. If the driver did load it, say so.</>,
+      action: <button className="header-action-button" type="button" disabled={saving} onClick={() => decide(line, { decision: "loaded" })}>It was loaded</button>
     })),
     ...issues.map(group => ({
       key: group.who, tone: "danger", text: group.items.length === 1

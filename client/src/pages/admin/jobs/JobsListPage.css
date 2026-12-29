@@ -860,7 +860,7 @@
 .jobs-page-shell .relay-time-calc-item { flex: 0 1 auto; }
 .jobs-page-shell .relay-time-calc-item.done strong { color: #17692F; }
 .jobs-page-shell .relay-time-calc-arrow { display: block; }
-.jobs-page-shell .relay-time-calc-total { margin-left: auto; }
+.jobs-page-shell .job-strip-end { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 .jobs-page-shell .relay-time-calc-total .relay-time-calc-label { color: #fff; }
 
 .job-fit { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: #17692F; }
@@ -872,5 +872,5 @@
   .job-alert-row { flex-wrap: wrap; }
   .job-alert-actions { width: 100%; padding-left: 18px; }
   .jobs-page-shell .relay-time-calc-arrow { display: none; }
-  .jobs-page-shell .relay-time-calc-total { margin-left: 0; }
+  .jobs-page-shell .job-strip-end { margin-left: 0; }
 }

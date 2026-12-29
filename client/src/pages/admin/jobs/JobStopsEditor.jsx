@@ -146,7 +146,8 @@ export function JobStopsEditor({ job, onAddGoods, onSaved }) {
     const off = lines.filter(line => line.unloadPoint === String(key)), on = lines.filter(line => line.loadPoint === String(key));
     if (!lines.length) return <div className="job-sheet-goods"><small>{key === "pickup" ? clean(job.loadDescription) || "No goods entered" : "—"}</small></div>;
     const row = (line, word) => <span key={`${word}-${line.id}`} className={word === "Unload" ? "unload" : "load"}><b>{word}</b> {line.description}{line.clientName && <small>{line.clientName}</small>}{word === "Unload" && ["refused", "not_collected", "to_yard", "at_yard", "rebooked"].includes(line.state) && <small className={line.stateTone}>{line.stateLabel}</small>}</span>;
-    return <div className="job-sheet-goods">{off.map(line => row(line, "Unload"))}{on.map(line => row(line, "Load"))}{!off.length && !on.length && <small>—</small>}</div>;
+    const moved = lines.filter(line => line.refusedPoint === String(key));
+    return <div className="job-sheet-goods">{moved.map(line => <span key={`moved-${line.id}`} className="unload"><b>Unload</b> {line.description}<small className="danger">Refused, now for {line.unloadLabel}</small></span>)}{off.map(line => row(line, "Unload"))}{on.map(line => row(line, "Load"))}{!off.length && !on.length && !moved.length && <small>—</small>}</div>;
   }
 
   return <div className={`job-sheet${editing ? " editing" : ""}`}>
