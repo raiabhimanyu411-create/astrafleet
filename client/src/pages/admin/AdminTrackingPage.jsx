@@ -428,7 +428,7 @@ export function AdminTrackingPage() {
                       {truck.tripCode ? (
                         <>
                           <span className="tk-job">{truck.tripCode}</span>
-                          <small className={`tk-cell-sub${truck.etaRisk ? " danger" : ""}`}>ETA {truck.eta}{truck.etaLabel ? ` at ${truck.etaLabel}` : ""}{truck.etaBasis === "gps" ? " · GPS" : ""}{truck.etaRisk ? " · late" : ""}</small>
+                          <small className={`tk-cell-sub${truck.etaRisk ? " danger" : ""}`}>ETA {truck.eta}{truck.etaLabel ? ` at ${truck.etaLabel}` : ""}{truck.etaRisk ? " · late" : ""}</small>
                         </>
                       ) : <span className="tk-muted">No job</span>}
                     </td>
