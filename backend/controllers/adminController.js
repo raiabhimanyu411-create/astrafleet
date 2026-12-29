@@ -1,3 +1,4 @@
+const { chooseArrival, drivenPath, gpsArrival, gpsLabel, nameTruckPlace, within } = require("../utils/gpsRoad");
 const { bookingBlock, findCustomerByName } = require("../utils/customerAccounts");
 const { firstMissing } = require("../utils/fieldErrors");
 const bcrypt = require("bcrypt");
@@ -1576,14 +1577,30 @@ exports.getTracking = async (req, res) => {
     const vTone = { in_transit: "success", available: "success", planned: "neutral", maintenance: "danger", stopped: "danger" };
     // The next place each truck is going to, not always Drop 1.
     const arrivals = await require("./jobController").nextArrivals(truckRows.map(r => r.trip_id));
+    // Asked for all trucks together; what is not known within a moment shows at the next refresh.
+    const gpsTimes = new Map();
+    await within(Promise.all(truckRows.map(async r => {
+      const truck = describeTruck(r), next = arrivals.get(Number(r.trip_id));
+      const [arrival, place] = await Promise.all([
+        next?.address && (truck.onDuty || (truck.dueToday && truck.speed >= 5)) ? gpsArrival(r, truck, next.address) : null,
+        nameTruckPlace(r).catch(() => null)
+      ]);
+      if (arrival) gpsTimes.set(r.id, arrival);
+      if (place) r.current_location = place;
+    })), 1500).catch(() => null);
     const trackingRows = truckRows.map(r => {
-      const next = arrivals.get(Number(r.trip_id));
+      const planned = arrivals.get(Number(r.trip_id));
+      const next = planned && chooseArrival(planned, gpsTimes.get(r.id));
       const etaRisk = Boolean(next?.passed && ["active", "loading"].includes(r.dispatch_status));
       const truck = describeTruck(r);
       return {
         ...r,
         eta: next ? next.eta : r.eta,
         eta_label: next?.label || "",
+        eta_basis: next?.basis || "",
+        eta_miles: next?.miles ?? null,
+        eta_planned: next?.planned || null,
+        eta_late_mins: next?.basis === "gps" ? next.lateMins : null,
         ping_minutes: truck.mins,
         stale_ping: truck.stale,
         eta_risk: etaRisk,
@@ -1667,6 +1684,8 @@ exports.getTracking = async (req, res) => {
           etaLabel: r.eta_label,
           plannedDeparture: r.planned_departure ? fmtDateTime(r.planned_departure) : "—",
           etaRisk: r.eta_risk,
+          etaBasis: r.eta_basis,
+          etaMiles: r.eta_miles,
           onDuty: r.on_duty,
           movementState: r.movement_state,
           driverJobStatus: r.driver_name ? driverStatusDisplay(r.driver_job_status) : "No driver",
@@ -1700,7 +1719,7 @@ exports.getTracking = async (req, res) => {
           .filter(r => r.eta_risk)
           .map(r => ({
             title: `${r.registration_number} is late${r.eta_label ? ` for ${r.eta_label}` : ""}`,
-            description: `Was due ${fmtDayTime(r.eta)} · ${r.driver_name || "No driver"}`,
+            description: `${r.eta_late_mins != null ? `Planned ${fmtDayTime(r.eta_planned)}, by GPS it arrives ${fmtDayTime(r.eta)}` : `Was due ${fmtDayTime(r.eta)}`} · ${r.driver_name || "No driver"}`,
             tone: "danger",
             vehicleId: r.id
           })),
@@ -1755,7 +1774,13 @@ exports.getTrackingVehicleById = async (req, res) => {
 
     const truck = describeTruck(vehicle);
     const mins = truck.mins;
-    const next = (await require("./jobController").nextArrivals([vehicle.trip_id])).get(Number(vehicle.trip_id));
+    const planned = (await require("./jobController").nextArrivals([vehicle.trip_id])).get(Number(vehicle.trip_id));
+    const [arrival, place] = await Promise.all([
+      planned?.address && (truck.onDuty || (truck.dueToday && truck.speed >= 5)) ? within(gpsArrival(vehicle, truck, planned.address), 4000) : null,
+      within(nameTruckPlace(vehicle).catch(() => null), 4000)
+    ]);
+    const next = planned && chooseArrival(planned, arrival);
+    if (place) vehicle.current_location = place;
     const from = vehicle.pickup_address || vehicle.origin_hub, to = vehicle.drop_address || vehicle.destination_hub;
     const tone = { available: "success", planned: "neutral", in_transit: "success", maintenance: "danger", stopped: "danger" };
 
@@ -1786,6 +1811,9 @@ exports.getTrackingVehicleById = async (req, res) => {
         departure: fmtDateTime(vehicle.planned_departure),
         eta: fmtDayTime(next ? next.eta : vehicle.eta),
         etaLabel: next?.label || "",
+        etaBasis: next?.basis || "",
+        etaMiles: next?.miles ?? null,
+        etaLate: Boolean(next?.basis === "gps" && next.passed),
         dockWindow: vehicle.dock_window || "—"
       } : null,
       driver: vehicle.driver_name ? {
@@ -1815,6 +1843,17 @@ exports.getTrackingVehicleRoute = async (req, res) => {
     res.json({ jobId: truck.trip_id || null, points: route?.points || [], legs: route?.legs || [] });
   } catch {
     res.status(500).json({ message: "The stops could not be loaded." });
+  }
+};
+
+// GET /api/admin/tracking/vehicles/:id/path: the road already driven on that job, by GPS.
+exports.getTrackingVehiclePath = async (req, res) => {
+  try {
+    const [[truck]] = await db.query(`SELECT v.id, ${JOB_OF_TRUCK_SQL} AS trip_id FROM vehicles v WHERE v.id = ?`, [req.params.id]);
+    if (!truck) return res.status(404).json({ message: "Vehicle not found." });
+    res.json({ jobId: truck.trip_id || null, path: await drivenPath(truck.trip_id) });
+  } catch {
+    res.status(500).json({ message: "The road driven could not be loaded." });
   }
 };
 
@@ -1875,6 +1914,8 @@ exports.updateTrackingVehicle = async (req, res) => {
     const positionSupplied = next.gps_latitude != null
       && (Number(next.gps_latitude) !== Number(vehicle.gps_latitude ?? NaN) || Number(next.gps_longitude) !== Number(vehicle.gps_longitude ?? NaN));
     const markPing = Boolean(body.mark_ping_now) && positionSupplied;
+    // The place of the old position does not belong to the new one.
+    if (positionSupplied && !has("current_location")) next.current_location = gpsLabel({ latitude: Number(next.gps_latitude), longitude: Number(next.gps_longitude) }, next.gps_accuracy_m);
 
     await db.query(
       `UPDATE vehicles SET current_location=?, speed_kph=?, status=?, gps_latitude=?, gps_longitude=?,
@@ -1894,6 +1935,7 @@ exports.updateTrackingVehicle = async (req, res) => {
         manualPing: markPing
       }
     });
+    await within(nameTruckPlace({ ...next, id: Number(id) }).catch(() => null), 2000);
     emitDriverLocationUpdate({ vehicleId: Number(id), source: "admin-manual-update" });
     res.json({ message: "Tracking updated." });
   } catch (error) {

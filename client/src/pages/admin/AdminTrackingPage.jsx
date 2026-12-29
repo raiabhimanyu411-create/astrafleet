@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getTrackingVehicleRoute, updateTrackingVehicle } from "../../api/adminApi";
+import { getTrackingVehiclePath, getTrackingVehicleRoute, updateTrackingVehicle } from "../../api/adminApi";
 import { getRealtimeSocket } from "../../api/realtime";
 import { StateNotice } from "../../components/StateNotice";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { MOVEMENT_META, TrackingMap } from "./tracking/TrackingMap";
 import "./AdminTrackingPage.css";
+import { DRIVEN_COLOR } from "../../utils/drivenPath";
 import { apiErrorMessage } from "../../utils/apiError";
 
 const REFRESH_MS = 30000;
@@ -63,6 +64,12 @@ function placeText(truck) {
   return /^(GPS -?\d|Location unknown)/.test(truck.location || "") ? "" : truck.location;
 }
 
+// Where the arrival time comes from, so nobody takes a plan for a live time.
+function etaSource(truck) {
+  if (truck.etaBasis === "gps") return `by GPS${truck.etaMiles != null ? `, ${truck.etaMiles} mi to go` : ""}`;
+  return truck.etaBasis === "driver" ? "driver's own time" : truck.etaBasis === "plan" && truck.eta !== "—" ? "by the plan" : "";
+}
+
 // Backend sends "Stopped On Duty"; show sentence case, keep the original as the colour key.
 function stateLabel(state = "") {
   return state.charAt(0) + state.slice(1).toLowerCase();
@@ -86,6 +93,7 @@ export function AdminTrackingPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [route, setRoute] = useState(null);
+  const [path, setPath] = useState(null);
   const [picked, setPicked] = useState(false);   // chosen by a person, so the map may move to it
   const autoRefreshRef = useRef(autoRefresh);
   autoRefreshRef.current = autoRefresh;
@@ -140,6 +148,17 @@ export function AdminTrackingPage() {
       .catch(() => {});   // the stops are extra: the truck itself is on the map either way
     return () => abort.abort();
   }, [routeKey]);
+
+  // The road driven grows with every position of the chosen truck.
+  const pathKey = selectedTruck?.tripId ? `${selectedTruck.id}:${selectedTruck.tripId}:${selectedTruck.latitude}:${selectedTruck.longitude}` : "";
+  useEffect(() => {
+    if (!pathKey) { setPath(null); return undefined; }
+    const abort = new AbortController();
+    const truckId = Number(pathKey.split(":")[0]);
+    setPath(current => (current?.truckId === truckId ? current : null));
+    getTrackingVehiclePath(truckId, abort.signal).then(res => setPath({ parts: res.data.path, truckId })).catch(() => {});
+    return () => abort.abort();
+  }, [pathKey]);
 
   // Pick the first truck with a position once data arrives.
   useEffect(() => {
@@ -205,10 +224,10 @@ export function AdminTrackingPage() {
 
   function exportTracking() {
     exportCsv("live-tracking-register.csv", [
-      ["Vehicle", "Fleet code", "Driver", "Status", "Movement", "Location", "Latitude", "Longitude", "Speed mph", "Last ping minutes", "Job", "ETA", "Risk"],
+      ["Vehicle", "Fleet code", "Driver", "Status", "Movement", "Location", "Latitude", "Longitude", "Speed mph", "Last ping minutes", "Job", "ETA", "ETA from", "Risk"],
       ...trucks.map(truck => [
         truck.truck, truck.fleetCode, truck.driver, truck.status, truck.movementState, truck.location,
-        truck.latitude, truck.longitude, truck.speedMph, truck.lastPingMinutes, truck.tripCode, truck.etaRaw,
+        truck.latitude, truck.longitude, truck.speedMph, truck.lastPingMinutes, truck.tripCode, truck.etaRaw, etaSource(truck),
         [truck.stale ? "Location out of date" : "", truck.etaRisk ? "May arrive late" : "", truck.overspeed ? "Speed risk" : ""].filter(Boolean).join("; ")
       ])
     ]);
@@ -267,11 +286,12 @@ export function AdminTrackingPage() {
 
       <section className="tk-main" ref={mapRef}>
         <div className="tk-card tk-map-card">
-          <TrackingMap trucks={trucks} selectedId={selectedTruckId} onSelect={select} route={route} follow={picked} />
+          <TrackingMap trucks={trucks} selectedId={selectedTruckId} onSelect={select} route={route} path={path?.parts} follow={picked} />
           <div className="tk-legend" aria-label="Map legend">
             {["Moving", "Stopped On Duty", "Assigned", "Parked", "Off Road", "Tracking Offline"].map(state => (
               <span key={state}><i style={{ background: MOVEMENT_META[state].color }} />{stateLabel(state)}</span>
             ))}
+            {path?.parts?.length > 0 && <span><i className="line" style={{ background: DRIVEN_COLOR }} />Road driven</span>}
           </div>
         </div>
 
@@ -293,7 +313,7 @@ export function AdminTrackingPage() {
                   <dt>Job</dt>
                   <dd>
                     {selectedTruck.tripCode
-                      ? <>{selectedTruck.tripCode} · ETA {selectedTruck.eta}{selectedTruck.etaLabel && ` at ${selectedTruck.etaLabel}`}{selectedTruck.etaRisk && <span className="tk-flag danger">Late</span>}</>
+                      ? <>{selectedTruck.tripCode} · ETA {selectedTruck.eta}{selectedTruck.etaLabel && ` at ${selectedTruck.etaLabel}`}{selectedTruck.etaRisk && <span className="tk-flag danger">Late</span>}{etaSource(selectedTruck) && <small className="tk-eta-source">{etaSource(selectedTruck)}</small>}</>
                       : "No job"}
                   </dd>
                 </div>
@@ -408,7 +428,7 @@ export function AdminTrackingPage() {
                       {truck.tripCode ? (
                         <>
                           <span className="tk-job">{truck.tripCode}</span>
-                          <small className={`tk-cell-sub${truck.etaRisk ? " danger" : ""}`}>ETA {truck.eta}{truck.etaLabel ? ` at ${truck.etaLabel}` : ""}{truck.etaRisk ? " · late" : ""}</small>
+                          <small className={`tk-cell-sub${truck.etaRisk ? " danger" : ""}`}>ETA {truck.eta}{truck.etaLabel ? ` at ${truck.etaLabel}` : ""}{truck.etaBasis === "gps" ? " · GPS" : ""}{truck.etaRisk ? " · late" : ""}</small>
                         </>
                       ) : <span className="tk-muted">No job</span>}
                     </td>

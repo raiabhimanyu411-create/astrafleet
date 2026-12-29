@@ -18,6 +18,7 @@ const { jobEventTime, tapTimeKey } = require("../utils/driverEventTime");
 const { normalizePhone, normalizePersonName } = require("../utils/ukContact");
 const { buildJobPoints } = require("../utils/jobPunctuality");
 const { describeRoute, isReturnStop } = require("../utils/jobRoute");
+const { gpsLabel, nameTruckPlace, savePathPoint } = require("../utils/gpsRoad");
 const { MAX_ACCURACY_M, truckOfDriver } = require("../utils/liveTracking");
 const { ensureJobGoodsSchema, goodsByTrip, goodsForDriver, handoversByTrip } = require("../utils/jobGoods");
 const { settleJob } = require("../utils/jobSettle");
@@ -1796,7 +1797,7 @@ exports.updateMyLocation = async (req, res) => {
       return res.json({ message: "GPS received, but this driver is not in a truck on a current job.", tracked: false });
     }
 
-    const locationLabel = `GPS ${latitude.toFixed(5)}, ${longitude.toFixed(5)}${Number.isFinite(accuracy) ? ` · ±${Math.round(accuracy)}m` : ""}`;
+    const locationLabel = gpsLabel({ latitude, longitude }, accuracy);
     await db.query(
       `UPDATE vehicles
        SET current_location=?,
@@ -1827,6 +1828,10 @@ exports.updateMyLocation = async (req, res) => {
       speedKph: Number.isFinite(speedKph) ? Math.round(speedKph) : 0,
       location: locationLabel
     });
+
+    // Extra for the office; the driver's phone does not wait for it and never fails on it.
+    savePathPoint({ tripId: truck.jobId, vehicleId: truck.vehicleId, latitude, longitude, accuracy }).catch(error => console.error("[GPS] Road point not saved:", error.message));
+    nameTruckPlace({ id: truck.vehicleId, gps_latitude: latitude, gps_longitude: longitude, current_location: locationLabel }).catch(() => {});
 
     res.json({ message: "Driver GPS ping updated.", tracked: true, tripId: truck.jobId, vehicleId: truck.vehicleId });
   } catch (err) {

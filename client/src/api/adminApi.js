@@ -25,6 +25,7 @@ export const recordInvoicePayment = (id, data) => api.post(`/api/admin/billing/$
 export const deleteInvoice = (id, data) => api.delete(`/api/admin/billing/${id}`, { data });
 export const getTrackingVehicleById = (id) => api.get(`/api/admin/tracking/vehicles/${id}`);
 export const getTrackingVehicleRoute = (id, signal) => api.get(`/api/admin/tracking/vehicles/${id}/route`, { signal });
+export const getTrackingVehiclePath = (id, signal) => api.get(`/api/admin/tracking/vehicles/${id}/path`, { signal });
 export const updateTrackingVehicle = (id, data) => api.patch(`/api/admin/tracking/vehicles/${id}`, data);
 export const updateAlertStatus = (id, data) => api.patch(`/api/admin/alerts/${id}/status`, data);
 export const acknowledgeLiveAlert = (notificationId) => api.post(`/api/admin/alerts/live/${encodeURIComponent(notificationId)}/ack`);

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { drivenLines } from "../../../utils/drivenPath";
 import { addBaseTiles } from "../../../utils/mapTiles";
 
 // Movement state → marker colour. Status colours from the shared palette; never colour alone —
@@ -23,11 +24,12 @@ const STOP_DONE = ["completed", "skipped", "failed"];
 const stopText = { completed: "done", arrived: "truck is here", skipped: "skipped", failed: "not delivered" };
 
 // route: { points, legs } of the selected truck's job. follow: a person chose the truck, so show its whole trip.
-export function TrackingMap({ trucks, selectedId, onSelect, route, follow }) {
+export function TrackingMap({ trucks, selectedId, onSelect, route, path, follow }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
   const layerRef = useRef(null);
   const routeRef = useRef(null);
+  const pathRef = useRef(null);
   const fittedRef = useRef("");
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -41,6 +43,7 @@ export function TrackingMap({ trucks, selectedId, onSelect, route, follow }) {
     addBaseTiles(map);
     mapRef.current = map;
     routeRef.current = L.layerGroup().addTo(map);
+    pathRef.current = L.layerGroup().addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
     return () => { map.remove(); mapRef.current = null; };
   }, []);
@@ -115,6 +118,13 @@ export function TrackingMap({ trucks, selectedId, onSelect, route, follow }) {
         .addTo(layer);
     });
   }, [route]);
+
+  // The road it has driven on this job so far.
+  useEffect(() => {
+    if (!pathRef.current) return;
+    pathRef.current.clearLayers();
+    drivenLines(path).forEach(line => line.addTo(pathRef.current));
+  }, [path]);
 
   // Once per chosen truck, so live refreshes do not keep moving the map.
   const routeOf = route?.points?.length ? route.truckId : null;

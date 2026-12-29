@@ -52,7 +52,7 @@ function Place({ place }) {
 function Fact({ label, value, note, tone }) {
   return <div className={`job-live-fact${tone ? ` ${tone}` : ""}`}><span>{label}</span><strong>{value}</strong>{note && <small>{note}</small>}</div>;
 }
-const BASIS = { driver: "Driver's own time", delay: "Plan plus the delay so far", plan: "By the plan" };
+const BASIS = { gps: "By the truck's GPS", driver: "Driver's own time", delay: "Plan plus the delay so far", plan: "By the plan" };
 
 // One look: where the truck is going, when it gets there and leaves, how late, and why.
 export function JobLive({ job, live, onAddReason }) {
@@ -74,7 +74,7 @@ export function JobLive({ job, live, onAddReason }) {
         <Fact label="Leaves" value={live.leave ? `${live.arrivalPassed ? "after " : ""}${clock(live.leave)}` : "—"} note={live.plannedDeparture && `Planned ${clock(live.plannedDeparture)}`} />
         {live.finish && <Fact label={live.finishLabel} value={clock(live.finish)} note="Expected" />}
         {gps && <Fact label="Last GPS" tone={gps.fresh ? "" : "old"} value={gps.ageMins < 1 ? "Just now" : `${fmtDelay(gps.ageMins)} ago`}
-          note={<>{gps.miles != null && `About ${gps.miles} mi away, straight line · `}<a href={`https://www.google.com/maps?q=${gps.latitude},${gps.longitude}`} target="_blank" rel="noreferrer">Open map</a></>} />}
+          note={<>{gps.place && `${gps.place} · `}{gps.miles != null && (gps.byRoad ? `${gps.miles} mi to go · ` : `About ${gps.miles} mi away, straight line · `)}<a href={`https://www.google.com/maps?q=${gps.latitude},${gps.longitude}`} target="_blank" rel="noreferrer">Open map</a></>} />}
       </div>
       {late && <div className="job-live-why">
         {live.reason

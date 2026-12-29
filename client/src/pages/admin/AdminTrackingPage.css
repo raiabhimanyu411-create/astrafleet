@@ -518,3 +518,6 @@
   .tk-table th, .tk-table td { padding-inline: 8px; }
   .tk-asset small, .tk-cell-sub { max-width: 130px; }
 }
+
+.tk-eta-source { display: block; margin-top: 2px; color: var(--mx-text-3); font-size: 12px; font-weight: 400; }
+.tk-legend i.line { width: 16px; height: 4px; border-radius: 2px; }

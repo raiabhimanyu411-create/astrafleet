@@ -7,6 +7,8 @@ const { buildDriverTimeline, describeStops, loadDropOutcomesByTrip } = require("
 const { handoverTimeline, jobHasStarted } = require("./jobHandover");
 const { handoversByTrip } = require("./jobGoods");
 const { assessPunctuality, buildJobPoints } = require("./jobPunctuality");
+const { GPS_LABEL, gpsArrival, within } = require("./gpsRoad");
+const { describeTruck } = require("./liveTracking");
 const { coordinatesForPostcodes, extractUkPostcode } = require("./postcodeGeo");
 
 const GPS_FRESH_MINS = 15;
@@ -20,25 +22,27 @@ function addressOf(trip, stops, key) {
 }
 
 // Expected times for every point still to do, carried on from where the job really is.
-function expectedTimes(points, now) {
+// gps: { key, arrive } by the truck's own position (utils/gpsRoad.js); a later time from the driver wins.
+function expectedTimes(points, now, gps = null) {
   let shift = 0;   // minutes behind plan so far; being early is not carried on
   const expected = new Map();
   for (const point of points) {
     if (done(point)) { shift = Math.max(0, wallMinutesBetween(point.plannedDeparture, point.actualDeparture) ?? shift); continue; }
     const plan = point.plannedArrival ? addWallMinutes(point.plannedArrival, shift) : null;
-    const arrive = point.actualArrival || point.driverEta || (point.status === "arrived" ? null : plan);
+    const byGps = gps?.key === point.key && !point.actualArrival && !(point.driverEta >= gps.arrive);
+    const arrive = point.actualArrival || (byGps && gps.arrive) || point.driverEta || (point.status === "arrived" ? null : plan);
     const stay = point.plannedArrival && point.plannedDeparture ? Math.max(0, wallMinutesBetween(point.plannedArrival, point.plannedDeparture)) : null;
     // Nothing can still be expected in the past: from here on the clock is the earliest possible time.
     const from = point.actualArrival || (arrive && later(arrive, now));
     const leave = from && stay != null ? later(addWallMinutes(from, stay), point.actualArrival ? now : "") : null;
-    expected.set(point.key, { arrive, leave, basis: point.actualArrival ? "actual" : point.driverEta ? "driver" : shift > 0 ? "delay" : "plan", passed: !point.actualArrival && Boolean(arrive) && arrive < now });
+    expected.set(point.key, { arrive, leave, basis: point.actualArrival ? "actual" : byGps ? "gps" : point.driverEta ? "driver" : shift > 0 ? "delay" : "plan", passed: !point.actualArrival && Boolean(arrive) && arrive < now });
     if (leave && point.plannedDeparture) shift = Math.max(0, wallMinutesBetween(point.plannedDeparture, leave));
     else if (from && point.plannedArrival) shift = Math.max(0, wallMinutesBetween(point.plannedArrival, from));
   }
   return expected;
 }
 
-function describeLive({ trip, stops, points }, reasons, now = ukNowDateTimeKey()) {
+function describeLive({ trip, stops, points }, reasons, now = ukNowDateTimeKey(), gps = null) {
   if (!["planned", "loading", "active"].includes(trip.dispatch_status)) return null;
   const started = jobHasStarted(trip) || Boolean(trip.actual_departure);
   const assessed = assessPunctuality(points, { dispatchStatus: trip.dispatch_status, now }).points;
@@ -47,12 +51,13 @@ function describeLive({ trip, stops, points }, reasons, now = ukNowDateTimeKey()
   if (!started && dateTimeKey(trip.planned_departure).slice(0, 10) < now.slice(0, 10)) return null;
   const place = point => point && { key: point.key, label: point.label, address: addressOf(trip, stops, point.key) };
   if (index < 0) return { state: "finishing" };
-  const point = assessed[index], expected = expectedTimes(assessed, now), times = expected.get(point.key);
+  const point = assessed[index], expected = expectedTimes(assessed, now, gps), times = expected.get(point.key);
   const here = point.status === "arrived" || (point.key === "pickup" && ["arrived_pickup", "loaded"].includes(trip.driver_job_status));
   const late = latePoint({ trip, points });
   const last = expected.get(assessed[assessed.length - 1].key);
   const expectedLate = !here && times.arrive && point.plannedArrival ? wallMinutesBetween(point.plannedArrival, times.passed ? now : times.arrive) : null;
-  const lateMins = Math.max(0, here ? late?.mins ?? 0 : expectedLate ?? 0, late?.mins ?? 0);
+  // The GPS knows better than the plan plus the old delay: time may have been made up on the road.
+  const lateMins = times.basis === "gps" ? Math.max(0, expectedLate ?? 0) : Math.max(0, here ? late?.mins ?? 0 : expectedLate ?? 0, late?.mins ?? 0);
   return {
     state: here ? "at" : started ? "going" : "waiting",
     from: started && index > 0 ? place(assessed[index - 1]) : null, to: place(point),
@@ -82,12 +87,13 @@ async function lastGps(trip, live) {
   const [[truck]] = await db.query("SELECT v.*, TIMESTAMPDIFF(MINUTE, last_ping_at, NOW()) AS age FROM vehicles v WHERE id=?", [trip.vehicle_id]);
   if (truck?.gps_latitude == null || truck.gps_longitude == null || !truck.last_ping_at) return null;
   const here = { latitude: Number(truck.gps_latitude), longitude: Number(truck.gps_longitude) };
+  const road = live.state === "going" ? await within(gpsArrival(truck, describeTruck(truck), live.to.address), 4000).catch(() => null) : null;
   let miles = null;
-  if (live.state === "going") {
+  if (!road && live.state === "going") {
     const code = extractUkPostcode(live.to.address);
     try { const place = (await coordinatesForPostcodes([code])).get(code); if (place) miles = Math.round(milesBetween(here, place)); } catch { /* the distance is only extra */ }
   }
-  return { ...here, at: withSeconds(truck.last_ping_at), ageMins: Math.max(0, Number(truck.age) || 0), fresh: Number(truck.age) <= GPS_FRESH_MINS, miles, speedMph: Math.round(Number(truck.speed_kph || 0) * 0.621371) };
+  return { ...here, at: withSeconds(truck.last_ping_at), ageMins: Math.max(0, Number(truck.age) || 0), fresh: Number(truck.age) <= GPS_FRESH_MINS, miles: road ? road.miles : miles, byRoad: Boolean(road), arrive: road?.arrive || null, place: GPS_LABEL.test(truck.current_location || "") ? "" : truck.current_location || "", speedMph: Math.round(Number(truck.speed_kph || 0) * 0.621371) };
 }
 
 // What was saved before the full history existed: driver steps and handovers, to the minute.
@@ -142,9 +148,11 @@ async function jobHistory(tripId) {
   const complete = rows.some(row => row.kind === "created");
   const firstSaved = rows.map(row => withSeconds(row.received_at || row.at)).sort()[0] || null;
   const older = complete ? [] : [await createdEntry(trip), ...await olderEntries(snapshot, firstSaved)];
-  const live = describeLive(snapshot, reasons);
-  if (live) live.gps = await lastGps(trip, live);
+  let live = describeLive(snapshot, reasons);
+  const gps = live && await lastGps(trip, live);
+  if (gps?.arrive) live = describeLive(snapshot, reasons, undefined, { key: live.to.key, arrive: gps.arrive });
+  if (live) live.gps = gps;
   return { live, complete, history: [...older, ...history], lateReasons: reasons.map(row => reasonOf(row, snapshot.points)), stops: stops.length };
 }
 
-module.exports = { describeLive, expectedTimes, jobHistory };
+module.exports = { addressOf, describeLive, expectedTimes, jobHistory };

@@ -41,6 +41,7 @@ router.delete("/billing/:id", requireModuleAccess("billing"), adminController.de
 router.get("/tracking", requireModuleAccess("tracking"), adminController.getTracking);
 router.get("/tracking/vehicles/:id", requireModuleAccess("tracking"), adminController.getTrackingVehicleById);
 router.get("/tracking/vehicles/:id/route", requireModuleAccess("tracking"), adminController.getTrackingVehicleRoute);
+router.get("/tracking/vehicles/:id/path", requireModuleAccess("tracking"), adminController.getTrackingVehiclePath);
 router.patch("/tracking/vehicles/:id", requireModuleAccess("tracking"), adminController.updateTrackingVehicle);
 router.get("/alerts", requireModuleAccess("alerts"), adminController.getAlerts);
 router.patch("/alerts/:id/status", requireModuleAccess("alerts"), adminController.updateAlertStatus);

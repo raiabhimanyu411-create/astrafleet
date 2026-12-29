@@ -15,7 +15,8 @@ const {
 const { REASON_NEEDED, handoverTimeline, jobHasStarted, recordHandover } = require("../utils/jobHandover");
 const { noteToDriver } = require("../utils/driverNotice");
 const { addHistory } = require("../utils/jobHistory");
-const { jobHistory } = require("../utils/jobLive");
+const { addressOf, jobHistory } = require("../utils/jobLive");
+const { drivenPath } = require("../utils/gpsRoad");
 const { extractUkPostcode } = require("../utils/postcodeGeo");
 const { currentCostSettings, resolveCostSettings, snapshotCostSettings } = require("../utils/jobCostSettings");
 const { getSettingsMap, settingNumber } = require("./settingsController");
@@ -528,6 +529,11 @@ function hgvMins(carSeconds, metres, avgSpeedMph) {
   return Math.round(Math.max(carMins, hgvAtAverage));
 }
 
+exports.truckDriveMins = (carSeconds, metres) => {
+  const mins = hgvMins(carSeconds, metres, settingNumber("avg_speed_mph"));
+  return mins + breakMinsFor(mins);
+};
+
 // Drive time and distance of every leg. Breaks fall in the leg where the driver reaches the limit, so the
 // legs add up to the total.
 function legTimes(legs, avgSpeedMph) {
@@ -715,13 +721,15 @@ async function nextArrivals(tripIds, conn = db) {
   const ids = [...new Set(tripIds.filter(Boolean).map(Number))];
   if (!ids.length) return new Map();
   await ensureDriverOpsSchema();
-  const [trips] = await conn.query(`SELECT t.*, r.origin_hub FROM trips t LEFT JOIN routes r ON r.id = t.route_id WHERE t.id IN (?)`, [ids]);
+  const [trips] = await conn.query(`SELECT t.*, r.origin_hub, r.destination_hub FROM trips t LEFT JOIN routes r ON r.id = t.route_id WHERE t.id IN (?)`, [ids]);
   const [stops] = await conn.query(`SELECT * FROM job_stops WHERE trip_id IN (?) ORDER BY trip_id, stop_order`, [ids]);
   const now = ukNowDateTimeKey();
   return new Map(trips.map(trip => {
-    const point = nextPoint(buildJobPoints(trip, stops.filter(stop => stop.trip_id === trip.id)));
+    const own = stops.filter(stop => stop.trip_id === trip.id);
+    const point = nextPoint(buildJobPoints(trip, own));
     const eta = point ? point.driverEta || point.plannedArrival : null;
-    return [Number(trip.id), { eta, label: point?.label || "", passed: Boolean(eta) && wallMinutesBetween(eta, now) > 0 }];
+    return [Number(trip.id), { eta, label: point?.label || "", passed: Boolean(eta) && wallMinutesBetween(eta, now) > 0,
+      address: point ? addressOf(trip, own, point.key) : "", planned: point?.plannedArrival || null, driverEta: point?.driverEta || null }];
   }));
 }
 exports.nextArrivals = nextArrivals;
@@ -1574,7 +1582,7 @@ exports.getRouteMap = async (req, res) => {
   try {
     const route = await routeMapFor(req.params.id);
     if (!route) return res.status(404).json({ message: "Job not found." });
-    res.json(route);
+    res.json({ ...route, path: await drivenPath(req.params.id).catch(() => []) });
   } catch (err) {
     res.status(500).json({ message: "Could not load route map. Please retry." });
   }

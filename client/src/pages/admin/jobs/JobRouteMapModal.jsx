@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { drivenLines } from "../../../utils/drivenPath";
 import { addBaseTiles } from "../../../utils/mapTiles";
 import { getJobRouteMap } from "../../../api/jobApi";
 import "./JobRouteMapModal.css";
@@ -53,6 +54,7 @@ export default function JobRouteMapModal({ job, onClose }) {
       const line = L.polyline(leg.coordinates.map(([lng, lat]) => [lat, lng]), { color: colors[i % colors.length], weight: selected === i ? 7 : 4, opacity: selected == null || selected === i ? 0.9 : 0.25, dashArray: leg.source === "straight-line" ? "8 10" : undefined }).addTo(map);
       line.on("click", () => setSelected(i)); layers.current.push(line);
     });
+    drivenLines(data.path).forEach(line => layers.current.push(line.addTo(map)));
     const positions = [];
     data.points.forEach(point => {
       if (!point.resolved) return;
@@ -82,7 +84,7 @@ export default function JobRouteMapModal({ job, onClose }) {
             <small>{leg.source === "road" ? `${leg.distanceMiles} mi · ~${leg.durationMins} min driving` : leg.source === "straight-line" ? "Dashed connection · road route unavailable" : "Location unavailable for this leg"}</small>
           </button>)}
           {unresolved.length > 0 && <p className="job-route-warning">Not located: {unresolved.map(point => point.label).join(", ")}. Check their UK postcodes, then retry. <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
-          <p className="job-route-footnote">Pins show postcode locations. Driving estimates exclude loading time and are not HGV-specific.</p>
+          <p className="job-route-footnote">Pins show postcode locations. Driving estimates exclude loading time and are not HGV-specific.{data.path?.length > 0 && " The green line is the road the truck really drove, by GPS."}</p>
         </>}
       </aside><div className="job-route-map-wrap"><div ref={container} className="job-route-map" aria-label="Job collection and delivery map" />{tileError && <div className="job-route-tile-warning">Map tiles could not load. Route details remain available.</div>}</div></div>
     </section>
