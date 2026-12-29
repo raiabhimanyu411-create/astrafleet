@@ -13,6 +13,8 @@ const {
 } = require("../utils/jobGoods");
 const { REASON_NEEDED, handoverTimeline, jobHasStarted, recordHandover } = require("../utils/jobHandover");
 const { noteToDriver } = require("../utils/driverNotice");
+const { addHistory } = require("../utils/jobHistory");
+const { jobHistory } = require("../utils/jobLive");
 const { extractUkPostcode } = require("../utils/postcodeGeo");
 const { currentCostSettings, resolveCostSettings, snapshotCostSettings } = require("../utils/jobCostSettings");
 const { getSettingsMap, settingNumber } = require("./settingsController");
@@ -765,6 +767,17 @@ async function ensureJobNotesSchema() {
     ) ENGINE=InnoDB
   `);
 }
+
+// GET /api/jobs/:id/history  → { live, history, lateReasons }
+exports.getJobHistory = async (req, res) => {
+  try {
+    const result = await jobHistory(Number(req.params.id));
+    if (!result) return res.status(404).json({ message: "Job not found." });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ message: "Job history error", error: err.message });
+  }
+};
 
 // GET /api/jobs/form-data
 exports.getFormData = async (req, res) => {
@@ -2041,6 +2054,8 @@ exports.createJob = async (req, res) => {
     if (Number(req.body.redelivery_of_goods_id)) {
       await conn.query("UPDATE job_goods SET resolution='redeliver', resolution_note=?, resolved_at=? WHERE id=? AND resolution IS NULL",
         [`Booked again on job ${jobCode}`, ukNowDateTimeKey(), Number(req.body.redelivery_of_goods_id)]);
+      const [[line]] = await conn.query("SELECT trip_id, description FROM job_goods WHERE id=?", [Number(req.body.redelivery_of_goods_id)]);
+      if (line) await addHistory(conn, line.trip_id, { kind: "goods", label: `Refused goods booked again on job ${jobCode}: ${line.description}` }, { actorName: req.sessionUser?.name });
     }
 
     await conn.commit();
@@ -2464,6 +2479,7 @@ exports.updateJobStatus = async (req, res) => {
     }
     if (status === 'planned' && ['blocked','failed','cancelled'].includes(job.dispatch_status)) {
       updates.cancellation_reason = null;
+      updates.pickup_arrived_at = null;   // it belongs to the attempt that was stopped
       updates.delay_reason = null;
       updates.driver_job_status = !job.driver_id || Object.hasOwn(updates, "driver_id") ? null : job.driver_job_status === 'offered' ? 'offered' : 'accepted';
     }
@@ -2953,6 +2969,7 @@ exports.addJobNote = async (req, res) => {
       `INSERT INTO job_notes (job_id, note_text, author_name, created_at) VALUES (?, ?, ?, ?)`,
       [id, noteText, authorName, ukNowDateTimeKey()]
     );
+    await addHistory(db, id, { kind: "note", label: "Office note", changes: [{ what: "Note", to: noteText.slice(0, 1000) }] }, { actorName: req.sessionUser?.name || authorName });
     res.status(201).json({ message: "Note added.", id: result.insertId });
   } catch (err) {
     res.status(500).json({ message: "Could not add job note.", error: err.message });

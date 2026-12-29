@@ -18,7 +18,8 @@ function groupIssues(issues) {
 }
 
 // Everything that needs the office on one job, in one box: worst first, details on click.
-export function JobAlerts({ job, busy, podPending, onReset, onReportDelay, onChanged }) {
+// `live`: the line above already shows lateness, its reason and the arrival time.
+export function JobAlerts({ job, live, busy, podPending, onReset, onReportDelay, onChanged }) {
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const issues = groupIssues(job.complianceIssues || []);
@@ -70,14 +71,14 @@ export function JobAlerts({ job, busy, podPending, onReset, onReportDelay, onCha
         ? <><strong>Do not dispatch</strong> {group.who}: {group.items[0]}</>
         : <details><summary><strong>Do not dispatch</strong> {group.who}: {group.items.length} things to fix</summary><ul>{group.items.map(item => <li key={item}>{item}</li>)}</ul></details>
     })),
-    job.etaRisk && !blocked && !job.missed && {
+    !live && job.etaRisk && !blocked && !job.missed && {
       key: "late", tone: "warning", text: worst ? <><strong>{worst.expected ? "Will be late" : "Running late"}</strong> {worst.label}: {fmtDelay(worst.mins)} {worst.expected ? "behind plan by the driver's own arrival time" : "past the planned time, nothing recorded yet"}</> : <><strong>Running late</strong> The planned time has passed</>,
       action: !job.delayReason && <button className="header-action-button" type="button" onClick={onReportDelay}>Report delay</button>
     },
-    job.delayReason && !blocked && open && { key: "delay", tone: "warning", text: <><strong>Delay reported</strong> {job.delayReason}</> },
+    !live && job.delayReason && !blocked && open && { key: "delay", tone: "warning", text: <><strong>Delay reported</strong> {job.delayReason}</> },
     job.handoverWaiting && { key: "handover", tone: "warning", text: <><strong>Handed over</strong> Waiting for {job.driver} to tap Take over in the app</> },
     podPending && { key: "pod", tone: "warning", text: <><strong>POD pending</strong> No proof of delivery yet</>, action: <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${job.id}`)}>View job</button> },
-    job.hasDriverEtaUpdate && open && { key: "eta", tone: "info", text: <><strong>Driver's arrival time</strong> {job.eta}</> }
+    !live && job.hasDriverEtaUpdate && open && { key: "eta", tone: "info", text: <><strong>Driver's arrival time</strong> {job.eta}</> }
   ].filter(Boolean);
 
   if (!rows.length) return null;

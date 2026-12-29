@@ -5,6 +5,8 @@
 const db = require("../db/connection");
 const { getDriverFromSession } = require("./driverController");
 const { emitJobUpdate } = require("../realtime");
+const { addHistory } = require("../utils/jobHistory");
+const { buildJobPoints } = require("../utils/jobPunctuality");
 const { dateTimeKey, isDateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = require("../utils/jobDateTimes");
 
 let schemaReady = null;
@@ -55,6 +57,14 @@ function instantToUkKey(value) {
   const instant = new Date(value);
   return Number.isNaN(instant.getTime()) ? null : ukNowDateTimeKey(instant);
 }
+
+// The minute decides every rule; the seconds are only shown in the history.
+function withPhoneSeconds(value, at) {
+  const seconds = String(value || "").match(/T\d{2}:\d{2}:(\d{2})/)?.[1];
+  return seconds ? `${at}:${seconds}` : at;
+}
+const tripWithRoute = async id => (await db.query("SELECT t.*, r.origin_hub, r.destination_hub FROM trips t LEFT JOIN routes r ON r.id=t.route_id WHERE t.id=?", [id]))[0][0];
+const stopsOf = async id => (await db.query("SELECT * FROM job_stops WHERE trip_id=? ORDER BY stop_order, id", [id]))[0];
 
 const notBefore = (later, earlier) => !earlier || (wallMinutesBetween(earlier, later) ?? -1) >= 0;
 
@@ -138,6 +148,11 @@ exports.recordGeofenceEvent = async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [trip.id, driver.id, pointKey, event, at, num(latitude), num(longitude), num(accuracy), applied ? 1 : 0, plan.note]
     );
+    if (applied) {
+      const label = buildJobPoints(await tripWithRoute(trip.id), await stopsOf(trip.id)).find(point => point.key === pointKey)?.label || "a stop";
+      const where = label === "Collection" ? "the collection" : label;
+      await addHistory(db, trip.id, { kind: "gps", label: event === "enter" ? `GPS: truck reached ${where}` : `GPS: truck left ${where}`, pointKey }, { source: "gps", actorName: "GPS", occurredAt: withPhoneSeconds(occurredAt, at) });
+    }
     if (applied) emitJobUpdate({ jobId: Number(trip.id), source: "driver-geofence", pointId: pointKey, event });
 
     res.status(201).json({ applied, message: plan.note });

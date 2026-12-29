@@ -3,7 +3,8 @@ import { PunctualityPill } from "./punctuality";
 import { JobAlerts } from "./JobAlerts";
 import { QuickDispatch } from "./QuickDispatch";
 import { AddGoodsModal } from "./AddGoodsModal";
-import { pointBadge } from "./jobPoints";
+import { JobHistory, JobLive, JobMonitor } from "./JobMonitor";
+import { extractUkPostcode, pointBadge } from "./jobPoints";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getDriverChats } from "../../../api/adminApi";
 import { getRealtimeSocket, joinAdminChatRoom, leaveAdminChatRoom, subscribeJobUpdates } from "../../../api/realtime";
@@ -126,17 +127,6 @@ function fmtDateInputLabel(value) {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function abbrevAddr(addr) {
-  if (!addr || addr === "—") return "—";
-  return addr.split(",")[0].trim();
-}
-
-function extractUkPostcode(addr) {
-  if (!addr || addr === "—") return "—";
-  const text = String(addr).toUpperCase().replace(/\s+/g, " ");
-  const match = text.match(/\b([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b/);
-  return match ? match[1].replace(/\s+/g, "") : abbrevAddr(addr);
-}
 
 function driverTone(driver, assigned) {
   if (!assigned) return "neutral";
@@ -1144,36 +1134,17 @@ export function JobsListPage() {
 
                 {/* ── Expanded body ── */}
                 {isExpanded && (
+                  <JobMonitor job={job}>{monitor => (
                   <div className="relay-job-body">
 
-                    <JobAlerts job={job} busy={busyId === job.id} podPending={podPending} onReset={() => setStatus(job, "planned")} onReportDelay={() => setDelayTarget(job)} onChanged={load} />
+                    <JobLive job={job} live={monitor.data?.live} onAddReason={() => setDelayTarget(job)} />
+                    <JobAlerts job={job} live={Boolean(monitor.data?.live)} busy={busyId === job.id} podPending={podPending} onReset={() => setStatus(job, "planned")} onReportDelay={() => setDelayTarget(job)} onChanged={load} />
 
-                    <div className="relay-driver-progress">
-                      <div className="relay-driver-progress-head">
-                        <span className="card-label">Driver Timeline</span>
-                        {driverStatusLabel && (
-                          <StatusPill tone={driverStatusToneVal}>{driverStatusLabel}</StatusPill>
-                        )}
-                      </div>
-                      <div className="relay-driver-progress-track">
-                        {(job.driverStatusTimeline || []).map((event, index) => (
-                          <div className={`relay-driver-progress-item ${event.tone || "neutral"}`} key={event.id || `${job.id}-driver-status-${index}`}>
-                            <span className="relay-driver-progress-dot" />
-                            <div>
-                              <strong>{event.label}</strong>
-                              <p>{event.at}</p>
-                              {event.reason && <small>{event.reason}</small>}
-                            </div>
-                          </div>
-                        ))}
-                        {(!job.driverStatusTimeline || job.driverStatusTimeline.length === 0) && (
-                          <p className="driver-empty">Driver status timeline will appear as the driver updates this job.</p>
-                        )}
-                      </div>
-                    </div>
+                    <JobHistory monitor={monitor} status={driverStatusLabel && <StatusPill tone={driverStatusToneVal}>{driverStatusLabel}</StatusPill>} />
 
                     <JobStopsEditor
                       job={job}
+                      lateReasons={monitor.data?.lateReasons}
                       onAddGoods={() => setGoodsTarget(job)}
                       onSaved={load}
                     />
@@ -1337,6 +1308,7 @@ export function JobsListPage() {
                     </div>
 
                   </div>
+                  )}</JobMonitor>
                 )}
               </div>
             );

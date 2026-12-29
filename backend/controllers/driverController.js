@@ -1,6 +1,7 @@
 const { podEvidenceIssue } = require("../utils/podEvidence");
 const { firstMissing } = require("../utils/fieldErrors");
 const db = require("../db/connection");
+const { addHistory, ensureHistorySchema, latePoint, lateReasons, lateToExplain, takeSnapshot } = require("../utils/jobHistory");
 const { releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus } = require("../utils/assetStatus");
 const { ukDaysUntil } = require("../utils/maintenanceDates");
 const { verifySessionToken } = require("./authController");
@@ -659,7 +660,14 @@ async function getDriverJobs(driverId) {
   const goods = await goodsByTrip(db, tripIds);
   const handovers = await handoversByTrip(db, tripIds);
   const waiting = row => (handovers.get(Number(row.id)) || []).filter(item => !item.accepted_at && Number(item.to_driver_id) === Number(driverId)).pop();
-  return rows.map((row) => mapDriverJob(row, stopsByTrip.get(row.id) || [], goods.get(Number(row.id)) || [], waiting(row)));
+  await ensureHistorySchema();
+  const reasons = await lateReasons(db, tripIds);
+  return rows.map((row) => {
+    const mine = stopsByTrip.get(row.id) || [];
+    const late = lateToExplain({ trip: row, points: buildJobPoints(row, mine) }, reasons.get(Number(row.id)));
+    // `late.ask`: the app asks why. Only where and how much; what the office wrote is not sent.
+    return { ...mapDriverJob(row, mine, goods.get(Number(row.id)) || [], waiting(row)), late: late && { pointId: late.key, label: late.key === "pickup" ? "Pickup" : late.label, mins: late.mins, ask: late.ask } };
+  });
 }
 
 // GET /api/drivers/me/panel?userId=:userId
@@ -1333,6 +1341,8 @@ exports.updateJobEta = async (req, res) => {
     await db.query(`UPDATE trips SET eta=?, eta_updated_at=? WHERE id=? AND driver_id=?`, [etaDate, ukNowDateTimeKey(), jobId, driver.id]);
 
     const etaTime = fmtUkTime(etaDate);
+    const lateReason = readLateReason(req.body.reason);
+    if (lateReason.length >= 3) await saveLateReason(db, req, { driver, job, late: latePoint(await takeSnapshot(db, jobId)), reason: lateReason });
     await createControlRoomAlert({
       title: `Driver ETA updated: ${job.trip_code}`,
       description: `${driver.full_name || "Driver"} set ETA to ${etaTime}.`,
@@ -1663,7 +1673,7 @@ exports.rescheduleJob = async (req, res) => {
     await db.query('UPDATE trips SET loading_done_time=?, calculated_arrival=?, calculated_unload_end=?, delivery_deadline=?, eta=?, eta_updated_at=NULL WHERE id=?', [shifted(job.loading_done_time), shifted(job.calculated_arrival), shifted(job.calculated_unload_end), shifted(job.delivery_deadline), shifted(job.calculated_arrival), jobId]);
 
     await db.query(
-      `UPDATE trips SET planned_departure=?, driver_job_status='accepted', dispatch_status='planned',
+      `UPDATE trips SET planned_departure=?, driver_job_status='accepted', dispatch_status='planned', pickup_arrived_at=NULL,
        failed_delivery_reason=CONCAT(COALESCE(failed_delivery_reason,''), ' | Rescheduled: ', ?)
        WHERE id=? AND driver_id=?`,
       [nextDate, reason || "Driver rescheduled", jobId, driver.id]
@@ -1711,8 +1721,44 @@ exports.takeOverJob = async (req, res) => {
   }
 };
 
+// Saves why the truck is late and tells the office. `late` = where and how much, or null when it is not late (yet).
+async function saveLateReason(conn, req, { driver, job, late, reason }) {
+  await addHistory(conn, job.id, {
+    kind: "late_reason", tone: "warning", label: late ? `Late at ${late.label}: reason from the driver` : "Delay: reason from the driver", reason, pointKey: late?.key, lateMins: late?.mins
+  }, { source: "driver", actorName: driver.full_name, occurredAt: req.body?.occurredAt });
+  await conn.query("UPDATE trips SET delay_reason=? WHERE id=?", [reason, job.id]);
+  await createControlRoomAlert({
+    title: `Running late: ${job.trip_code}`, description: `${driver.full_name || "Driver"}${late ? `, ${late.label}, ${late.mins} min` : ""}: ${reason}`.slice(0, 250),
+    severity: "medium", driverId: driver.id, tripId: job.id, vehicleId: job.vehicle_id || null
+  }, conn);
+}
+const readLateReason = value => String(value || "").replace(/\s+/g, " ").trim().slice(0, 300);
+
+// POST /api/drivers/me/jobs/:jobId/late-reason  { reason, occurredAt }
+exports.explainLateness = async (req, res) => {
+  const conn = req.jobConnection;
+  try {
+    const driver = await getDriverFromSession(req);
+    if (!driver) return res.status(404).json({ message: "Driver profile not linked to this login." });
+    const [[job]] = await conn.query("SELECT id, trip_code, vehicle_id, dispatch_status FROM trips WHERE id=? AND driver_id=? AND deleted_at IS NULL", [req.params.jobId, driver.id]);
+    if (!job) return res.status(404).json({ message: "Assigned job not found." });
+    const reason = readLateReason(req.body?.reason);
+    if (reason.length < 3) return res.status(400).json({ message: "Choose or write why you are late." });
+    if (!["planned", "loading", "active"].includes(job.dispatch_status)) return res.status(409).json({ message: "This job is closed." });
+    // The phone sends again when it lost the reply to its first attempt.
+    const last = (await lateReasons(conn, [job.id])).get(Number(job.id))?.pop();
+    const age = last ? wallMinutesBetween(dateTimeKey(last.at), ukNowDateTimeKey()) : null;
+    if (last?.source === "driver" && last.reason === reason && age != null && age < 5) return res.json({ message: "Reason sent to dispatch." });
+    await saveLateReason(conn, req, { driver, job, late: latePoint(await takeSnapshot(conn, job.id)), reason });
+    req.jobEvents.push({ jobId: Number(job.id), source: "driver-late-reason" });
+    res.json({ message: "Reason sent to dispatch." });
+  } catch (err) {
+    res.status(500).json({ message: "Could not save the reason.", error: err.message });
+  }
+};
+
 const { transactionalJobAction } = require('../utils/jobTransaction');
-for (const name of ['updateMyJobStatus', 'submitMyProofOfDelivery', 'updateJobEta', 'updatePrimaryDropStatus', 'updateJobStopStatus', 'rescheduleJob', 'takeOverJob']) {
+for (const name of ['updateMyJobStatus', 'submitMyProofOfDelivery', 'updateJobEta', 'updatePrimaryDropStatus', 'updateJobStopStatus', 'rescheduleJob', 'takeOverJob', 'explainLateness']) {
   exports[name] = transactionalJobAction(db, ensureDriverOpsSchema, emitJobUpdate, exports[name]);
 }
 
@@ -2602,6 +2648,8 @@ exports.setDriverArchived = async (req, res) => {
       );
       if (onRoad) return res.status(409).json({ message: `${driver.full_name} is on job ${onRoad.trip_code}. Reassign or finish it before archiving.` });
 
+      const [takenOff] = await db.query(`SELECT id FROM trips WHERE driver_id = ? AND deleted_at IS NULL AND dispatch_status = 'planned'`, [id]);
+      for (const trip of takenOff) await addHistory(db, trip.id, { kind: "asset", tone: "danger", label: `Driver taken off: ${driver.full_name}`, reason: "The driver was archived" }, { actorName: req.sessionUser?.name });
       await db.query(
         `UPDATE trips SET driver_id = NULL WHERE driver_id = ? AND deleted_at IS NULL AND dispatch_status = 'planned'`,
         [id]

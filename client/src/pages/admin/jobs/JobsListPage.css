@@ -868,7 +868,49 @@
 .job-add-goods .af-field { margin-bottom: 12px; }
 .job-add-place { padding: 10px 12px 0; margin: 0 0 12px; border-radius: 6px; background: #F5F8FB; }
 
+/* ── Live line: where the truck is going, when, how late and why ── */
+.job-live { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--mx-border); border-left: 3px solid var(--mx-success); border-radius: 6px; background: #fff; color: var(--mx-text); font-size: 13px; }
+.job-live.late { border-left-color: var(--mx-warning); }
+.job-live-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; font-size: 14px; }
+.job-live-line b { font-weight: 600; }
+.job-live-line small { margin-left: 10px; font-size: 12px; color: var(--mx-text-2); }
+.job-live-state { flex: none; padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+.job-live-state.ok { background: var(--mx-success-tint); color: var(--mx-success); }
+.job-live-state.late { background: var(--mx-warning-tint); color: var(--mx-warning); }
+.job-live-facts { display: flex; flex-wrap: wrap; gap: 10px 36px; margin-top: 10px; }
+.job-live-fact { display: grid; gap: 1px; }
+.job-live-fact span, .job-live-fact small { font-size: 12px; color: var(--mx-text-2); }
+.job-live-fact strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.job-live-fact.late strong, .job-live-fact.old strong { color: var(--mx-warning); }
+.job-live-fact a { color: var(--mx-brand); }
+.job-live-why { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--mx-border); overflow-wrap: anywhere; }
+.job-live-why strong { margin-right: 6px; color: var(--mx-warning); }
+.job-live-why small { color: var(--mx-text-2); }
+.job-sheet-late { color: var(--mx-warning) !important; overflow-wrap: anywhere; }
+
+/* ── Job history: one line per event ── */
+.job-history ol { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.job-history ol.all { max-height: 460px; overflow-y: auto; }
+.job-history li { display: grid; grid-template-columns: 74px 10px minmax(0, 1fr) auto; gap: 12px; padding: 8px 0; border-top: 1px solid var(--mx-border); align-items: start; }
+.job-history li:first-child { border-top: 0; }
+.job-history time { display: grid; font-variant-numeric: tabular-nums; }
+.job-history time b { font-weight: 600; }
+.job-history time small, .job-history-who, .job-history-muted { font-size: 12px; color: var(--mx-text-2); }
+.job-history-dot { width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--mx-text-3); }
+.job-history li.success .job-history-dot { background: var(--mx-success); }
+.job-history li.warning .job-history-dot { background: var(--mx-warning); }
+.job-history li.danger .job-history-dot { background: var(--mx-danger); }
+.job-history li.info .job-history-dot { background: var(--mx-brand); }
+.job-history li strong { font-weight: 600; margin-right: 6px; }
+.job-history li p { margin: 2px 0 0; color: var(--mx-text-2); overflow-wrap: anywhere; }
+.job-history li p.job-history-reason { color: var(--mx-text); }
+.job-history li s { color: var(--mx-text-2); }
+.job-history button { padding: 4px 0; border: 0; background: none; color: var(--mx-brand); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.job-history-muted { margin: 6px 0 0; }
+
 @media (max-width: 700px) {
+  .job-history li { grid-template-columns: 66px 10px minmax(0, 1fr); }
+  .job-history-who { grid-column: 3; }
   .job-alert-row { flex-wrap: wrap; }
   .job-alert-actions { width: 100%; padding-left: 18px; }
   .jobs-page-shell .relay-time-calc-arrow { display: none; }

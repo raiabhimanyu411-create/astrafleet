@@ -1,6 +1,7 @@
 const { firstMissing } = require("../utils/fieldErrors");
 const bcrypt = require("bcrypt");
 const db = require("../db/connection");
+const { addHistory } = require("../utils/jobHistory");
 const { settingNumber } = require("./settingsController");
 const { bookTrailer, bookVehicle, manualVehicleStatusBlock, releaseTrailer, releaseVehicle, vehicleNeedsTrailer } = require("../utils/assetStatus");
 const { JOB_FIELDS, billingByTrip } = require("../utils/jobBilling");
@@ -164,6 +165,11 @@ function trailerStatusForTrip(status) {
 }
 
 let driverOpsSchemaReady = false;
+async function markPodVerified(req, tripId) {
+  const [saved] = await db.query("UPDATE trips SET pod_status='verified' WHERE id=? AND pod_status<>'verified'", [tripId]);
+  if (saved.affectedRows) await addHistory(db, tripId, { kind: "pod", tone: "success", label: "Proof of delivery checked and accepted" }, { actorName: req.sessionUser?.name });
+}
+
 let vehicleGpsSchemaReady = false;
 let trailerSchemaReady = false;
 let driverChatSchemaReady = false;
@@ -1235,7 +1241,7 @@ exports.createInvoice = async (req, res) => {
     );
 
     if (trip_id && pod_verified) {
-      await db.query("UPDATE trips SET pod_status='verified' WHERE id=?", [trip_id]);
+      await markPodVerified(req, trip_id);
     }
 
     await logActivity(req, {
@@ -1327,7 +1333,7 @@ exports.updateInvoice = async (req, res) => {
     );
 
     if (trip_id && pod_verified) {
-      await db.query("UPDATE trips SET pod_status='verified' WHERE id=?", [trip_id]);
+      await markPodVerified(req, trip_id);
     }
 
     const after = {
@@ -1413,7 +1419,7 @@ exports.updateInvoiceStatus = async (req, res) => {
     );
 
     if (invoice.trip_id && nextPod) {
-      await db.query("UPDATE trips SET pod_status='verified' WHERE id=?", [invoice.trip_id]);
+      await markPodVerified(req, invoice.trip_id);
     }
 
     await logActivity(req, {
@@ -3286,6 +3292,8 @@ exports.restoreActivityRecord = async (req, res) => {
         if (trip.trailer_id) await db.query("UPDATE trailers SET status='planned' WHERE id=? AND status='available'", [trip.trailer_id]);
       }
     }
+
+    if (table === "trips") await addHistory(db, Number(log.entity_id), { kind: "status", tone: "info", label: "Deleted job brought back" }, { actorName: req.sessionUser?.name });
 
     await logActivity(req, {
       module: "activity",

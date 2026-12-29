@@ -46,7 +46,7 @@ const TYPES = {
 // Parents first: rows are put back in this order and deleted in the reverse order.
 const ORDER = [
   "users", "customers", "vehicles", "trailers", "drivers", "trips", "invoices", "defect_reports", "compliance_inspections", "compliance_mot_tests",
-  "maintenance_jobs", "invoice_payments", "job_stops", "job_goods", "job_drop_outcomes", "job_handovers", "driver_job_status_events", "driver_shifts",
+  "maintenance_jobs", "invoice_payments", "job_stops", "job_goods", "job_drop_outcomes", "job_handovers", "job_notes", "job_history", "job_geofence_events", "driver_job_status_events", "driver_shifts",
   "driver_walkarounds", "driver_expenses", "driver_messages", "driver_odometer_logs", "driver_documents", "driver_push_tokens", "control_room_alerts",
   "vehicle_documents", "vehicle_inspections", "vehicle_tyres", "trailer_inspections", "trailer_maintenance_records", "maintenance_records",
   "maintenance_document_archive", "maintenance_job_notes", "vor_history", "compliance_daily_checks", "compliance_frequency_history", "compliance_missed_inspections",
@@ -58,6 +58,7 @@ const LABELS = {
   users: "driver logins", customers: "customers", vehicles: "trucks", trailers: "trailers", drivers: "drivers", trips: "jobs", invoices: "invoices",
   defect_reports: "defect reports", compliance_inspections: "DVSA inspections", compliance_mot_tests: "MOT tests", maintenance_jobs: "maintenance jobs",
   invoice_payments: "invoice payments", job_stops: "job stops", job_goods: "goods lines", job_drop_outcomes: "delivery proofs", job_handovers: "driver or truck changes",
+  job_notes: "office notes", job_history: "job history lines", job_geofence_events: "GPS arrival records",
   driver_job_status_events: "job timeline entries", driver_shifts: "driver shifts", driver_walkarounds: "walkaround checks", driver_expenses: "driver expenses",
   driver_messages: "chat messages", driver_odometer_logs: "odometer readings", driver_documents: "driver documents", driver_push_tokens: "phone registrations",
   control_room_alerts: "alerts", vehicle_documents: "truck documents", vehicle_inspections: "truck inspections", vehicle_tyres: "tyre records",
@@ -67,14 +68,14 @@ const LABELS = {
   compliance_inspection_items: "inspection checklist lines", compliance_documents: "compliance documents", vendor_payouts: "supplier payments"
 };
 
-const JOB_ROWS = ["job_stops", "job_goods", "job_drop_outcomes", "job_handovers", "driver_job_status_events", "driver_walkarounds", "driver_expenses", "driver_messages", "driver_odometer_logs", "control_room_alerts", "invoices"];
+const JOB_ROWS = ["job_stops", "job_goods", "job_drop_outcomes", "job_handovers", "job_history", "job_geofence_events", "driver_job_status_events", "driver_walkarounds", "driver_expenses", "driver_messages", "driver_odometer_logs", "control_room_alerts", "invoices"];
 const VEHICLE_ROWS = ["defect_reports", "maintenance_document_archive", "maintenance_jobs", "maintenance_records", "vehicle_documents", "vehicle_inspections", "vehicle_tyres", "driver_odometer_logs", "control_room_alerts"];
 const TRAILER_ROWS = ["defect_reports", "maintenance_document_archive", "maintenance_jobs", "trailer_inspections", "trailer_maintenance_records"];
 const DRIVER_ROWS = ["driver_documents", "driver_expenses", "driver_messages", "driver_odometer_logs", "driver_push_tokens", "driver_shifts", "driver_walkarounds"];
 const ASSET_ROWS = ["compliance_daily_checks", "compliance_frequency_history", "compliance_inspections", "compliance_missed_inspections", "compliance_mot_tests", "compliance_recalls", "vor_history"];
 // Rows that go with a row of another table.
 const SECOND_LEVEL = [
-  ["invoices", "invoice_payments", "invoice_id"], ["maintenance_jobs", "maintenance_job_notes", "job_id"],
+  ["trips", "job_notes", "job_id"], ["invoices", "invoice_payments", "invoice_id"], ["maintenance_jobs", "maintenance_job_notes", "job_id"],
   ["compliance_inspections", "compliance_inspection_items", "inspection_id"], ["compliance_inspections", "compliance_documents", "inspection_id"], ["compliance_mot_tests", "compliance_documents", "mot_test_id"]
 ];
 // Rows that stay (a kept truck's defects, a kept job's timeline) but must stop pointing at something that is gone.

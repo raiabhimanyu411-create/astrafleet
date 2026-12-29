@@ -16,6 +16,13 @@ function firstEventAt(events, status) {
   return match ? key(match.created_at) : null;
 }
 
+// The collection can have been tried before: a job planned again starts without the first attempt's arrival.
+function pickupEventAt(trip, events) {
+  if (["offered", "accepted", null, undefined, ""].includes(trip.driver_job_status)) return null;
+  const last = (events || []).filter(event => event.status === "arrived_pickup").pop();
+  return last ? key(last.created_at) : null;
+}
+
 function pickupStatus(trip) {
   const status = trip.driver_job_status || "accepted";
   if (["in_transit", "arrived_drop", "delivered"].includes(status) || trip.actual_departure) return "completed";
@@ -42,7 +49,7 @@ function buildJobPoints(trip, stops = [], events = []) {
       status: pickupStatus(trip),
       plannedArrival: key(trip.planned_departure),
       plannedDeparture: key(trip.loading_done_time),
-      actualArrival: key(trip.pickup_arrived_at) || firstEventAt(events, "arrived_pickup"),
+      actualArrival: key(trip.pickup_arrived_at) || pickupEventAt(trip, events),
       actualDeparture: key(trip.actual_departure)
     },
     {
@@ -66,6 +73,9 @@ function buildJobPoints(trip, stops = [], events = []) {
       actualDeparture: key(stop.actual_departure)
     }))
   ];
+
+  // Failed at the collection itself: the driver was there.
+  if (trip.driver_job_status === "failed_delivery" && points[0].status === "pending" && points[0].actualArrival) points[0].status = "arrived";
 
   // The arrival time the driver sent belongs to the next place they are going to, not to one already behind them.
   const next = nextPoint(points);

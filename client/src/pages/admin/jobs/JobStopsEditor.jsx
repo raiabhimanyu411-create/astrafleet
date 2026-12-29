@@ -5,6 +5,7 @@ import { toast } from "../../../components/AppDialog";
 import { formatUkWall } from '../../../utils/ukJobTime';
 import { DelayTag, PointWarnings, punctualityPoint } from "./punctuality";
 import { pointBadge } from "./jobPoints";
+import { lateReasonFor } from "./JobMonitor";
 import { apiErrorMessage } from "../../../utils/apiError";
 
 const clean = value => value && value !== "—" ? value : "";
@@ -66,7 +67,7 @@ function SheetInput({ value, onChange, type = "text", ariaLabel }) {
   return <input className="job-sheet-input" aria-label={ariaLabel} type={type} value={value || ""} onChange={event => onChange(event.target.value)} />;
 }
 
-export function JobStopsEditor({ job, onAddGoods, onSaved }) {
+export function JobStopsEditor({ job, lateReasons, onAddGoods, onSaved }) {
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState(() => toDraft(job));
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
   const [proof, setProof] = useState(null), [podBusy, setPodBusy] = useState(false);
@@ -99,10 +100,12 @@ export function JobStopsEditor({ job, onAddGoods, onSaved }) {
   // Delivery drops show their own POD; the pickup, waypoints and the return point have none of their own.
   function stopStatus(key, extra = null) {
     const stop = progressOf(key);
+    const why = lateReasonFor(job, lateReasons, key);
     const hasPod = stop?.hasSignature || stop?.hasPhoto;
     return <StopStatus stop={stop}>
       <PodLinks label="POD" pod={stop} busy={podBusy} onOpen={kind => openProof(key, stop.label, kind)} />
       {stop?.kind === "drop" && stop.status === "completed" && !hasPod && !hasJobPod && <small>No POD saved</small>}
+      {why && <small className="job-sheet-late">Why late{why.earlier ? ` (since ${why.pointLabel})` : ""}: {why.text}</small>}
       {extra}
     </StopStatus>;
   }

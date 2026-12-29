@@ -133,6 +133,10 @@ test("deleting a job frees its truck, keeps driver and truck, is logged, and Und
   const before = await snapshot(), logs = await count("activity_logs");
   const check = ok(await preview({ jobs: [one] }));
   const done = ok(await run({ jobs: [one] }, { expected: check.total }));
+  for (const [table, column] of [["job_notes", "job_id"], ["job_history", "trip_id"], ["job_geofence_events", "trip_id"]]) {
+    assert.ok(before[table].length, `${table} has rows to lose`);
+    same(await count(table, `${column}=${one}`), 0, table);
+  }
   same([await count("trips", `id=${one}`), await count("job_goods", `trip_id=${one}`), await count("job_stops", `trip_id=${one}`), await count("vehicles", "id=101"), await count("drivers", "id=101")], [0, 0, 0, 1, 1]);
   same((await db.query("SELECT status FROM vehicles WHERE id=101"))[0][0].status, "available");
   assert.ok(await count("activity_logs") > logs);
@@ -202,6 +206,8 @@ test("five wrong passwords lock the clean-up for a while", async () => {
   admin = await login("admin@test.local");
   driverOne = await person(1); await person(2); await person(3);
   one = await book(1, 600); two = await book(2, 700);
+  ok(await office("POST", `/jobs/${one}/notes`, { note_text: "Gate code 4411" }));
+  ok(await call(driverOne, "POST", `/drivers/me/jobs/${one}/geofence-events`, { pointId: "pickup", event: "enter", latitude: 53.4, longitude: -2.3 }), 201);
   let failed = 0;
   for (const [name, go] of tests) {
     try { await go(); console.log(`ok    ${name}`); } catch (error) { failed++; console.log(`FAIL  ${name}\n${error.stack}`); }

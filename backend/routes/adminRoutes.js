@@ -6,6 +6,7 @@ const { serialise } = require("../middleware/serialise");
 // Check-then-write requests run one at a time: bookings cannot double-book, invoices and payments
 // cannot be duplicated or overpaid by two saves at the same moment.
 const booking = serialise("bookings");
+const { trackJob } = require("../utils/jobHistory");
 const billing = serialise("billing");
 
 router.get("/notifications", requireAdmin, adminController.getNotifications);
@@ -51,9 +52,9 @@ router.delete("/routes/:id", requireModuleAccess("trips"), adminController.delet
 router.get("/trips/form-data", requireModuleAccess("trips"), adminController.getTripFormData);
 router.get("/trips/:id", requireModuleAccess("trips"), adminController.getTripById);
 router.get("/trips", requireModuleAccess("trips"), adminController.getTrips);
-router.post("/trips", requireModuleAccess("trips"), booking, adminController.createTrip);
-router.put("/trips/:id", requireModuleAccess("trips"), booking, adminController.updateTrip);
-router.patch("/trips/:id/status", requireModuleAccess("trips"), booking, adminController.updateTripStatus);
-router.delete("/trips/:id", requireModuleAccess("trips"), adminController.deleteTrip);
+router.post("/trips", requireModuleAccess("trips"), booking, trackJob(body => body?.trip?.id), adminController.createTrip);
+router.put("/trips/:id", requireModuleAccess("trips"), booking, trackJob(), adminController.updateTrip);
+router.patch("/trips/:id/status", requireModuleAccess("trips"), booking, trackJob(), adminController.updateTripStatus);
+router.delete("/trips/:id", requireModuleAccess("trips"), trackJob(), adminController.deleteTrip);
 
 module.exports = router;
