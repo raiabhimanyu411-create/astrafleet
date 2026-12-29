@@ -117,6 +117,18 @@ async function assetBlockers(conn, type, ids) {
   return result;
 }
 
+// Map of id -> { mot, insurance, roadTax, inspection } as YYYY-MM-DD or null: the very dates the rules above use.
+// inspection is the Monday of the week it is due; it is overdue once that week has ended.
+async function assetDueDates(conn, type, ids) {
+  const list = [...new Set((ids || []).map(Number).filter(Boolean))];
+  if (!list.length) return new Map();
+  const [rows] = await conn.query(type === "trailer" ? TRAILER_SQL : VEHICLE_SQL, [list]);
+  const key = value => (value ? String(value).slice(0, 10) : null);
+  return new Map(rows.map(row => [Number(row.id), {
+    mot: key(row.mot_due), insurance: key(row.insurance_due), roadTax: key(row.road_tax_due), inspection: key(row.inspection_due)
+  }]));
+}
+
 // Adds `dispatch_blockers` (array of reasons, empty when clear) to pick-list rows.
 async function annotateDispatchBlockers(conn, type, rows) {
   const blockers = await assetBlockers(conn, type, rows.map(row => row.id));
@@ -362,6 +374,7 @@ async function notRoadLegalVehicleIds(conn) {
 }
 
 module.exports = {
+  assetDueDates,
   assetBlockers, annotateDispatchBlockers, checkAssetsDispatchable, overdueInspections,
   driverBlockers, annotateDriverBlockers, jobComplianceIssues, notRoadLegalVehicleIds, recordOverride, checkJobStartable, canOverride,
   __test: { driverBlockersFor, maxMedicalExpiry, blockersFor }

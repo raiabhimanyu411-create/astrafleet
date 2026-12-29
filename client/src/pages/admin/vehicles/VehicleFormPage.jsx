@@ -29,13 +29,13 @@ const LABELS = {
   status: "Current status", company_name: "Company / operator name", inspection_frequency_weeks: "Inspection frequency",
   fleet_code: "Fleet code", make: "Vehicle make", model: "Vehicle model", colour: "Colour",
   year_of_manufacture: "Year of manufacture", fuel_type: "Fuel type", insurance_expiry: "Insurance expiry",
-  fitness_expiry: "Fitness / MOT expiry", permit_expiry: "Permit expiry", pollution_expiry: "Pollution certificate expiry",
+  mot_expiry: "MOT expiry", permit_expiry: "Permit expiry", pollution_expiry: "Pollution certificate expiry",
   road_tax_expiry: "Road tax expiry", next_service_due: "Service due date", odometer_reading: "Odometer reading",
   current_location: "Current location"
 };
 // Fields inside "More vehicle details"; that section opens when one of them is wrong.
 const MORE_FIELDS = new Set(["company_name", "inspection_frequency_weeks", "fleet_code", "make", "model", "colour",
-  "year_of_manufacture", "fuel_type", "insurance_expiry", "fitness_expiry", "permit_expiry", "pollution_expiry",
+  "year_of_manufacture", "fuel_type", "insurance_expiry", "mot_expiry", "permit_expiry", "pollution_expiry",
   "road_tax_expiry", "next_service_due", "odometer_reading", "current_location"]);
 
 function validateVehicle(fields, originalRegistration = null) {
@@ -56,6 +56,10 @@ function validateVehicle(fields, originalRegistration = null) {
   return errors;
 }
 
+const FUEL_TYPES = ["Diesel", "Petrol", "CNG", "Electric", "Hybrid"];
+// Saved in lower case ("electric"); the list must show the saved one, not its first option.
+const fuelLabel = saved => FUEL_TYPES.find(type => type.toLowerCase() === String(saved || "").toLowerCase()) || saved || "Diesel";
+
 function splitVehicleModelName(modelName = "") {
   const [make = "", ...modelParts] = String(modelName || "").trim().split(/\s+/);
   return { make, model: modelParts.join(" ") };
@@ -74,6 +78,7 @@ export function VehicleFormPage() {
   const { errors } = formErrors;
   const [showMore, setShowMore]     = useState(isEdit);
   // An old plate saved before the format check can still be edited without retyping it.
+  const [loadedFields, setLoadedFields] = useState(null);
   const [loadedRegistration, setLoadedRegistration] = useState(null);
 
   // New truck only: start from the inspection frequency set in admin Settings.
@@ -95,16 +100,17 @@ export function VehicleFormPage() {
     getVehicleById(id)
       .then(r => {
         const v = r.data;
-        const fallback = splitVehicleModelName(v.modelName);
+        const fallback = v.modelName === v.truckType ? { make: "", model: "" } : splitVehicleModelName(v.modelName);
+        const shown = value => (value && value !== "—" ? value : "");
         setLoadedRegistration(v.registrationNumber || "");
-        setFields({
+        const loaded = {
           registration_number: v.registrationNumber || "",
           fleet_code:          v.fleetCode || "",
-          make:                v.make || fallback.make,
-          model:               v.model || fallback.model,
+          make:                shown(v.make) || fallback.make,
+          model:               shown(v.model) || fallback.model,
           truck_type:          v.truckType || "Rigid HGV",
           status:              v.status || "available",
-          fuel_type:           v.fuelType || "Diesel",
+          fuel_type:           fuelLabel(v.fuelType),
           capacity_tonnes:     v.capacityTonnes || "",
           year_of_manufacture: v.yearOfManufacture || "",
           colour:              v.colour || "",
@@ -119,7 +125,9 @@ export function VehicleFormPage() {
           current_location:            v.currentLocation !== "—" ? v.currentLocation || "" : "",
           company_name:                v.companyName || "",
           inspection_frequency_weeks:  String(v.inspectionFrequencyWeeks || "6")
-        });
+        };
+        setFields(loaded);
+        setLoadedFields(loaded);
       })
       .catch(() => setLoadErr("Could not load vehicle. Please go back and try again."))
       .finally(() => setLoading(false));
@@ -156,7 +164,10 @@ export function VehicleFormPage() {
     };
     try {
       if (isEdit) {
-        await updateVehicle(id, payload);
+        // Send only what was changed here: the truck may have left, moved or been serviced while the form was open.
+        const changed = Object.fromEntries(Object.entries(fields).filter(([key, value]) => String(value ?? "") !== String(loadedFields?.[key] ?? "")));
+        if ("make" in changed || "model" in changed) Object.assign(changed, { make: fields.make, model: fields.model, model_name: payload.model_name });
+        if (Object.keys(changed).length) await updateVehicle(id, changed);
         navigate(`/admin/vehicles/${id}`);
       } else {
         const res = await createVehicle(payload);
@@ -222,8 +233,8 @@ export function VehicleFormPage() {
                 <Field label="Current status" error={errors.status}>
                   <select className="af-select" value={fields.status} name="status" onChange={e => set("status", e.target.value)}>
                     <option value="available">Available</option>
-                    <option value="planned">On trip / planned</option>
-                    <option value="in_transit">In transit</option>
+                    {/* Set by the job, so only shown when it is the current one. */}
+                    {["planned", "in_transit"].includes(fields.status) && <option value={fields.status}>{fields.status === "planned" ? "On trip / planned" : "In transit"}</option>}
                     <option value="maintenance">Maintenance</option>
                     <option value="stopped">Inactive / stopped</option>
                   </select>
@@ -265,11 +276,7 @@ export function VehicleFormPage() {
                 </Field>
                 <Field label="Fuel type" error={errors.fuel_type}>
                   <select className="af-select" value={fields.fuel_type} name="fuel_type" onChange={e => set("fuel_type", e.target.value)}>
-                    <option value="Diesel">Diesel</option>
-                    <option value="Petrol">Petrol</option>
-                    <option value="CNG">CNG</option>
-                    <option value="Electric">Electric</option>
-                    <option value="Hybrid">Hybrid</option>
+                    {[...new Set([...FUEL_TYPES, fields.fuel_type])].map(type => <option key={type} value={type}>{type}</option>)}
                   </select>
                 </Field>
               </div>
@@ -284,11 +291,11 @@ export function VehicleFormPage() {
                   <input className="af-input" type="date" value={fields.insurance_expiry} name="insurance_expiry" onChange={e => set("insurance_expiry", e.target.value)} />
                 </Field>
                 <Field
-                  label="Fitness / MOT expiry"
-                  error={errors.fitness_expiry || errors.mot_expiry}
+                  label="MOT expiry"
+                  error={errors.mot_expiry}
                   hint={isEdit ? "Comes from the MOT certificate. Record a new MOT in Maintenance → Compliance → MOT." : undefined}
                 >
-                  <input className="af-input" type="date" value={fields.fitness_expiry || fields.mot_expiry} name="fitness_expiry" readOnly={isEdit} aria-readonly={isEdit || undefined} onChange={e => { set("fitness_expiry", e.target.value); set("mot_expiry", e.target.value); }} />
+                  <input className="af-input" type="date" value={fields.mot_expiry} name="mot_expiry" readOnly={isEdit} aria-readonly={isEdit || undefined} onChange={e => set("mot_expiry", e.target.value)} />
                 </Field>
                 <Field label="Permit expiry" error={errors.permit_expiry}>
                   <input className="af-input" type="date" value={fields.permit_expiry} name="permit_expiry" onChange={e => set("permit_expiry", e.target.value)} />

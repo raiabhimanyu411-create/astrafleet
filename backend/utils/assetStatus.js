@@ -167,17 +167,45 @@ async function manualVehicleStatusBlock(conn, vehicleId, nextStatus) {
     if (onJob) {
       return `${vehicle.registration_number} is on job ${onJob.trip_code}. Finish or reassign the job before changing it to ${nextStatus.replace("_", " ")}.`;
     }
+    return null;
   }
-  return null;
+  return jobStatusBlock(conn, "vehicle_id", vehicleId, vehicle.registration_number, nextStatus);
+}
+
+// Planned / in transit / in use come from the job. By hand they are only accepted when a job says the same
+// (e.g. a truck repaired at the roadside in the middle of its job).
+async function jobStatusBlock(conn, column, assetId, name, nextStatus) {
+  const [rows] = await conn.query(
+    `SELECT trip_code, dispatch_status FROM trips WHERE ${column}=? AND deleted_at IS NULL AND dispatch_status IN ('planned','loading','active','blocked')`,
+    [assetId]
+  );
+  const moving = rows.find(job => ["active", "blocked"].includes(job.dispatch_status) || (column === "trailer_id" && job.dispatch_status === "loading"));
+  if (nextStatus === "planned") {
+    if (moving) return `${name} is on the road with job ${moving.trip_code}, so it cannot be set to planned.`;
+    return rows.length ? null : `${name} has no planned job. This status is set when it is given a job.`;
+  }
+  return moving ? null : `${name} is not on a running job. This status is set when its job starts.`;
 }
 
 // The same rule for a trailer's status on the Vehicles page.
 async function manualTrailerStatusBlock(conn, trailer, nextStatus) {
-  if (trailer.status !== "maintenance" || nextStatus === "maintenance") return null;
+  if (nextStatus === trailer.status) return null;
+  const name = trailer.registration_number || trailer.trailer_code;
+  if (["available", "maintenance"].includes(nextStatus)) {
+    const [[onJob]] = await conn.query(
+      `SELECT trip_code FROM trips WHERE trailer_id=? AND deleted_at IS NULL AND dispatch_status IN ('loading','active') LIMIT 1`,
+      [trailer.id]
+    );
+    if (onJob) return `${name} is on job ${onJob.trip_code}. Finish or reassign the job before changing it to ${nextStatus}.`;
+  } else {
+    const blocked = await jobStatusBlock(conn, "trailer_id", trailer.id, name, nextStatus);
+    if (blocked) return blocked;
+  }
+  if (trailer.status !== "maintenance") return null;
   const reason = trailer.vor_marked_at
     ? "It is off road (VOR). Put it back on the road from Maintenance."
     : await roadworthinessBlock(conn, "trailer", trailer.id);
-  return reason ? `${trailer.registration_number || trailer.trailer_code} cannot go back on the road yet. ${reason}` : null;
+  return reason ? `${name} cannot go back on the road yet. ${reason}` : null;
 }
 
 // Only an articulated truck (tractor unit) pulls a trailer; a rigid HGV, box van, tipper etc. carries its own load.

@@ -5,11 +5,13 @@ const { LEGAL_DATES, legalDateChangeBlock, legalDateRangeIssue } = require("../u
 const { closeDefect, inspectionDefectBlock, readRepairDetails } = require("../utils/defectClosure");
 const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const db = require("../db/connection");
-const { dateFieldError, ukDaysUntil } = require("../utils/maintenanceDates");
+const { dateFieldError, ukDateKey, ukDaysUntil } = require("../utils/maintenanceDates");
 const { buildChangeSet, logActivity } = require("../utils/auditLogger");
 const { settingNumber } = require("./settingsController");
-const { assetBlockers } = require("../utils/dispatchCompliance");
+const { assetBlockers, assetDueDates } = require("../utils/dispatchCompliance");
 const { fleetCounts, HOLDS_TODAY_SQL } = require("../utils/fleetCounts");
+const { ensureJobGoodsSchema } = require("../utils/jobGoods");
+const { canSeeMoney } = require("../utils/workspaceRoles");
 
 const vehicleColumns = [
   ["make", "make VARCHAR(80) DEFAULT NULL"],
@@ -102,6 +104,7 @@ async function syncVehicleSchema() {
     ) ENGINE=InnoDB
   `);
   await upgradeLegacyVehicleDocuments();
+  await ensureJobGoodsSchema(); // trailers.pallet_spaces
 
   await db.query(`
     CREATE TABLE IF NOT EXISTS maintenance_records (
@@ -201,6 +204,19 @@ function expiryTone(dateStr) {
   return "success";
 }
 
+// The new-vehicle form used to store the MOT date a second time as "additional certificate". After a renewal that
+// copy showed as an expired certificate, so a date that is (or was) the truck's MOT date is not a certificate.
+const FITNESS_IS_MOT_SQL = `(v.fitness_expiry = v.mot_expiry OR EXISTS (SELECT 1 FROM maintenance_records fm
+  WHERE fm.vehicle_id=v.id AND LOWER(fm.service_type)='mot' AND fm.next_due_date=v.fitness_expiry))`;
+
+// Safety inspections are due in a week, not on a day: late only once that week has ended.
+function inspectionDue(monday) {
+  if (!monday) return { inspectionDue: "—", inspectionDueRaw: "", inspectionDaysLeft: null };
+  const end = new Date(`${monday}T12:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + 6);
+  return { inspectionDue: `Week of ${fmtDate(monday)}`, inspectionDueRaw: monday, inspectionDaysLeft: daysUntil(end.toISOString().slice(0, 10)) };
+}
+
 function vehicleComplianceAssessment(vehicle) {
   const datedChecks = [
     ["MOT", vehicle.mot_effective_due, true],
@@ -257,12 +273,17 @@ function splitVehicleModelName(modelName = "") {
   return { make, model: modelParts.join(" ") };
 }
 
+// A truck saved without make and model has its type as the name ("Tipper"): that is not a make.
+function namedParts(row) {
+  return row.model_name === row.truck_type ? {} : splitVehicleModelName(row.model_name);
+}
+
 function vehicleMake(row) {
-  return row.make || splitVehicleModelName(row.model_name).make || "—";
+  return row.make || namedParts(row).make || "—";
 }
 
 function vehicleModel(row) {
-  return row.model || splitVehicleModelName(row.model_name).model || row.model_name || "—";
+  return row.model || namedParts(row).model || "—";
 }
 
 // "MERCEDES" + "MERCEDES ACTROS" stays "MERCEDES ACTROS": the make is not repeated when the model already starts with it.
@@ -303,7 +324,7 @@ async function keepMaintenanceInStep(existing, typed) {
 const NUMBER_LIMITS = {
   capacity_tonnes: { label: "Capacity", unit: "tonnes", min: 0, max: 100 },
   pallet_spaces: { label: "Pallet spaces", unit: "pallets", min: 1, max: 60, integer: true },
-  year_of_manufacture: { label: "Year of manufacture", min: 1950, max: 2100, integer: true },
+  year_of_manufacture: { label: "Year of manufacture", min: 1950, get max() { return new Date().getFullYear() + 1; }, integer: true },
   odometer_reading: { label: "Odometer", unit: "km", min: 0, max: 5000000 },
   inspection_frequency_weeks: { label: "Inspection frequency", unit: "weeks", min: 1, max: 52, integer: true },
   fuel_mpg: { label: "Fuel economy", unit: "mpg", min: 0.1, max: 60 }
@@ -319,6 +340,28 @@ function numberFieldIssue(values) {
     if (!Number.isFinite(value) || value < rule.min || value > rule.max || (rule.integer && !Number.isInteger(value))) {
       return { field: column, message: `${rule.label} must be ${rule.integer ? "a whole number " : ""}${range}. You entered "${raw}".` };
     }
+  }
+  return null;
+}
+
+// Dates that no other rule checks. A year like 0002 or 9999 is a slip of the keyboard.
+const PLAIN_DATES = {
+  permit_expiry: "Permit expiry", pollution_expiry: "Pollution certificate expiry",
+  fitness_expiry: "Additional certificate expiry", next_service_due: "Service due date"
+};
+const farDay = years => { const today = ukDateKey(); return `${Number(today.slice(0, 4)) + years}${today.slice(4)}`; };
+function dateYearIssue(field, label, value, options) {
+  if (!value) return null;
+  const invalid = dateFieldError(value, label, options);
+  if (invalid) return { field, message: invalid };
+  if (value < "2000-01-01" || value > farDay(20)) return { field, message: `${label} ${value} does not look right. Check the year.` };
+  return null;
+}
+function plainDateIssue(values, existing = {}) {
+  for (const [column, label] of Object.entries(PLAIN_DATES)) {
+    if (!values[column] || values[column] === rawDate(existing[column])) continue;
+    const issue = dateYearIssue(column, label, values[column]);
+    if (issue) return issue;
   }
   return null;
 }
@@ -412,6 +455,20 @@ function nextFleetCode(registrationNumber) {
   return `TRK-${suffix || Date.now().toString().slice(-5)}`;
 }
 
+// Two plates can share their last six characters: the second truck gets "-2".
+async function freeFleetCode(registration) {
+  const code = nextFleetCode(registration);
+  for (let n = 1; ; n += 1) {
+    const next = n === 1 ? code : `${code}-${n}`;
+    if (!(await fleetCodeTaken(next))) return next;
+  }
+}
+
+async function fleetCodeTaken(code, ownId = 0) {
+  const [[row]] = await db.query("SELECT id FROM vehicles WHERE fleet_code=? AND id<>? LIMIT 1", [code, ownId]);
+  return Boolean(row);
+}
+
 function nextTrolleyCode(registrationNumber) {
   const suffix = String(registrationNumber || Date.now()).replace(/[^A-Z0-9]/gi, "").slice(-6).toUpperCase();
   return `TLY-${suffix || Date.now().toString().slice(-5)}`;
@@ -449,7 +506,7 @@ exports.listVehicles = async (req, res) => {
     );
 
     const [rows] = await db.query(
-      `SELECT v.*,
+      `SELECT v.*, IF(${FITNESS_IS_MOT_SQL}, NULL, v.fitness_expiry) AS fitness_expiry,
               COALESCE(trip.total_trips, 0) AS total_trips,
               COALESCE(trip.open_trips, 0) AS open_trips,
               EXISTS (SELECT 1 FROM trips t WHERE t.vehicle_id = v.id AND t.deleted_at IS NULL AND ${HOLDS_TODAY_SQL}) AS on_job_today,
@@ -518,6 +575,9 @@ exports.listVehicles = async (req, res) => {
     // "Can it go out?" comes from the shared dispatch rules (utils/dispatchCompliance.js), so this page,
     // Dispatch, Maintenance and Overview always agree. The local assessment only adds "due soon" warnings.
     const blockersById = await assetBlockers(db, "vehicle", rows.map(v => v.id));
+    const dueById = await assetDueDates(db, "vehicle", rows.map(v => v.id));
+    const trailerBlockers = await assetBlockers(db, "trailer", trailerRows.map(t => t.id));
+    const trailerDue = await assetDueDates(db, "trailer", trailerRows.map(t => t.id));
     const complianceOf = (v) => {
       const local = vehicleComplianceAssessment(v);
       const blockers = blockersById.get(Number(v.id))?.all || [];
@@ -560,6 +620,10 @@ exports.listVehicles = async (req, res) => {
         currentLocation: t.current_location || "—",
         totalTrips: Number(t.total_trips || 0),
         currentJob: t.current_job || null,
+        dispatchBlockers: trailerBlockers.get(Number(t.id))?.all || [],
+        motExpiry: fmtDate(trailerDue.get(Number(t.id))?.mot),
+        motDaysLeft: daysUntil(trailerDue.get(Number(t.id))?.mot),
+        ...inspectionDue(trailerDue.get(Number(t.id))?.inspection),
         since: fmtDate(t.created_at)
       })),
       vehicles: rows.map((v, index) => {
@@ -620,6 +684,7 @@ exports.listVehicles = async (req, res) => {
         nextServiceDaysLeft: daysUntil(v.service_effective_due),
         nextServiceTone: expiryTone(v.service_effective_due),
         lastServiceDone: fmtDate(v.service_last_done),
+        ...inspectionDue(dueById.get(Number(v.id))?.inspection),
         totalTrips: Number(v.total_trips || 0),
         openTrips: Number(v.open_trips || 0),
         // Same rule as the Overview fleet counts (utils/fleetCounts.js): a job today, not an old stuck one.
@@ -644,7 +709,7 @@ exports.listVehicles = async (req, res) => {
 exports.getVehicleById = async (req, res) => {
   try {
     const { id } = req.params;
-    const [[v]] = await db.query(`SELECT * FROM vehicles WHERE id = ?`, [id]);
+    const [[v]] = await db.query(`SELECT v.*, IF(${FITNESS_IS_MOT_SQL}, NULL, v.fitness_expiry) AS fitness_expiry FROM vehicles v WHERE v.id = ?`, [id]);
     if (!v) return res.status(404).json({ message: "Vehicle not found." });
 
     const [docs] = await db.query(
@@ -665,7 +730,7 @@ exports.getVehicleById = async (req, res) => {
        FROM trips t
        LEFT JOIN routes  r ON t.route_id  = r.id
        LEFT JOIN drivers d ON t.driver_id = d.id
-       WHERE t.vehicle_id = ?
+       WHERE t.vehicle_id = ? AND t.deleted_at IS NULL
        ORDER BY t.created_at DESC LIMIT 20`, [id]
     );
     const [fuelHistory] = await db.query(
@@ -673,7 +738,7 @@ exports.getVehicleById = async (req, res) => {
        FROM driver_expenses e
        LEFT JOIN trips t ON t.id = e.trip_id
        LEFT JOIN drivers d ON d.id = e.driver_id
-       WHERE t.vehicle_id = ? AND e.expense_type = 'fuel'
+       WHERE t.vehicle_id = ? AND t.deleted_at IS NULL AND e.expense_type = 'fuel'
        ORDER BY e.expense_at DESC LIMIT 20`,
       [id]
     );
@@ -689,18 +754,23 @@ exports.getVehicleById = async (req, res) => {
     // inspection, serious defect or VOR = red. Amber only for a real date that is coming up; a date
     // that was never entered is not "expiring soon".
     const dispatchBlockers = (await assetBlockers(db, "vehicle", [v.id])).get(Number(v.id))?.all || [];
-    const datedTones = [v.mot_expiry, v.insurance_expiry, v.road_tax_expiry, v.permit_expiry, v.pollution_expiry, v.fitness_expiry]
+    const due = (await assetDueDates(db, "vehicle", [v.id])).get(Number(v.id)) || {};
+    const money = canSeeMoney(req.sessionUser);
+    // Repair costs are also needed by the people who run Maintenance, which shows them.
+    const repairMoney = money || (req.sessionUser?.accessModules || []).includes("maintenance");
+    const datedTones = [due.mot, due.insurance, due.roadTax, v.permit_expiry, v.pollution_expiry, v.fitness_expiry]
       .filter(Boolean)
       .map(expiryTone);
     const complianceTone = dispatchBlockers.length
       ? "danger"
       : datedTones.includes("danger") || datedTones.includes("warning") ? "warning" : "success";
-    const latestMaintenance = (types) => maintenance.find(record =>
-      types.includes(String(record.service_type || "").trim().toLowerCase())
+    const [lastDone] = await db.query(
+      `SELECT LOWER(service_type) AS type, MAX(service_date) AS service_date FROM maintenance_records
+       WHERE vehicle_id=? AND LOWER(service_type) IN ('mot','insurance','road tax','road_tax') GROUP BY LOWER(service_type)`, [id]
     );
-    const complianceRecord = (types, fallbackDue) => {
-      const record = latestMaintenance(types);
-      const nextDue = record?.next_due_date || fallbackDue;
+    // The same dates as the Vehicles list and the dispatch check.
+    const complianceRecord = (types, nextDue) => {
+      const record = lastDone.find(item => types.includes(item.type));
       return {
         expiry: fmtDate(nextDue),
         raw: rawDate(nextDue),
@@ -737,9 +807,12 @@ exports.getVehicleById = async (req, res) => {
       since: fmtDate(v.created_at),
       complianceTone,
 
-      mot: complianceRecord(["mot"], v.mot_expiry),
-      insurance: complianceRecord(["insurance"], v.insurance_expiry),
-      roadTax: complianceRecord(["road tax", "road_tax"], v.road_tax_expiry),
+      mot: complianceRecord(["mot"], due.mot),
+      insurance: complianceRecord(["insurance"], due.insurance),
+      roadTax: complianceRecord(["road tax", "road_tax"], due.roadTax),
+      safetyInspection: inspectionDue(due.inspection),
+      showMoney: money,
+      showRepairCost: repairMoney,
       permit:    { expiry: fmtDate(v.permit_expiry),    raw: rawDate(v.permit_expiry),    tone: expiryTone(v.permit_expiry),    daysLeft: daysUntil(v.permit_expiry) },
       pollution: { expiry: fmtDate(v.pollution_expiry), raw: rawDate(v.pollution_expiry), tone: expiryTone(v.pollution_expiry), daysLeft: daysUntil(v.pollution_expiry) },
       fitness:   { expiry: fmtDate(v.fitness_expiry),   raw: rawDate(v.fitness_expiry),   tone: expiryTone(v.fitness_expiry),   daysLeft: daysUntil(v.fitness_expiry) },
@@ -761,7 +834,7 @@ exports.getVehicleById = async (req, res) => {
         serviceDate: fmtDate(m.service_date),
         serviceType: m.service_type,
         description: m.description || "—",
-        costGbp: m.cost_gbp ? `£${Number(m.cost_gbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "—",
+        costGbp: repairMoney && Number(m.cost_gbp) ? `£${Number(m.cost_gbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "—",
         mileage: m.mileage ? `${Number(m.mileage).toLocaleString()} mi` : "—",
         nextDue: fmtDate(m.next_due_date),
         garageName: m.garage_name || "—"
@@ -802,14 +875,14 @@ exports.getVehicleById = async (req, res) => {
         departure: fmtDate(t.planned_departure),
         status: t.dispatch_status,
         statusTone: dispatchTone[t.dispatch_status] || "neutral",
-        freight: t.freight_amount_gbp ? `£${Number(t.freight_amount_gbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "—"
+        freight: money && t.freight_amount_gbp ? `£${Number(t.freight_amount_gbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "—"
       })),
 
       fuelHistory: fuelHistory.map(f => ({
         id: f.id,
         tripCode: f.trip_code || "—",
         driver: f.full_name || "—",
-        amount: f.amount_gbp ? `£${Number(f.amount_gbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "—",
+        amount: money && f.amount_gbp ? `£${Number(f.amount_gbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "—",
         notes: f.notes || "—",
         at: fmtDateTime(f.expense_at)
       }))
@@ -826,7 +899,7 @@ exports.createVehicle = async (req, res) => {
       registration_number, fleet_code, make, model, model_name, truck_type, status,
       fuel_type, capacity_tonnes, year_of_manufacture, colour,
       mot_expiry, insurance_expiry, road_tax_expiry, permit_expiry, pollution_expiry, fitness_expiry,
-      odometer_reading, next_service_due, company_name, inspection_frequency_weeks
+      odometer_reading, next_service_due, company_name, inspection_frequency_weeks, current_location
     } = req.body;
     const finalModelName = combinedModelName(make, model, model_name);
     const registration = normalizeRegistration(registration_number);
@@ -841,15 +914,22 @@ exports.createVehicle = async (req, res) => {
       const dateIssue = legalDateRangeIssue(column, value);
       if (dateIssue) return res.status(400).json(dateIssue);
     }
-    const finalFleetCode = fleet_code || nextFleetCode(registration);
+    const dateIssue = plainDateIssue(req.body);
+    if (dateIssue) return res.status(400).json(dateIssue);
+    if (["planned", "in_transit"].includes(status)) {
+      return res.status(400).json({ field: "status", message: "A new vehicle has no job yet. Choose Available, Maintenance or Stopped; the job sets the rest." });
+    }
+    const typedCode = String(fleet_code || "").trim();
+    if (typedCode && await fleetCodeTaken(typedCode)) return res.status(409).json(vehicleDuplicate({ sqlMessage: "for key 'fleet_code'" }, registration, typedCode));
+    const finalFleetCode = typedCode || await freeFleetCode(registration);
 
     const [result] = await db.query(
       `INSERT INTO vehicles
          (registration_number, fleet_code, make, model, model_name, truck_type, status,
           fuel_type, capacity_tonnes, year_of_manufacture, colour,
           mot_expiry, insurance_expiry, road_tax_expiry, permit_expiry, pollution_expiry, fitness_expiry,
-          odometer_reading, next_service_due, company_name, inspection_frequency_weeks)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          odometer_reading, next_service_due, company_name, inspection_frequency_weeks, current_location)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         registration, finalFleetCode, make || null, model || null, finalModelName || truck_type, truck_type,
         status || "available",
@@ -857,7 +937,8 @@ exports.createVehicle = async (req, res) => {
         mot_expiry || null, insurance_expiry || null, road_tax_expiry || null,
         permit_expiry || null, pollution_expiry || null, fitness_expiry || null,
         odometer_reading || null, next_service_due || null,
-        company_name || null, inspection_frequency_weeks ? Number(inspection_frequency_weeks) : settingNumber("new_vehicle_inspection_weeks")
+        company_name || null, inspection_frequency_weeks ? Number(inspection_frequency_weeks) : settingNumber("new_vehicle_inspection_weeks"),
+        String(current_location || "").trim() || null
       ]
     );
 
@@ -900,6 +981,8 @@ exports.createTrolley = async (req, res) => {
     if (numberIssue) return res.status(400).json(numberIssue);
     if (!TRAILER_STATUSES.includes(status)) return res.status(400).json({ field: "status", message: "Choose a trailer status from the list." });
 
+    if (["planned", "in_use"].includes(status)) return res.status(400).json({ field: "status", message: "A new trailer has no job yet. Choose Available or Maintenance; the job sets the rest." });
+
     const finalCode = String(trailer_code || "").trim() || nextTrolleyCode(registration);
     const [result] = await db.query(
       `INSERT INTO trailers (trailer_code, registration_number, trailer_type, capacity_tonnes, pallet_spaces, status)
@@ -932,14 +1015,23 @@ exports.updateVehicle = async (req, res) => {
     const [[existing]] = await db.query(`SELECT * FROM vehicles WHERE id = ?`, [id]);
     if (!existing) return res.status(404).json({ message: "Vehicle not found." });
 
+    // A field that is not sent keeps its value: the form sends only what was changed, so a status, place or
+    // odometer that moved on while it was open is not put back.
     const {
-      registration_number, fleet_code, make, model, model_name, truck_type, status,
-      fuel_type, capacity_tonnes, year_of_manufacture, colour,
-      mot_expiry, insurance_expiry, road_tax_expiry, permit_expiry, pollution_expiry, fitness_expiry,
-      odometer_reading, next_service_due, current_location, company_name, inspection_frequency_weeks
+      registration_number, fleet_code, make = existing.make, model = existing.model, truck_type, status,
+      model_name = req.body.make === undefined && req.body.model === undefined ? existing.model_name : undefined,
+      fuel_type, capacity_tonnes = existing.capacity_tonnes, year_of_manufacture = existing.year_of_manufacture, colour = existing.colour,
+      permit_expiry = existing.permit_expiry, pollution_expiry = existing.pollution_expiry, fitness_expiry = existing.fitness_expiry,
+      odometer_reading = existing.odometer_reading, next_service_due = existing.next_service_due,
+      current_location = existing.current_location, company_name = existing.company_name, inspection_frequency_weeks
     } = req.body;
-    const numberIssue = numberFieldIssue(req.body);
+    const { mot_expiry, insurance_expiry, road_tax_expiry } = req.body;
+    const kept = (value, column) => (value === undefined ? existing[column] : value) || null;
+    const numberIssue = numberFieldIssue(req.body) || plainDateIssue(req.body, existing);
     if (numberIssue) return res.status(400).json(numberIssue);
+    if (fleet_code && fleet_code !== existing.fleet_code && await fleetCodeTaken(fleet_code, id)) {
+      return res.status(409).json(vehicleDuplicate({ sqlMessage: "for key 'fleet_code'" }, "", fleet_code));
+    }
     // Same rule as the status buttons: an off-road (VOR) or on-job truck can't be switched here.
     const nextStatus = status || existing.status;
     if (nextStatus !== existing.status) {
@@ -966,10 +1058,10 @@ exports.updateVehicle = async (req, res) => {
          next_service_due=?, current_location=?, company_name=?, inspection_frequency_weeks=?
        WHERE id=?`,
       [
-        registration, fleet_code || existing.fleet_code, make || null, model || null, finalModelName, truck_type || existing.truck_type,
+        registration, fleet_code || existing.fleet_code, make || null, model || null, finalModelName || truck_type || existing.truck_type, truck_type || existing.truck_type,
         nextStatus,
         String(fuel_type || existing.fuel_type || "diesel").toLowerCase(), capacity_tonnes || null, year_of_manufacture || null, colour || null,
-        mot_expiry || null, insurance_expiry || null, road_tax_expiry || null,
+        kept(mot_expiry, "mot_expiry"), kept(insurance_expiry, "insurance_expiry"), kept(road_tax_expiry, "road_tax_expiry"),
         permit_expiry || null, pollution_expiry || null, fitness_expiry || null, odometer_reading || null,
         next_service_due || null, current_location || null,
         company_name || null, inspection_frequency_weeks ? Number(inspection_frequency_weeks) : (existing.inspection_frequency_weeks || 6),
@@ -1061,8 +1153,11 @@ exports.updateVehicleInline = async (req, res) => {
       if (["capacityTonnes", "odometerReading", "yearOfManufacture", "inspectionFrequencyWeeks", "fuelMpg"].includes(field) && value !== "" && value != null && !Number.isFinite(Number(value))) {
         return res.status(400).json({ message: "Enter a number." });
       }
-      const inlineError = numberFieldError({ [column]: value });
-      if (inlineError) return res.status(400).json({ message: inlineError });
+      const inlineError = numberFieldError({ [column]: value }) || plainDateIssue({ [column]: value }, existing)?.message;
+      if (inlineError) return res.status(400).json({ field, message: inlineError });
+      if (field === "fleetCode" && await fleetCodeTaken(String(value).trim(), id)) {
+        return res.status(409).json({ ...vehicleDuplicate({ sqlMessage: "for key 'fleet_code'" }, "", String(value).trim()), field });
+      }
       updates.push(`${column} = ?`);
       values.push(value === "" ? null : value);
     }
@@ -1075,7 +1170,7 @@ exports.updateVehicleInline = async (req, res) => {
     if (Object.prototype.hasOwnProperty.call(req.body || {}, "make") || Object.prototype.hasOwnProperty.call(req.body || {}, "model")) {
       await db.query(
         `UPDATE vehicles
-         SET model_name=TRIM(CONCAT(COALESCE(make,''), ' ', COALESCE(model,'')))
+         SET model_name=COALESCE(NULLIF(TRIM(CONCAT(COALESCE(make,''), ' ', COALESCE(model,''))),''), truck_type)
          WHERE id=?`,
         [id]
       );
@@ -1142,6 +1237,9 @@ exports.addDocument = async (req, res) => {
     const { document_type, document_number, expiry_date } = req.body;
     const missingDoc = firstMissing(req.body, [["document_type", "Choose the document type."], ["expiry_date", "Enter the expiry date."]]);
     if (missingDoc) return res.status(400).json(missingDoc);
+    const docDate = dateYearIssue("expiry_date", "Expiry date", expiry_date);
+    if (docDate) return res.status(400).json(docDate);
+    if (!(await vehicleExists(id))) return res.status(404).json({ message: "Vehicle not found." });
     const days = daysUntil(expiry_date);
     const autoStatus = days < 0 ? "expired" : days < 30 ? "expiring" : "pending";
     const [result] = await db.query(
@@ -1161,13 +1259,18 @@ exports.updateDocument = async (req, res) => {
   try {
     const { id, docId } = req.params;
     const { document_type, document_number, expiry_date } = req.body;
+    const missingDoc = firstMissing(req.body, [["document_type", "Choose the document type."], ["expiry_date", "Enter the expiry date."]]);
+    if (missingDoc) return res.status(400).json(missingDoc);
+    const docDate = dateYearIssue("expiry_date", "Expiry date", expiry_date);
+    if (docDate) return res.status(400).json(docDate);
     const days = daysUntil(expiry_date);
     const autoStatus = days !== null && days < 0 ? "expired" : days !== null && days < 30 ? "expiring" : "pending";
-    await db.query(
+    const [result] = await db.query(
       `UPDATE vehicle_documents SET document_type=?, document_number=?, expiry_date=?, verification_status=?
        WHERE id=? AND vehicle_id=?`,
       [document_type, document_number || "", expiry_date, autoStatus, docId, id]
     );
+    if (!result.affectedRows) return res.status(404).json({ message: "Document not found." });
     await logActivity(req, { module: "vehicles", action: "update", entityType: "vehicle_document", entityId: docId, entityLabel: document_type, details: { vehicle_id: id, expiry_date } });
     res.json({ message: "Document updated." });
   } catch (err) {
@@ -1179,13 +1282,27 @@ exports.updateDocument = async (req, res) => {
 exports.deleteDocument = async (req, res) => {
   try {
     const { id, docId } = req.params;
-    await db.query(`DELETE FROM vehicle_documents WHERE id=? AND vehicle_id=?`, [docId, id]);
+    const [result] = await db.query(`DELETE FROM vehicle_documents WHERE id=? AND vehicle_id=?`, [docId, id]);
+    if (!result.affectedRows) return res.status(404).json({ message: "Document not found." });
     await logActivity(req, { module: "vehicles", action: "delete", entityType: "vehicle_document", entityId: docId, details: { vehicle_id: id } });
     res.json({ message: "Document removed." });
   } catch (err) {
     res.status(500).json({ message: "Document delete error", error: err.message });
   }
 };
+
+const DUE_COLUMN_TYPES = {
+  mot_expiry: ["mot"], insurance_expiry: ["insurance"], road_tax_expiry: ["road tax", "road_tax"],
+  next_service_due: ["full service", "service", "routine service"]
+};
+const dueColumnFor = typeKey => Object.keys(DUE_COLUMN_TYPES).find(column => DUE_COLUMN_TYPES[column].includes(typeKey)) || null;
+const typesOf = (column, typeKey) => DUE_COLUMN_TYPES[column] || [typeKey];
+const LEGAL_RECORDS = ["mot", "insurance", "road tax", "road_tax", "safety inspection", "6-week safety inspection", "10-week safety inspection", "brake test"];
+
+async function vehicleExists(id) {
+  const [[row]] = await db.query("SELECT id FROM vehicles WHERE id=?", [id]);
+  return Boolean(row);
+}
 
 // POST /api/vehicles/:id/maintenance
 exports.addMaintenance = async (req, res) => {
@@ -1194,28 +1311,44 @@ exports.addMaintenance = async (req, res) => {
     const { service_date, service_type, description, cost_gbp, mileage, next_due_date, garage_name } = req.body;
     const missingService = firstMissing(req.body, [["service_date", "Enter the service date."], ["service_type", "Enter the service type, e.g. Full service."]]);
     if (missingService) return res.status(400).json(missingService);
-    if (next_due_date) {
-      const normalizedType = String(service_type).trim().toLowerCase();
-      const dueColumn = normalizedType === "mot" ? "mot_expiry"
-        : normalizedType === "insurance" ? "insurance_expiry"
-          : ["road tax", "road_tax"].includes(normalizedType) ? "road_tax_expiry"
-            : "next_service_due";
-      if (LEGAL_DATES[dueColumn]) {
-        const [[vehicle]] = await db.query(`SELECT * FROM vehicles WHERE id=?`, [id]);
-        if (!vehicle) return res.status(404).json({ message: "Vehicle not found." });
-        const dateBlock = await legalDateChangeBlock(db, req, vehicle, { [dueColumn]: next_due_date });
-        if (dateBlock) return res.status(dateBlock.status).json({ ...dateBlock.body, field: "next_due_date" });
-      }
-      await db.query(`UPDATE vehicles SET ${dueColumn}=? WHERE id=?`, [next_due_date, id]);
-      if (dueColumn === "road_tax_expiry") {
-        await require("./maintenanceController").applyRoadTaxCorrection(id, next_due_date);
-      }
+    const typeKey = String(service_type).trim().toLowerCase();
+    if (["safety inspection", "6-week safety inspection", "10-week safety inspection", "brake test"].includes(typeKey)) {
+      return res.status(409).json({ field: "service_type", message: "Record this in Maintenance → Compliance, with its inspection sheet. Only that one counts for dispatch." });
     }
+    const dateIssue = dateYearIssue("service_date", "Service date", service_date, { future: false }) || dateYearIssue("next_due_date", "Next due date", next_due_date);
+    if (dateIssue) return res.status(400).json(dateIssue);
+    if (next_due_date && next_due_date <= service_date) return res.status(400).json({ field: "next_due_date", message: "The next due date must be after the service date." });
+    for (const [field, label, value] of [["cost_gbp", "Cost", cost_gbp], ["mileage", "Mileage", mileage]]) {
+      if (value !== undefined && value !== null && value !== "" && !(Number(value) >= 0 && Number(value) < 10000000)) return res.status(400).json({ field, message: `${label} must be 0 or more.` });
+    }
+    const [[vehicle]] = await db.query(`SELECT * FROM vehicles WHERE id=?`, [id]);
+    if (!vehicle) return res.status(404).json({ message: "Vehicle not found." });
+    // Only a service moves "Next service due"; tyres, tacho or a repair keep their own date on the record.
+    const dueColumn = dueColumnFor(typeKey);
+    if (next_due_date && LEGAL_DATES[dueColumn]) {
+      const dateBlock = await legalDateChangeBlock(db, req, vehicle, { [dueColumn]: next_due_date });
+      if (dateBlock) return res.status(dateBlock.status).json({ ...dateBlock.body, field: "next_due_date" });
+    }
+    const [[newer]] = await db.query(
+      `SELECT id FROM maintenance_records WHERE vehicle_id=? AND LOWER(service_type) IN (?) AND service_date>? LIMIT 1`,
+      [id, typesOf(dueColumn, typeKey), service_date]
+    );
+    // One record per type and day (Maintenance relies on it). A second repair on the same day is numbered.
+    let recordType = String(service_type).trim();
+    const [[sameDay]] = await db.query("SELECT COUNT(*) AS n FROM maintenance_records WHERE vehicle_id=? AND service_date=? AND (service_type=? OR service_type LIKE ?)", [id, service_date, recordType, `${recordType} (%)`]);
+    if (Number(sameDay.n) && dueColumn) return res.status(409).json({ field: "service_date", message: `${recordType} is already recorded for this date.` });
+    if (Number(sameDay.n)) recordType = `${recordType} (${Number(sameDay.n) + 1})`;
     const [result] = await db.query(
       `INSERT INTO maintenance_records (vehicle_id, service_date, service_type, description, cost_gbp, mileage, next_due_date, garage_name)
        VALUES (?,?,?,?,?,?,?,?)`,
-      [id, service_date, service_type, description || null, cost_gbp || 0, mileage || null, next_due_date || null, garage_name || null]
+      [id, service_date, recordType, description || null, cost_gbp || 0, mileage || null, next_due_date || null, garage_name || null]
     );
+    // An older record typed in later is history; it never takes the truck back to an older date.
+    const moves = dueColumn && next_due_date && (LEGAL_DATES[dueColumn] ? next_due_date > rawDate(vehicle[dueColumn]) : !newer);
+    if (moves) {
+      await db.query(`UPDATE vehicles SET ${dueColumn}=? WHERE id=?`, [next_due_date, id]);
+      if (dueColumn === "road_tax_expiry") await require("./maintenanceController").applyRoadTaxCorrection(id, next_due_date);
+    }
     await logActivity(req, { module: "vehicles", action: "create", entityType: "maintenance_record", entityId: result.insertId, entityLabel: service_type, details: { vehicle_id: id, service_date, cost_gbp } });
     res.status(201).json({ message: "Maintenance record added.", id: result.insertId });
   } catch (err) {
@@ -1227,34 +1360,26 @@ exports.addMaintenance = async (req, res) => {
 exports.deleteMaintenance = async (req, res) => {
   try {
     const { id, recId } = req.params;
-    const [[record]] = await db.query(
-      `SELECT service_type FROM maintenance_records WHERE id=? AND vehicle_id=?`,
-      [recId, id]
-    );
+    const [[record]] = await db.query(`SELECT * FROM maintenance_records WHERE id=? AND vehicle_id=?`, [recId, id]);
     if (!record) return res.status(404).json({ message: "Maintenance record not found." });
-    await db.query(`DELETE FROM maintenance_records WHERE id=? AND vehicle_id=?`, [recId, id]);
-    const normalizedType = String(record.service_type || "").trim().toLowerCase();
-    const dueColumn = normalizedType === "mot" ? "mot_expiry"
-      : normalizedType === "insurance" ? "insurance_expiry"
-        : ["road tax", "road_tax"].includes(normalizedType) ? "road_tax_expiry"
-          : ["full service", "service", "routine service"].includes(normalizedType) ? "next_service_due"
-            : null;
-    if (dueColumn) {
-      const matchingTypes = dueColumn === "road_tax_expiry"
-        ? ["road tax", "road_tax"]
-        : dueColumn === "next_service_due"
-          ? ["full service", "service", "routine service"]
-          : [normalizedType];
-      const [[latest]] = await db.query(
-        `SELECT next_due_date
-         FROM maintenance_records
-         WHERE vehicle_id=? AND LOWER(service_type) IN (${matchingTypes.map(() => "?").join(",")})
-         ORDER BY service_date DESC, id DESC LIMIT 1`,
-        [id, ...matchingTypes]
-      );
-      await db.query(`UPDATE vehicles SET ${dueColumn}=? WHERE id=?`, [latest?.next_due_date || null, id]);
+    // MOT, insurance, tax and inspection records are legal evidence: an admin removes them, always with a reason.
+    const typeKey = String(record.service_type || "").trim().toLowerCase();
+    if (LEGAL_RECORDS.includes(typeKey) && req.sessionUser?.role !== "admin") {
+      return res.status(403).json({ message: `Only an admin can remove a ${record.service_type} record.` });
     }
-    await logActivity(req, { module: "vehicles", action: "delete", entityType: "maintenance_record", entityId: recId, details: { vehicle_id: id } });
+    const reason = String(req.body?.reason || "").trim();
+    if (reason.length < 5) return res.status(400).json({ field: "reason", message: "Give a reason for removing this record (at least 5 characters)." });
+    await db.query(`DELETE FROM maintenance_records WHERE id=? AND vehicle_id=?`, [recId, id]);
+    const dueColumn = dueColumnFor(typeKey);
+    // The date goes back to the one before only when this record had set it.
+    if (dueColumn && record.next_due_date) {
+      const [[latest]] = await db.query(
+        `SELECT MAX(next_due_date) AS next_due_date FROM maintenance_records WHERE vehicle_id=? AND LOWER(service_type) IN (?)`,
+        [id, DUE_COLUMN_TYPES[dueColumn]]
+      );
+      await db.query(`UPDATE vehicles SET ${dueColumn}=? WHERE id=? AND ${dueColumn}=?`, [latest?.next_due_date || null, id, rawDate(record.next_due_date)]);
+    }
+    await logActivity(req, { module: "vehicles", action: "delete", entityType: "maintenance_record", entityId: recId, entityLabel: record.service_type, details: { vehicle_id: id, reason, deleted_record: record } });
     res.json({ message: "Record removed." });
   } catch (err) {
     res.status(500).json({ message: "Maintenance delete error", error: err.message });
@@ -1273,21 +1398,52 @@ exports.addInspection = async (req, res) => {
     if (!["pass", "advisory", "fail"].includes(result)) return res.status(400).json({ field: "result", message: "Choose the inspection result." });
     const failNotes = String(notes || "").trim();
     if (result === "fail" && failNotes.length < 3) return res.status(400).json({ field: "notes", message: "Write what failed in the notes." });
-    const [[vehicle]] = await db.query(`SELECT id FROM vehicles WHERE id=?`, [id]);
-    if (!vehicle) return res.status(404).json({ message: "Vehicle not found." });
-    const [ins] = await db.query(
-      `INSERT INTO vehicle_inspections (vehicle_id, inspection_date, inspection_type, inspector_name, result, notes, next_due)
-       VALUES (?,?,?,?,?,?,?)`,
-      [id, inspection_date, inspection_type || "Routine", inspector_name || null, result, notes || null, next_due || null]
-    );
-    // A failed inspection takes the truck off the road until the repair is recorded on its defect.
-    if (result === "fail") {
-      await db.query(
-        `INSERT INTO defect_reports (vehicle_id, defect_type, description, severity, reported_by, status)
-         VALUES (?,'Failed inspection',?,'high',?,'open')`,
-        [id, `${inspection_type || "Routine"} inspection ${inspection_date}: ${failNotes}`, inspector_name]
+    const nextDueError = dateYearIssue("next_due", "Next inspection", next_due);
+    if (nextDueError) return res.status(400).json(nextDueError);
+    if (next_due && next_due <= inspection_date) return res.status(400).json({ field: "next_due", message: "The next inspection must be after this one." });
+    if (!(await vehicleExists(id))) return res.status(404).json({ message: "Vehicle not found." });
+    const type = inspection_type || "Routine";
+    let ins;
+    const connection = await db.getConnection();
+    try {
+      await connection.beginTransaction();
+      // One log per type and day. A second one that day is added to it: a fail always counts, and is not passed over.
+      const [[earlier]] = await connection.query(
+        "SELECT * FROM vehicle_inspections WHERE vehicle_id=? AND inspection_type=? AND inspection_date=? FOR UPDATE", [id, type, inspection_date]
       );
-      await db.query(`UPDATE vehicles SET status='maintenance' WHERE id=?`, [id]);
+      if (earlier?.result === "fail" && result !== "fail") {
+        await connection.rollback();
+        return res.status(409).json({ field: "result", message: `A failed ${type} inspection is already logged for this date. Record the repair on its defect instead.` });
+      }
+      if (earlier) {
+        const before = `Earlier that day: ${earlier.result}${earlier.inspector_name ? ` by ${earlier.inspector_name}` : ""}${earlier.notes ? `. ${earlier.notes}` : ""}`;
+        await connection.query(
+          "UPDATE vehicle_inspections SET inspector_name=?, result=?, notes=?, next_due=? WHERE id=?",
+          [inspector_name, result, [notes, before].filter(Boolean).join(" | "), next_due || null, earlier.id]
+        );
+        ins = { insertId: earlier.id };
+      } else {
+        [ins] = await connection.query(
+          `INSERT INTO vehicle_inspections (vehicle_id, inspection_date, inspection_type, inspector_name, result, notes, next_due)
+           VALUES (?,?,?,?,?,?,?)`,
+          [id, inspection_date, type, inspector_name || null, result, notes || null, next_due || null]
+        );
+      }
+      // A failed inspection takes the truck off the road until the repair is recorded on its defect.
+      if (result === "fail") {
+        await connection.query(
+          `INSERT INTO defect_reports (vehicle_id, defect_type, description, severity, reported_by, status)
+           VALUES (?,'Failed inspection',?,'high',?,'open')`,
+          [id, `${type} inspection ${inspection_date}: ${failNotes}`, inspector_name]
+        );
+        await connection.query(`UPDATE vehicles SET status='maintenance' WHERE id=?`, [id]);
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
     }
     await logActivity(req, { module: "vehicles", action: "create", entityType: "vehicle_inspection", entityId: ins.insertId, details: { vehicle_id: id, result } });
     res.status(201).json({
@@ -1307,6 +1463,7 @@ exports.addDefect = async (req, res) => {
     if (!defect_type) {
       return res.status(400).json({ field: "defect_type", message: "Choose or enter the defect type, e.g. Lights or Tyres." });
     }
+    if (!(await vehicleExists(id))) return res.status(404).json({ message: "Vehicle not found." });
     const [result] = await db.query(
       `INSERT INTO defect_reports (vehicle_id, defect_type, description, severity, reported_by, status)
        VALUES (?,?,?,?,?,'open')`,

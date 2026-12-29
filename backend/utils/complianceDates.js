@@ -36,6 +36,10 @@ function legalDateRangeIssue(column, value) {
 async function legalDateChangeBlock(conn, req, vehicle, values) {
   for (const [column, { label, types, certificateOnly }] of Object.entries(LEGAL_DATES)) {
     const next = dateKey(values[column]);
+    // Emptying a legal date is a correction too, so it is for admins; it can never make a truck legal.
+    if (values[column] !== undefined && !next && dateKey(vehicle[column]) && req.sessionUser?.role !== "admin") {
+      return { status: 403, body: { field: column, message: `Only an admin can remove the ${label} date.` } };
+    }
     if (!next || next === dateKey(vehicle[column])) continue;
     const rangeIssue = legalDateRangeIssue(column, next);
     if (rangeIssue) return { status: 400, body: rangeIssue };

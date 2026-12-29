@@ -8,7 +8,7 @@ import {
 import { StateNotice } from "../../../components/StateNotice";
 import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
-import { confirmDialog, toast } from "../../../components/AppDialog";
+import { confirmDialog, promptDialog, toast } from "../../../components/AppDialog";
 import { askRepairDetails } from "../../../utils/defectRepair";
 import { apiErrorMessage } from "../../../utils/apiError";
 
@@ -47,7 +47,8 @@ const DOC_TYPES = ["MOT Certificate", "Insurance Certificate", "Fitness Certific
 const INSPECTION_TYPES = ["Routine", "Pre-trip", "Post-trip", "Annual", "DVSA", "Other"];
 const DEFECT_TYPES = ["Tyre", "Brakes", "Lights", "Engine", "Bodywork", "Windscreen", "Mirrors", "Load Security", "Exhaust", "Other"];
 const SEVERITY_OPTS = ["low", "medium", "high", "critical"];
-const MAINTENANCE_TYPES = ["Full Service", "MOT", "Insurance", "Road Tax", "Safety inspection", "Brake test", "Tacho Calibration", "Repair", "Oil change", "Tyres"];
+// MOT, safety inspections and brake tests need their certificate or sheet: Maintenance → Compliance.
+const MAINTENANCE_TYPES = ["Full Service", "Insurance", "Road Tax", "Tacho Calibration", "Repair", "Oil change", "Tyres"];
 const emptyDoc   = { document_type: "MOT Certificate", document_number: "", expiry_date: "" };
 const emptyMaint = { service_date: "", service_type: "", description: "", cost_gbp: "", mileage: "", next_due_date: "", garage_name: "" };
 const emptyInsp  = { inspection_date: "", inspection_type: "Routine", inspector_name: "", result: "pass", notes: "", next_due: "" };
@@ -151,9 +152,13 @@ export function VehicleDetailPage() {
   }
 
   async function handleDeleteMaint(recId) {
-    if (!(await confirmDialog({ title: "Remove this maintenance record?", message: "The service history entry is deleted.", confirmLabel: "Remove", tone: "danger" }))) return;
+    const reason = await promptDialog({
+      title: "Remove this maintenance record?", message: "The removed record is kept in the activity report.", label: "Reason for removing",
+      minLength: 5, placeholder: "e.g. Entered twice by mistake", confirmLabel: "Remove", tone: "danger"
+    });
+    if (!reason) return;
     try {
-      await deleteMaintenance(id, recId);
+      await deleteMaintenance(id, recId, reason);
       load();
     } catch (err) {
       toast(apiErrorMessage(err, "Could not remove record."), "danger");
@@ -301,6 +306,7 @@ export function VehicleDetailPage() {
                 <ExpiryField label="Permit expiry"    expiry={data.permit?.expiry}   tone={data.permit?.tone}   daysLeft={data.permit?.daysLeft} />
                 <ExpiryField label="Pollution expiry" expiry={data.pollution?.expiry} tone={data.pollution?.tone} daysLeft={data.pollution?.daysLeft} />
                 <ExpiryField label="Road tax expiry"  expiry={data.roadTax.expiry}   tone={data.roadTax.tone}   daysLeft={data.roadTax.daysLeft} lastDone={data.roadTax.lastDone} source={data.roadTax.source} />
+                <ExpiryField label="Safety inspection due" expiry={data.safetyInspection.inspectionDue} tone={data.safetyInspection.inspectionDaysLeft === null ? "danger" : data.safetyInspection.inspectionDaysLeft < 0 ? "danger" : data.safetyInspection.inspectionDaysLeft < 14 ? "warning" : "success"} daysLeft={data.safetyInspection.inspectionDaysLeft} source={data.safetyInspection.inspectionDueRaw ? "Maintenance, Compliance" : "Not recorded. Add it in Maintenance, Compliance"} />
                 <ExpiryField label="Next service due" expiry={data.nextServiceDue}   tone={data.nextServiceTone} daysLeft={null} />
               </div>
             </div>
@@ -389,7 +395,7 @@ export function VehicleDetailPage() {
                   <div className="af-grid-3" style={{ gap: 12 }}>
                     <label className="af-field">
                       <span className="af-label">Service date <span style={{ color: "#C62828" }}>*</span></span>
-                      <input className="af-input" type="date" value={maintForm.service_date} onChange={e => setMaintForm(p => ({ ...p, service_date: e.target.value }))} required />
+                      <input className="af-input" type="date" max={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" })} value={maintForm.service_date} onChange={e => setMaintForm(p => ({ ...p, service_date: e.target.value }))} required />
                     </label>
                     <label className="af-field">
                       <span className="af-label">Service type <span style={{ color: "#C62828" }}>*</span></span>
@@ -411,7 +417,7 @@ export function VehicleDetailPage() {
                       <input className="af-input" type="number" placeholder="e.g. 85000" value={maintForm.mileage} onChange={e => setMaintForm(p => ({ ...p, mileage: e.target.value }))} />
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Next service due</span>
+                      <span className="af-label">Next due</span>
                       <input className="af-input" type="date" value={maintForm.next_due_date} onChange={e => setMaintForm(p => ({ ...p, next_due_date: e.target.value }))} />
                     </label>
                   </div>
@@ -438,7 +444,7 @@ export function VehicleDetailPage() {
                         <p>{m.serviceDate} · {m.garageName}</p>
                       </div>
                       <div>
-                        <span>{m.costGbp}</span>
+                        {data.showRepairCost && <span>{m.costGbp}</span>}
                         <p>Mileage: {m.mileage}</p>
                       </div>
                       <div>
@@ -466,6 +472,7 @@ export function VehicleDetailPage() {
               {showInspForm && (
                 <form onSubmit={handleSaveInsp} style={formStyle}>
                   <p style={formTitle}>Log inspection</p>
+                  <p style={{ margin: "-6px 0 12px", fontSize: 13, color: "var(--subtle)" }}>For quick checks. The safety inspection that dispatch needs is recorded in Maintenance → Compliance.</p>
                   <div className="af-grid-3" style={{ gap: 12 }}>
                     <label className="af-field">
                       <span className="af-label">Inspection date <span style={{ color: "#C62828" }}>*</span></span>
@@ -629,7 +636,7 @@ export function VehicleDetailPage() {
                         <p>{f.driver} · {f.at}</p>
                       </div>
                       <div>
-                        <span>{f.amount}</span>
+                        {data.showMoney && <span>{f.amount}</span>}
                         <p>{f.notes}</p>
                       </div>
                       <StatusPill tone="warning">Fuel</StatusPill>
@@ -664,7 +671,7 @@ export function VehicleDetailPage() {
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
                         <StatusPill tone={t.statusTone}>{t.status}</StatusPill>
-                        <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#414D5C" }}>{t.freight}</span>
+                        {data.showMoney && <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#414D5C" }}>{t.freight}</span>}
                       </div>
                     </div>
                   ))}

@@ -16,7 +16,7 @@ export const updateVehicleDocument  = (id, docId, data)   => api.put(`/api/vehic
 export const deleteVehicleDocument  = (id, docId)         => api.delete(`/api/vehicles/${id}/documents/${docId}`);
 
 export const addMaintenance         = (id, data)          => api.post(`/api/vehicles/${id}/maintenance`, data);
-export const deleteMaintenance      = (id, recId)         => api.delete(`/api/vehicles/${id}/maintenance/${recId}`);
+export const deleteMaintenance      = (id, recId, reason) => api.delete(`/api/vehicles/${id}/maintenance/${recId}`, { data: { reason } });
 
 export const addInspection          = (id, data)          => api.post(`/api/vehicles/${id}/inspections`, data);
 
