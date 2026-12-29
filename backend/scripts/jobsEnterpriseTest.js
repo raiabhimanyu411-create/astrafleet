@@ -319,6 +319,29 @@ test("a driver cannot move a job onto another one of theirs", async () => {
   assert.ok(second);
 });
 
+test("a stop where goods are unloaded and loaded takes both times, also when the loading is added later", async () => {
+  const gap = (from, to) => Math.round((Date.parse(`${String(to).replace(" ", "T").slice(0, 16)}Z`) - Date.parse(`${String(from).replace(" ", "T").slice(0, 16)}Z`)) / 60000);
+  const id = ok(await office("POST", "/jobs", {
+    client_name: "Dwell Client", pickup_address: A, drop_address: B, planned_departure: inMins(5000), loading_done_time: inMins(5030), loading_duration_mins: 30, unloading_duration_mins: 45,
+    freight_amount: 600, stops: [{ stop_type: "delivery", address: C }, { stop_type: "delivery", address: D }],
+    goods: [
+      { description: "Tiles", pallets: 10, load_point: "pickup", unload_point: "drop-1" }, { description: "Paper", pallets: 5, load_point: "drop-1", unload_point: "stop-0" },
+      { description: "Glass", pallets: 5, load_point: "pickup", unload_point: "stop-1" }]
+  }), 201).job.id;
+  const stay = async () => {
+    const job = await trip(id), [stops] = await db.query("SELECT * FROM job_stops WHERE trip_id=? ORDER BY stop_order", [id]);
+    return [gap(job.calculated_arrival, job.calculated_unload_end), ...stops.map(stop => gap(stop.planned_arrival, stop.planned_departure))];
+  };
+  same(await stay(), [75, 45, 45]);
+  const job = ok(await office("GET", `/jobs/${id}`));
+  same([job.timing.loadingDurationMins, job.timing.unloadingDurationMins], [30, 45], "the typed minutes stay as typed");
+  const [first, last] = job.stops.map(stop => String(stop.id));
+  const before = (await trip(id)).total_job_duration_mins;
+  ok(await office("POST", `/jobs/${id}/goods`, { description: "Steel", pallets: 2, load_at: first, unload_at: last, price_gbp: 50 }));
+  same(await stay(), [75, 75, 45]);
+  same((await trip(id)).total_job_duration_mins - before, 30, "the last stop moves back with it");
+});
+
 test("Copy last job finds the client's newest job that was not cancelled", async () => {
   const older = await book(0, 4000, { client_name: "Copy Client" }), newer = await book(0, 4100, { client_name: "Copy Client" });
   same(ok(await office("GET", "/jobs/last-of-client?client_name=Copy%20Client")).id, newer);

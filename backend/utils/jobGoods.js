@@ -146,6 +146,12 @@ function stopTypeFromGoods(key, current, lines) {
   return current || "delivery";
 }
 
+// What happens at a place: "load", "unload", "both", or null when no goods line names it. Decides how long the truck stays.
+function workAt(key, lines) {
+  const on = lines.some(line => line.load_point === key), off = lines.some(line => line.unload_point === key);
+  return on && off ? "both" : on ? "load" : off ? "unload" : null;
+}
+
 // The most pallets and kg on the truck at any moment of the trip.
 function mostOnBoard(lines, order) {
   let pallets = 0, weight = 0, mostPallets = 0, mostWeight = 0;
@@ -235,5 +241,5 @@ async function handoversByTrip(conn, tripIds) {
 
 module.exports = {
   billingParties, describeGoods, ensureJobGoodsSchema, goodsByTrip, goodsForDriver, goodsFreight, goodsState, goodsText,
-  handoversByTrip, mostOnBoard, readGoodsLines, sameName, stopTypeFromGoods
+  handoversByTrip, mostOnBoard, readGoodsLines, sameName, stopTypeFromGoods, workAt
 };

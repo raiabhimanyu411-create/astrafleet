@@ -26,20 +26,22 @@ export function formatUkWall(value) {
 
 // Same rules as backend/utils/jobPlanning.js: blank stop times come from the drive time of each leg
 // (legs[0] = collection to Drop 1), and a stop without times still takes its unloading time.
-const stopDwell = (stop, unloadingMins) => (["return", "waypoint"].includes(stop.stop_type) ? 0 : unloadingMins);
+// work: "load", "unload" or "both" (loading and unloading one after the other), from the goods lines.
+export const workMins = (work, unloadingMins, loadingMins) => (work === "both" ? unloadingMins + loadingMins : work === "load" ? loadingMins : unloadingMins);
+const stopDwell = (stop, unloadingMins, loadingMins) => (["return", "waypoint"].includes(stop.stop_type) ? 0 : workMins(stop.work, unloadingMins, loadingMins));
 
-export function fillStopTimes(stops, unloadEnd, legs, unloadingMins) {
+export function fillStopTimes(stops, unloadEnd, legs, unloadingMins, loadingMins) {
   let previous = unloadEnd || "";
   return stops.map((stop, index) => {
     const drive = legs?.[index + 1]?.mins;
     const arrival = stop.planned_arrival || (!stop.planned_departure && previous && drive != null ? ukAddMinutes(previous, drive) : "");
-    const departure = stop.planned_departure || (arrival ? ukAddMinutes(arrival, stopDwell(stop, unloadingMins)) : "");
+    const departure = stop.planned_departure || (arrival ? ukAddMinutes(arrival, stopDwell(stop, unloadingMins, loadingMins)) : "");
     previous = departure;
     return { ...stop, planned_arrival: arrival, planned_departure: departure };
   });
 }
 
-export function plannedJobEnd(stops, unloadEnd, unloadingMins) {
+export function plannedJobEnd(stops, unloadEnd, unloadingMins, loadingMins) {
   return stops.reduce((end, stop) => stop.planned_departure
-    || (stop.planned_arrival ? ukAddMinutes(stop.planned_arrival, stopDwell(stop, unloadingMins)) : end ? ukAddMinutes(end, stopDwell(stop, unloadingMins)) : ""), unloadEnd || "");
+    || (stop.planned_arrival ? ukAddMinutes(stop.planned_arrival, stopDwell(stop, unloadingMins, loadingMins)) : end ? ukAddMinutes(end, stopDwell(stop, unloadingMins, loadingMins)) : ""), unloadEnd || "");
 }

@@ -1,6 +1,6 @@
 const db = require("../db/connection");
 const { bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus, trailerNeededBlock } = require("../utils/assetStatus");
-const { fillStopTimes, validateSchedule, normalisePlan, mergeJobUpdate } = require('../utils/jobPlanning');
+const { fillStopTimes, validateSchedule, normalisePlan, mergeJobUpdate, workMins } = require('../utils/jobPlanning');
 const { emitDriverChatMessage, emitDriverJobAssigned, emitJobUpdate } = require("../realtime");
 const { getActor, logActivity, requireDeleteReason } = require("../utils/auditLogger");
 const { buildRouteProgress } = require("../utils/routeProgress");
@@ -9,7 +9,7 @@ const { buildDriverTimeline, describeStops, loadDropOutcomesByTrip } = require("
 const { actualDurationMins, assessPunctuality, buildJobPoints, nextPoint } = require("../utils/jobPunctuality");
 const { describeRoute } = require("../utils/jobRoute");
 const {
-  describeGoods, ensureJobGoodsSchema, goodsByTrip, goodsFreight, goodsText, handoversByTrip, mostOnBoard, readGoodsLines, sameName, stopTypeFromGoods
+  describeGoods, ensureJobGoodsSchema, goodsByTrip, goodsFreight, goodsText, handoversByTrip, mostOnBoard, readGoodsLines, sameName, stopTypeFromGoods, workAt
 } = require("../utils/jobGoods");
 const { REASON_NEEDED, handoverTimeline, jobHasStarted, recordHandover } = require("../utils/jobHandover");
 const { noteToDriver } = require("../utils/driverNotice");
@@ -398,6 +398,12 @@ async function matchCustomerByName(conn, name, { phone = null } = {}) {
 }
 exports.matchCustomerByName = matchCustomerByName;
 
+// Notes at Drop 1 and at every stop whether goods are loaded, unloaded or both there, for the time the truck stays.
+function markWork(plan, stops, lines, keyOf = stop => String(stop.id)) {
+  plan.drop_work = workAt("drop-1", lines);
+  stops.forEach((stop, index) => { stop.work = workAt(keyOf(stop, index), lines); });
+}
+
 // Re-estimates distance and drive time from the job's postcodes (pickup -> Drop 1 -> extra stops) and the
 // total job time (collection arrival to the last planned departure). Used after stops or addresses change.
 async function refreshJobRouteEstimate(conn, tripId, { push = false } = {}) {
@@ -412,6 +418,8 @@ async function refreshJobRouteEstimate(conn, tripId, { push = false } = {}) {
     `SELECT id, stop_type, address, planned_arrival, planned_departure FROM job_stops WHERE trip_id=? ORDER BY stop_order ASC, id ASC`,
     [tripId]
   );
+  const [goodsLines] = await conn.query("SELECT load_point, unload_point FROM job_goods WHERE trip_id=?", [tripId]);
+  markWork(trip, stops, goodsLines);
   const estimate = await estimateAddresses([trip.pickup_address, trip.drop_address, ...stops.map(stop => stop.address)]);
   // Jobs saved without delivery times (e.g. CSV import) get them from the route: leave collection, drive, unload.
   if (!trip.calculated_arrival && estimate) {
@@ -420,7 +428,7 @@ async function refreshJobRouteEstimate(conn, tripId, { push = false } = {}) {
       : trip.planned_departure ? addWallMinutes(dateTimeKey(trip.planned_departure), effectiveLoadingMins(trip)) : null;
     if (start) {
       trip.calculated_arrival = addWallMinutes(start, estimate.firstLegMins);
-      trip.calculated_unload_end = trip.calculated_unload_end || addWallMinutes(trip.calculated_arrival, effectiveUnloadingMins(trip));
+      trip.calculated_unload_end = trip.calculated_unload_end || addWallMinutes(trip.calculated_arrival, workMins(trip, trip.drop_work));
       await conn.query(
         `UPDATE trips SET calculated_arrival=?, calculated_unload_end=COALESCE(calculated_unload_end, ?), eta=COALESCE(eta, ?) WHERE id=?`,
         [trip.calculated_arrival, trip.calculated_unload_end, trip.calculated_arrival, tripId]
@@ -1041,7 +1049,7 @@ exports.listJobs = async (req, res) => {
 
     const jobs = hydratedRows.map(r => {
     const stopsForTrip = stopsByTrip.get(r.id) || [];
-    r = { ...r, ...normalisePlan({ ...r, stops: stopsForTrip }) };
+    r = { ...r, ...normalisePlan({ ...r, drop_work: workAt("drop-1", goodsOfTrips.get(r.id) || []), stops: stopsForTrip }) };
     const statusEventsForTrip = driverStatusEventsByTrip.get(r.id) || [];
     const loadingMins = effectiveLoadingMins(r);
     const unloadingMins = effectiveUnloadingMins(r);
@@ -1568,7 +1576,8 @@ exports.getJobById = async (req, res) => {
     const [stops] = await db.query(
       `SELECT * FROM job_stops WHERE trip_id = ? ORDER BY stop_order ASC`, [id]
     );
-    Object.assign(j, normalisePlan({ ...j, stops }));
+    const [workLines] = await db.query("SELECT load_point, unload_point FROM job_goods WHERE trip_id=?", [id]);
+    Object.assign(j, normalisePlan({ ...j, drop_work: workAt("drop-1", workLines), stops }));
     const [expenses] = await db.query(
       `SELECT e.*, d.full_name
        FROM driver_expenses e
@@ -1817,6 +1826,7 @@ function applyGoods(body) {
   if (error) return { field: "goods", message: error };
   body.stops = stops.map((stop, index) => ({ ...stop, stop_type: stopTypeFromGoods(`stop-${index}`, stop.stop_type, lines) }));
   body.primary_drop_type = !lines.some(line => line.unload_point === "drop-1") && lines.some(line => line.load_point === "drop-1") ? "pickup" : null;
+  markWork(body, body.stops, lines, (_stop, index) => `stop-${index}`);
   body.load_description = goodsText(lines);
   const freight = goodsFreight(lines);
   if (freight != null) body.freight_amount = freight;
@@ -2114,6 +2124,7 @@ exports.updateJob = async (req, res) => {
       if (used) { await conn.rollback(); return res.status(409).json({ message: `"${used.description}" is loaded or unloaded at a stop you removed. Change the goods in Edit Job first.` }); }
       req.body.stops = req.body.stops.map(stop => ({ ...stop, stop_type: stopTypeFromGoods(String(stop.id), stop.stop_type, savedGoods) }));
     }
+    if (!Object.hasOwn(patch, "goods") && Array.isArray(req.body.stops)) markWork(req.body, req.body.stops, savedGoods, (stop, index) => String(stop.id || savedStops[index]?.id));
     const pathChanged = ['pickup_address', 'drop_address'].some(key => Object.hasOwn(patch, key) && patch[key] !== existing[key]) ||
       (Array.isArray(patch.stops) && (patch.stops.length !== savedStops.length || patch.stops.some((s, i) => s.address !== savedStops[i]?.address)));
     const scheduleChanged = pathChanged || ['planned_departure', 'loading_done_time', 'calculated_arrival', 'calculated_unload_end']

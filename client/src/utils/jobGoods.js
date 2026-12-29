@@ -26,6 +26,13 @@ export function amountLabel(lines) {
   return names.length > 34 ? `${names.slice(0, 32)}…` : names || "goods";
 }
 
+// What happens at a place: "load", "unload", "both" or null. Same rule as workAt in backend/utils/jobGoods.js.
+export function workAt(place, lines) {
+  const named = lines.filter(line => line.description.trim());
+  const on = named.some(line => line.load === place), off = named.some(line => line.unload === place);
+  return on && off ? "both" : on ? "load" : off ? "unload" : null;
+}
+
 // The most pallets on the truck at any moment. order: point keys in driving order; keys read with loadOf / unloadOf.
 export function mostPallets(lines, order, loadOf = line => line.load, unloadOf = line => line.unload) {
   let now = 0, most = 0;

@@ -6,11 +6,12 @@ const { logActivity } = require("../utils/auditLogger");
 const { noteToDriver } = require("../utils/driverNotice");
 const { ukNowDateTimeKey } = require("../utils/jobDateTimes");
 const {
-  ensureJobGoodsSchema, goodsFreight, goodsState, goodsText, readGoodsLines, sameName, stopTypeFromGoods
+  ensureJobGoodsSchema, goodsFreight, goodsState, goodsText, readGoodsLines, sameName, stopTypeFromGoods, workAt
 } = require("../utils/jobGoods");
 const { jobHasStarted } = require("../utils/jobHandover");
 const { buildJobPoints } = require("../utils/jobPunctuality");
 const { checkScheduleClashes } = require("../utils/scheduleConflicts");
+const { workMins } = require("../utils/jobPlanning");
 const { extractUkPostcode } = require("../utils/postcodeGeo");
 const { ensureJobCostSchema, matchCustomerByName, refreshJobRouteEstimate } = require("./jobController");
 const { getSettingsMap } = require("./settingsController");
@@ -70,7 +71,7 @@ async function insertStop(conn, job, points, route, { address, after }, type) {
 }
 
 // Saves the new order, the stop types, the load text, the freight and the times, and checks the bookings again.
-async function settleRoute(conn, job, points, route) {
+async function settleRoute(conn, job, points, route, before) {
   const [lines] = await conn.query("SELECT * FROM job_goods WHERE trip_id=? ORDER BY line_no, id", [job.id]);
   const [stops] = await conn.query("SELECT id, stop_type FROM job_stops WHERE trip_id=?", [job.id]);
   for (const [index, item] of route.slice(2).entries()) {
@@ -83,6 +84,15 @@ async function settleRoute(conn, job, points, route) {
   await conn.query(
     "UPDATE trips SET primary_drop_type=?, load_description=?, freight_amount_gbp=COALESCE(?, freight_amount_gbp) WHERE id=?",
     [drop1, goodsText(lines), goodsFreight(lines), job.id]);
+  // A place that now also loads (or unloads) keeps the truck longer; the later stops move back with it.
+  for (const { key } of route.slice(1).filter(item => !item.isNew)) {
+    const point = points.find(item => item.key === key);
+    if (!point || point.kind === "return" || DONE.includes(point.status)) continue;
+    const extra = workMins(job, workAt(key, lines)) - workMins(job, before.length ? workAt(key, before) : "unload");
+    if (extra <= 0) continue;
+    if (key === "drop-1") await conn.query("UPDATE trips SET calculated_unload_end = calculated_unload_end + INTERVAL ? MINUTE WHERE id=?", [extra, job.id]);
+    else await conn.query("UPDATE job_stops SET planned_departure = planned_departure + INTERVAL ? MINUTE WHERE id=?", [extra, key]);
+  }
   await refreshJobRouteEstimate(conn, job.id, { push: true });
   const [[plan]] = await conn.query("SELECT * FROM trips WHERE id=?", [job.id]);
   const clash = await checkScheduleClashes(conn, { driver: job.driver_id, vehicle: job.vehicle_id, trailer: job.trailer_id }, { ...plan, from_now: jobHasStarted(job) }, job.id);
@@ -145,7 +155,7 @@ exports.addGoods = (req, res) => changeJob(req, res, async (conn, { job, stops, 
     load_point: loadKey, unload_point: unloadKey, price_gbp: line.price_gbp,
     client_name: client, customer_id: client ? await matchCustomerByName(conn, client) : null
   }]);
-  const { miles } = await settleRoute(conn, job, points, route);
+  const { miles } = await settleRoute(conn, job, points, route, lines);
   const addressOf = (place, key) => place?.address?.trim() || point(key)?.label || "";
   const notice = await noteToDriver(conn, {
     driverId: job.driver_id, tripId: job.id,
@@ -182,7 +192,7 @@ exports.decideGoods = (req, res) => changeJob(req, res, async (conn, { job, stop
         const yard = String((await getSettingsMap()).company_yard_address || "").trim() || job.pickup_address || job.origin_hub;
         const [saved] = await conn.query("INSERT INTO job_stops (trip_id, stop_order, stop_type, address) VALUES (?, ?, 'return', ?)", [job.id, stops.length + 1, yard]);
         route.push({ key: String(saved.insertId) });
-        await settleRoute(conn, job, [...points, { key: String(saved.insertId), kind: "return" }], route);
+        await settleRoute(conn, job, [...points, { key: String(saved.insertId), kind: "return" }], route, lines);
       }
       notice = await noteToDriver(conn, { driverId: job.driver_id, tripId: job.id, body: `${job.trip_code}: bring "${line.description}" (refused at ${from}) back to the yard.` });
     }
@@ -196,7 +206,7 @@ exports.decideGoods = (req, res) => changeJob(req, res, async (conn, { job, stop
   const key = place ? await insertStop(conn, job, points, route, place, "delivery") : target.key;
   if (route.findIndex(item => item.key === key) <= route.findIndex(item => item.key === line.unload_point)) throw new Refused(400, "Choose a stop after the one that refused the goods.", "unload_at");
   await conn.query("UPDATE job_goods SET refused_point=unload_point, unload_point=?, resolution=NULL, resolution_note=?, resolved_at=? WHERE id=?", [key, `Refused at ${from}, delivering again`, ukNowDateTimeKey(), line.id]);
-  await settleRoute(conn, job, points, route);
+  await settleRoute(conn, job, points, route, lines);
   const notice = await noteToDriver(conn, {
     driverId: job.driver_id, tripId: job.id, body: `${job.trip_code}: deliver "${line.description}" (refused at ${from}) to ${place ? String(place.address).trim() : target.label}. Please check your updated route.`
   });

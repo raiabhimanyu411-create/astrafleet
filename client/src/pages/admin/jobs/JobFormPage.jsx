@@ -5,9 +5,9 @@ import { withComplianceOverride } from "../../../utils/complianceOverride";
 import { getSettings } from "../../../api/settingsApi";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import "./JobFormPage.css";
-import { fillStopTimes, plannedJobEnd, ukAddMinutes, ukInstant, ukMinutes, ukNow, formatUkWall } from '../../../utils/ukJobTime';
+import { fillStopTimes, plannedJobEnd, ukAddMinutes, ukInstant, ukMinutes, ukNow, formatUkWall, workMins } from '../../../utils/ukJobTime';
 import { estimateJobCost } from "../../../utils/jobCost";
-import { amountsOf } from "../../../utils/jobGoods";
+import { amountsOf, workAt } from "../../../utils/jobGoods";
 import { GoodsEditor, GoodsTags, newGoodsLine } from "./GoodsEditor";
 import { FormField } from "../../../components/FormField";
 import { FormErrorSummary } from "../../../components/FormErrorSummary";
@@ -443,9 +443,13 @@ export function JobFormPage() {
     return addressLines(selectedCustomer.saved_drop_addresses);
   }, [selectedCustomer]);
 
-  const validStops = stops.filter(s => s.address.trim());
+  const validStops = stops.filter(s => s.address.trim()).map(stop => ({ ...stop, work: workAt(stop.uid, goods) }));
+  const dropWork = workAt("drop-1", goods);
   const loadingMins = nonNegative(ukMinutes(fields.planned_departure, fields.loading_done_time)) ?? Number(fields.loading_duration_mins || 90);
-  const unloadingMins = nonNegative(ukMinutes(fields.delivery_arrival_time, fields.delivery_departure_time)) ?? Number(fields.unloading_duration_mins || 90);
+  // Typed times at Stop 1 give the unloading minutes, except where goods are loaded there too.
+  const typedUnloading = ["both", "load"].includes(dropWork) ? null : nonNegative(ukMinutes(fields.delivery_arrival_time, fields.delivery_departure_time));
+  const unloadingMins = typedUnloading ?? Number(fields.unloading_duration_mins || 90);
+  const dropMins = workMins(dropWork, unloadingMins, loadingMins);
   // Without a collection departure time the truck leaves once loading is done, so loading time is added.
   const routeStartTime = fields.loading_done_time || (fields.planned_departure ? ukAddMinutes(fields.planned_departure, loadingMins) : "");
   const firstLegMins = routeEstimate?.firstLegMins ?? (!validStops.length ? (routeEstimate?.durationMins ?? (selectedRoute ? Number(selectedRoute.standard_eta_hours) * 60 : null)) : null);
@@ -455,8 +459,8 @@ export function JobFormPage() {
   const distanceMiles = routeEstimate?.distanceMiles || (selectedRoute ? selectedRoute.distance_km * 0.621371 : null);
 
   const timingCalc = useMemo(
-    () => calcTiming(fields.loading_done_time, firstLegMins, loadingMins, unloadingMins),
-    [fields.loading_done_time, firstLegMins, loadingMins, unloadingMins]
+    () => calcTiming(fields.loading_done_time, firstLegMins, loadingMins, dropMins),
+    [fields.loading_done_time, firstLegMins, loadingMins, dropMins]
   );
   const manualDeliveryMins = ukMinutes(fields.delivery_arrival_time, fields.delivery_departure_time);
   const hasManualDeliveryTimes = manualDeliveryMins != null && manualDeliveryMins >= 0;
@@ -468,15 +472,15 @@ export function JobFormPage() {
   // Delivery departure when left blank: the delivery arrival the user typed plus unloading time; only
   // without a typed arrival does it come from the route estimate. Used for the total, the summary and the save.
   const deliveryDepartureAuto = fields.delivery_departure_time
-    || (fields.delivery_arrival_time ? ukAddMinutes(fields.delivery_arrival_time, unloadingMins) : '')
+    || (fields.delivery_arrival_time ? ukAddMinutes(fields.delivery_arrival_time, dropMins) : '')
     || (timingCalc?.unloadEnd ? ukNow(timingCalc.unloadEnd) : '');
   const timedStop = stop => timedStops.find(item => item.uid === stop.uid);
-  const timedStops = fillStopTimes(validStops, deliveryDepartureAuto, routeEstimate?.legs, unloadingMins);
-  const lastDeparture = plannedJobEnd(timedStops, deliveryDepartureAuto, unloadingMins);
+  const timedStops = fillStopTimes(validStops, deliveryDepartureAuto, routeEstimate?.legs, unloadingMins, loadingMins);
+  const lastDeparture = plannedJobEnd(timedStops, deliveryDepartureAuto, unloadingMins, loadingMins);
   const estimatedTotalMins = ukMinutes(fields.planned_departure, lastDeparture);
 
   // Same fallback as the saved job: travel + loading + unloading when the schedule is not complete yet.
-  const fallbackTotalMins = estimatedTravelMins != null ? loadingMins + estimatedTravelMins + unloadingMins : null;
+  const fallbackTotalMins = estimatedTravelMins != null ? loadingMins + estimatedTravelMins + dropMins : null;
   const selectedVehicleMpg = (formData?.vehicles || []).find(v => String(v.id) === String(fields.vehicle_id))?.fuel_mpg ?? null;
   const costCalc = useMemo(
     () => estimateJobCost({
@@ -536,13 +540,22 @@ export function JobFormPage() {
   }, [readyToCalculate, addressKey]);
 
   // Typed times stay when the route is calculated; this empties them, so the suggested ones are used.
-  const typedTimes = Boolean(fields.delivery_arrival_time || fields.delivery_departure_time || stops.some(stop => stop.planned_arrival || stop.planned_departure));
+  const plainUnloading = Number(fields.unloading_duration_mins || 90);
+  const suggestedDeparture = etaPreview ? ukAddMinutes(etaPreview, workMins(dropWork, plainUnloading, loadingMins)) : "";
+  const suggestedStops = etaPreview && routeEstimate?.legs
+    ? fillStopTimes(validStops.map(stop => ({ ...stop, planned_arrival: "", planned_departure: "" })), suggestedDeparture, routeEstimate.legs, plainUnloading, loadingMins) : [];
+  const differs = (typed, suggested) => Boolean(typed && suggested && typed !== suggested);
+  const timesDiffer = Boolean(etaPreview) && (differs(fields.delivery_arrival_time, etaPreview) || differs(fields.delivery_departure_time, suggestedDeparture)
+    || suggestedStops.some((stop, index) => differs(validStops[index].planned_arrival, stop.planned_arrival) || differs(validStops[index].planned_departure, stop.planned_departure)));
   function suggestTimes() {
-    const arrival = etaPreview, departure = arrival ? ukAddMinutes(arrival, Number(fields.unloading_duration_mins || 90)) : "";
-    setFields(prev => ({ ...prev, delivery_arrival_time: arrival, delivery_departure_time: departure }));
-    setStops(prev => fillStopTimes(prev.map(stop => ({ ...stop, planned_arrival: "", planned_departure: "" })), departure, routeEstimate?.legs, Number(fields.unloading_duration_mins || 90))
-      .map(({ planned_arrival, planned_departure, ...stop }) => ({ ...stop, planned_arrival, planned_departure })));
+    setFields(prev => ({ ...prev, delivery_arrival_time: etaPreview, delivery_departure_time: suggestedDeparture }));
+    setStops(prev => prev.map(stop => {
+      const next = suggestedStops.find(item => item.uid === stop.uid);
+      return next ? { ...stop, planned_arrival: next.planned_arrival, planned_departure: next.planned_departure } : stop;
+    }));
   }
+  // The last delivery is the last stop that is not the way home.
+  const lastDelivery = timedStops.filter(stop => !isReturn(stop)).at(-1)?.planned_arrival || "";
 
   async function saveClosed(e) {
     e.preventDefault();
@@ -597,14 +610,14 @@ export function JobFormPage() {
     const submitDistanceMiles = submitRouteEstimate?.distanceMiles || distanceMiles;
     const submitTravelMins = submitRouteEstimate?.durationMins || estimatedTravelMins;
     const submitTimingCalc = submitRouteEstimate && fields.loading_done_time
-      ? calcTiming(fields.loading_done_time, submitRouteEstimate.firstLegMins ?? (!validStops.length ? submitTravelMins : null), loadingMins, unloadingMins)
+      ? calcTiming(fields.loading_done_time, submitRouteEstimate.firstLegMins ?? (!validStops.length ? submitTravelMins : null), loadingMins, dropMins)
       : timingCalc;
     const submitTotalMins = estimatedTotalMins;
     const calcArrivalStr = fields.delivery_arrival_time || (submitTimingCalc?.arrival
       ? ukNow(submitTimingCalc.arrival)
       : null);
     const calcUnloadEndStr = fields.delivery_departure_time
-      || (fields.delivery_arrival_time ? ukAddMinutes(fields.delivery_arrival_time, unloadingMins) : null)
+      || (fields.delivery_arrival_time ? ukAddMinutes(fields.delivery_arrival_time, dropMins) : null)
       || (submitTimingCalc?.unloadEnd ? ukNow(submitTimingCalc.unloadEnd) : null);
 
     const payload = {
@@ -811,10 +824,15 @@ export function JobFormPage() {
               <div className="job-form-distance">
                 <span>Distance <strong>{distanceMiles ? `${Math.round(distanceMiles * 10) / 10} mi` : estimateBusy ? "Working out…" : "—"}</strong></span>
                 <span>ETA <strong>{estimatedTravelMins ? `${fmtMins(estimatedTravelMins)} travel${routeEstimate?.breakMins ? ` (incl. ${routeEstimate.breakMins} min driver break)` : ""}` : "—"}</strong></span>
-                <span>Suggested delivery <strong>{etaPreview ? formatUkWall(etaPreview) : "—"}</strong></span>
+                {lastDelivery ? (
+                  <>
+                    <span>First delivery <strong>{etaPreview ? formatUkWall(etaPreview) : "—"}</strong></span>
+                    <span>Last delivery <strong>{formatUkWall(lastDelivery)}</strong></span>
+                  </>
+                ) : <span>Suggested delivery <strong>{etaPreview ? formatUkWall(etaPreview) : "—"}</strong></span>}
                 {routeEstimate?.pickupPostcode && <span className="job-form-postcodes">{[routeEstimate.pickupPostcode, routeEstimate.dropPostcode, ...(routeEstimate.stopPostcodes || [])].filter(Boolean).join(" → ")}</span>}
                 <span className="job-form-distance-actions">
-                  {routeEstimate && etaPreview && typedTimes && fields.delivery_arrival_time !== etaPreview && (
+                  {timesDiffer && (
                     <button className="header-action-button" type="button" onClick={suggestTimes}>Use suggested times</button>
                   )}
                   <button className="header-action-button" type="button" disabled={estimateBusy} onClick={calculateRouteEstimate}>{estimateBusy ? "Calculating…" : validStops.length > 0 ? "Calculate with stops" : "Calculate"}</button>

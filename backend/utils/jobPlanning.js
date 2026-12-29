@@ -18,19 +18,27 @@ function validateSchedule(body) {
   return '';
 }
 
-// Minutes spent at an extra stop when its times are blank: the job's unloading time; none on the way back or at a waypoint.
+// Minutes at a place where goods are loaded, unloaded, or both one after the other (work: see workAt in jobGoods.js).
+// Without goods lines for the place it is the job's unloading time.
+function workMins(body, work) {
+  const unloading = Number(body.unloading_duration_mins ?? 90), loading = Number(body.loading_duration_mins ?? 90);
+  return work === 'both' ? unloading + loading : work === 'load' ? loading : unloading;
+}
+
+// Minutes spent at an extra stop when its times are blank; none on the way back or at a waypoint.
 // The job form counts the same way (plannedJobEnd in client/src/utils/ukJobTime.js).
 function stopDwellMins(body, index) {
   const stop = body.stops[index];
   if (['return', 'waypoint'].includes(stop.stop_type)) return 0;
+  if (stop.work) return workMins(body, stop.work);
   const pickup = extractUkPostcode(body.pickup_address);
   if (index === body.stops.length - 1 && stop.stop_type !== 'pickup' && pickup && extractUkPostcode(stop.address) === pickup) return 0;
-  return Number(body.unloading_duration_mins ?? 90);
+  return workMins(body, null);
 }
 
 // When the whole job is over: the last departure. A stop without times still takes its unloading time.
 function plannedJobEnd(body) {
-  let end = body.calculated_unload_end || (body.calculated_arrival ? addWallMinutes(dateTimeKey(body.calculated_arrival), Number(body.unloading_duration_mins ?? 90)) : null);
+  let end = body.calculated_unload_end || (body.calculated_arrival ? addWallMinutes(dateTimeKey(body.calculated_arrival), workMins(body, body.drop_work)) : null);
   for (const [index, stop] of (body.stops || []).entries()) {
     if (stop.planned_departure) end = stop.planned_departure;
     else if (stop.planned_arrival) end = addWallMinutes(dateTimeKey(stop.planned_arrival), stopDwellMins(body, index));
@@ -68,8 +76,9 @@ function normalisePlan(body) {
   const loading = wallMinutesBetween(body.planned_departure, body.loading_done_time);
   const unloading = wallMinutesBetween(body.calculated_arrival, body.calculated_unload_end);
   if (loading !== null && loading >= 0) result.loading_duration_mins = loading;
-  if (unloading !== null && unloading >= 0) result.unloading_duration_mins = unloading;
-  const total = wallMinutesBetween(body.planned_departure, plannedJobEnd({ ...body, stops: body.stops || [], unloading_duration_mins: result.unloading_duration_mins ?? body.unloading_duration_mins }));
+  // Where goods are also loaded at Drop 1, its times say nothing about unloading alone: the typed minutes stay.
+  if (unloading !== null && unloading >= 0 && !['both', 'load'].includes(body.drop_work)) result.unloading_duration_mins = unloading;
+  const total = wallMinutesBetween(body.planned_departure, plannedJobEnd({ ...body, stops: body.stops || [], loading_duration_mins: result.loading_duration_mins ?? body.loading_duration_mins, unloading_duration_mins: result.unloading_duration_mins ?? body.unloading_duration_mins }));
   // Never carry a stale total after a date or stop edit.
   result.total_job_duration_mins = total !== null && total >= 0 ? total : null;
   return result;
@@ -78,4 +87,4 @@ function normalisePlan(body) {
 function mergeJobUpdate(existing, patch, stops) {
   return { ...existing, freight_amount: existing.freight_amount_gbp, stops, ...patch };
 }
-module.exports = { fillStopTimes, plannedJobEnd, validateSchedule, normalisePlan, mergeJobUpdate };
+module.exports = { fillStopTimes, plannedJobEnd, validateSchedule, normalisePlan, mergeJobUpdate, workMins };
