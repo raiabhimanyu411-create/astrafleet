@@ -1,7 +1,8 @@
 // Can this driver / truck / trailer take this job? Forward planning rule (Dec 2026):
 //   A driver, truck or trailer may hold several open jobs, as long as their time windows do not overlap.
 //   Window of a job = planned collection time → planned unload end (calculated_unload_end), falling back to
-//   the ETA, then collection + total job duration, then collection + 8 hours.
+//   the ETA, then collection + total job duration, then collection + 8 hours. With more stops after Drop 1 the
+//   job ends at the last of them, so the driver and truck stay booked until then.
 //   A job that is loading or on the road holds its resources until it is actually finished: its window
 //   runs until its planned end or now, whichever is later, so a late running job still blocks the next one.
 //   A job with no collection time cannot be checked against others, so any other open job counts as a clash.
@@ -9,8 +10,11 @@
 const OPEN = "('planned','loading','active')";
 const DEFAULT_WINDOW_MINS = 480;
 
-const END_SQL = `COALESCE(t.calculated_unload_end, t.eta,
+const DROP1_END_SQL = `COALESCE(t.calculated_unload_end, t.eta,
   DATE_ADD(t.planned_departure, INTERVAL COALESCE(t.total_job_duration_mins, ${DEFAULT_WINDOW_MINS}) MINUTE))`;
+const END_SQL = `GREATEST(${DROP1_END_SQL},
+  COALESCE(DATE_ADD(t.planned_departure, INTERVAL t.total_job_duration_mins MINUTE), ${DROP1_END_SQL}),
+  COALESCE((SELECT MAX(COALESCE(js.planned_departure, js.planned_arrival)) FROM job_stops js WHERE js.trip_id = t.id), ${DROP1_END_SQL}))`;
 const HELD_UNTIL_SQL = `IF(t.dispatch_status IN ('loading','active'), GREATEST(${END_SQL}, NOW()), ${END_SQL})`;
 
 const FIELDS = { driver: "driver_id", vehicle: "vehicle_id", trailer: "trailer_id" };
@@ -46,8 +50,10 @@ function display(key) {
 function jobWindow(plan = {}) {
   const start = toKey(plan.planned_departure);
   if (!start) return null;
-  const end = toKey(plan.calculated_unload_end) || toKey(plan.eta)
-    || addMinutes(start, Number(plan.total_job_duration_mins) > 0 ? Number(plan.total_job_duration_mins) : DEFAULT_WINDOW_MINS);
+  const total = Number(plan.total_job_duration_mins) > 0 ? addMinutes(start, Number(plan.total_job_duration_mins)) : null;
+  const stops = (plan.stops || []).map(stop => toKey(stop.planned_departure) || toKey(stop.planned_arrival));
+  const drop1 = toKey(plan.calculated_unload_end) || toKey(plan.eta) || total || addMinutes(start, DEFAULT_WINDOW_MINS);
+  const end = [drop1, total, ...stops].filter(Boolean).sort().pop();
   return { start, end: end > start ? end : addMinutes(start, DEFAULT_WINDOW_MINS) };
 }
 
@@ -84,7 +90,17 @@ function clashMessage(kind, clash) {
 // Checks every resource given; returns { status, body } for the first clash, or null when all are free.
 // resources: { driver: id, vehicle: id, trailer: id } (missing / null ones are skipped).
 async function checkScheduleClashes(conn, resources, plan, excludeJobId = 0) {
-  const window = jobWindow(plan);
+  let { stops } = plan;
+  if (!stops && excludeJobId && Object.values(resources).some(Boolean)) {
+    [stops] = await conn.query("SELECT planned_arrival, planned_departure FROM job_stops WHERE trip_id = ?", [excludeJobId]);
+  }
+  const window = jobWindow({ ...plan, stops });
+  // A job already on the road needs its new driver or truck from now on, and at least for the next hour.
+  if (window && plan.from_now) {
+    const now = toKey(new Date());
+    window.start = now;
+    if (window.end <= now) window.end = addMinutes(now, 60);
+  }
   for (const kind of ["driver", "vehicle", "trailer"]) {
     const clash = await findClash(conn, kind, resources[kind], window, excludeJobId);
     if (clash) {

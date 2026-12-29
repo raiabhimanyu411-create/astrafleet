@@ -16,6 +16,11 @@ const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const { jobEventTime, tapTimeKey } = require("../utils/driverEventTime");
 const { normalizePhone, normalizePersonName } = require("../utils/ukContact");
 const { buildJobPoints } = require("../utils/jobPunctuality");
+const { describeRoute, isReturnStop } = require("../utils/jobRoute");
+const { ensureJobGoodsSchema, goodsByTrip, goodsForDriver, handoversByTrip } = require("../utils/jobGoods");
+const { settleJob } = require("../utils/jobSettle");
+const { settingNumber } = require("./settingsController");
+const { checkScheduleClashes } = require("../utils/scheduleConflicts");
 
 // Valid phone numbers only (saved as "07911 123456"); "amrik singh" / "TADEUSZ NOWAK" are tidied.
 function tidyDriverContact(body, keys) {
@@ -378,6 +383,7 @@ async function ensureDriverOpsSchema() {
   await addColumnIfMissing("job_stops", "planned_departure", "DATETIME DEFAULT NULL");
   await addColumnIfMissing("job_stops", "actual_departure", "DATETIME DEFAULT NULL");
 
+  await ensureJobGoodsSchema();
   driverOpsSchemaReady = true;
 }
 
@@ -445,7 +451,7 @@ async function getDriverFromSession(req) {
   return driver;
 }
 
-function mapDriverJob(row, stops = []) {
+function mapDriverJob(row, stops = [], goods = [], handover = null) {
   const status = !row.driver_job_status || row.driver_job_status === "offered" ? "accepted" : row.driver_job_status;
   const primaryDropStatus = row.primary_drop_status || (status === "delivered" ? "completed" : "pending");
   const pickup = row.pickup_address || row.origin_hub || "Pickup TBD";
@@ -460,10 +466,14 @@ function mapDriverJob(row, stops = []) {
   const jobIsAtDrop = ["arrived_drop", "delivered"].includes(status);
   const primaryDropSkipped = primaryDropStatus === "skipped";
   const primaryDropDone = primaryDropSkipped || primaryDropStatus === "completed" || status === "delivered";
-  const nextDeliveryStopIndex = stops.findIndex(stop => !isReturnStop(stop, pickupPostcode, lastStopId) && !["completed", "skipped"].includes(stop.status));
-  const displayStatusLabel = status === "arrived_drop" && primaryDropDone && nextDeliveryStopIndex >= 0
-    ? `Going to Drop ${nextDeliveryStopIndex + 2}`
-    : driverStatusLabel[status] || status;
+  const route = describeRoute(row, stops);
+  const nextOpen = route.find(point => point.stop && point.kind !== "return" && !["completed", "skipped"].includes(point.stop.status));
+  const displayStatusLabel = status === "arrived_drop" && primaryDropDone && nextOpen
+    ? `Going to ${nextOpen.label}`
+    : status === "arrived_drop" && !primaryDropDone && route[1].kind === "load" ? `At ${route[1].label}` : driverStatusLabel[status] || status;
+  // What the driver does at a point: goods to unload and load there, and whether a proof of delivery is needed.
+  // Apps from before goods lines ignore these fields and ask for a proof everywhere, which is still accepted.
+  const work = (key, kind) => ({ kind, needsPod: kind === "drop", goods: goodsForDriver(goods, key) });
   // "arrival" / "departure" show the actual time, or the planned one when there is none yet; older apps read them.
   // The planned* / actual* fields keep the two apart (null when not known), so the app can show both.
   const pointTimes = buildJobPoints(row, stops).map(point => ({
@@ -476,6 +486,7 @@ function mapDriverJob(row, stops = []) {
     {
       id: "pickup",
       type: "pickup",
+      ...work("pickup", "pickup"),
       label: "Pickup",
       address: pickup,
       arrival: fmtDateTime(row.pickup_arrived_at || row.planned_departure),
@@ -489,7 +500,8 @@ function mapDriverJob(row, stops = []) {
     {
       id: "drop-1",
       type: "drop",
-      label: "Drop 1",
+      ...work("drop-1", route[1].kind),
+      label: route[1].label,
       address: drop,
       arrival: fmtDateTime(row.primary_drop_arrived_at || row.calculated_arrival || row.eta),
       departure: fmtDateTime(row.primary_drop_departed_at || (primaryDropDone ? row.primary_drop_completed_at || row.calculated_unload_end : row.calculated_unload_end)),
@@ -500,11 +512,12 @@ function mapDriverJob(row, stops = []) {
       contactPhone: customerPhone,
       notes: row.dispatcher_notes || row.special_instructions || "—"
     },
-    ...stops.map((stop, index) => ({
+    ...route.slice(2).map(({ stop, kind, key, label }) => ({
       id: stop.id,
       stopId: stop.id,
-      type: isReturnStop(stop, pickupPostcode, lastStopId) ? "return" : "drop",
-      label: isReturnStop(stop, pickupPostcode, lastStopId) ? "Return point" : `Drop ${index + 2}`,
+      type: kind === "return" ? "return" : "drop",
+      ...work(key, kind),
+      label,
       address: stop.address || "—",
       arrival: fmtDateTime(stop.actual_arrival || stop.planned_arrival),
       departure: fmtDateTime(stop.actual_departure || stop.planned_departure),
@@ -558,6 +571,8 @@ function mapDriverJob(row, stops = []) {
     podStatus: row.pod_status,
     // Tells the driver app it can send a POD, or a failure, for each drop separately.
     perDropPod: true,
+    // The trip was handed to this driver after it started: where to meet and what they take over.
+    handover: handover ? { id: handover.id, meetingPlace: handover.meeting_place || "", at: fmtDateTime(handover.created_at) } : null,
     deliveryNotes: row.delivery_notes || "",
     routePoints,
     stops: stops.map((stop, index) => ({
@@ -593,9 +608,13 @@ function extractPostcode(value) {
   return match ? match[1].replace(/\s+/g, "") : "";
 }
 
-function isReturnStop(stop, pickupPostcode, lastStopId) {
-  if (!stop || !pickupPostcode || stop.id !== lastStopId) return false;
-  return extractPostcode(stop.address) === pickupPostcode;
+// Every point after the collection that the driver has to deal with, numbered like the office screens.
+// The way back to the yard is not one of them.
+async function loadDrops(conn, job) {
+  const [stops] = await conn.query(`SELECT id, stop_type, address, status, actual_arrival FROM job_stops WHERE trip_id=? ORDER BY stop_order ASC`, [job.id]);
+  return describeRoute(job, stops).slice(1).filter(point => point.kind !== "return").map(({ key, kind, label, stop }) => stop
+    ? { key, kind, label, stopId: stop.id, status: stop.status, arrivedAt: stop.actual_arrival }
+    : { key, kind, label, status: job.primary_drop_status || "pending", arrivedAt: job.primary_drop_arrived_at });
 }
 
 function combineEtaDateAndTime(value, job) {
@@ -637,7 +656,10 @@ async function getDriverJobs(driverId) {
     stopsByTrip.set(stop.trip_id, list);
   }
 
-  return rows.map((row) => mapDriverJob(row, stopsByTrip.get(row.id) || []));
+  const goods = await goodsByTrip(db, tripIds);
+  const handovers = await handoversByTrip(db, tripIds);
+  const waiting = row => (handovers.get(Number(row.id)) || []).filter(item => !item.accepted_at && Number(item.to_driver_id) === Number(driverId)).pop();
+  return rows.map((row) => mapDriverJob(row, stopsByTrip.get(row.id) || [], goods.get(Number(row.id)) || [], waiting(row)));
 }
 
 // GET /api/drivers/me/panel?userId=:userId
@@ -946,11 +968,11 @@ exports.submitMyProofOfDelivery = async (req, res) => {
     }
     const pickupPostcode = extractPostcode(job.pickup_address || job.origin_hub);
     const [[lastStop]] = await db.query(
-      `SELECT id, address FROM job_stops WHERE trip_id=? ORDER BY stop_order DESC LIMIT 1`,
+      `SELECT id, address, stop_type FROM job_stops WHERE trip_id=? ORDER BY stop_order DESC LIMIT 1`,
       [jobId]
     );
     const [openStops] = await db.query(
-      `SELECT id, address FROM job_stops
+      `SELECT id, address, stop_type FROM job_stops
        WHERE trip_id=? AND status NOT IN ('completed','skipped')
        ORDER BY stop_order ASC`,
       [jobId]
@@ -1072,7 +1094,10 @@ exports.createMyExpense = async (req, res) => {
     const { tripId, expenseType, amount, fuelLitres, notes, receiptData } = req.body;
     const allowedCategory = ["fuel", "toll", "parking", "repair", "meal", "other"].includes(expenseType) ? expenseType : "other";
     const fuelLitresValue = Number(fuelLitres);
-    const amountValue = allowedCategory === "fuel" ? 0 : Number(amount);
+    // Fuel: what the receipt says when the driver typed it, otherwise litres at the Fuel price from Settings.
+    const typedAmount = Number(amount);
+    const fuelPriced = allowedCategory === "fuel" && !(Number.isFinite(typedAmount) && typedAmount > 0);
+    const amountValue = fuelPriced ? Math.round(fuelLitresValue * settingNumber("fuel_price_per_litre") * 100) / 100 : typedAmount;
     if (allowedCategory === "fuel" && (!Number.isFinite(fuelLitresValue) || fuelLitresValue <= 0)) {
       return res.status(400).json({ message: "Fuel litres are required." });
     }
@@ -1088,7 +1113,7 @@ exports.createMyExpense = async (req, res) => {
     if (receiptProblem) return res.status(400).json({ field: "receiptData", message: receiptProblem });
 
     const finalNotes = allowedCategory === "fuel"
-      ? [`Fuel litres: ${fuelLitresValue}`, notes || ""].filter(Boolean).join(". ")
+      ? [`Fuel litres: ${fuelLitresValue}`, fuelPriced ? `Priced at £${settingNumber("fuel_price_per_litre")} per litre from Settings` : "", notes || ""].filter(Boolean).join(". ")
       : notes || null;
 
     const [result] = await db.query(
@@ -1100,7 +1125,7 @@ exports.createMyExpense = async (req, res) => {
     await createControlRoomAlert({
       title: `Driver expense submitted`,
       description: allowedCategory === "fuel"
-        ? `${driver.full_name} submitted fuel entry for ${fuelLitresValue} litres.`
+        ? `${driver.full_name} submitted fuel entry for ${fuelLitresValue} litres (£${amountValue.toFixed(2)}${fuelPriced ? ", at the Settings price" : ""}).`
         : `${driver.full_name} submitted ${allowedCategory} expense for £${amountValue.toFixed(2)}.`,
       severity: "medium",
       driverId: driver.id,
@@ -1339,7 +1364,7 @@ exports.updatePrimaryDropStatus = async (req, res) => {
     if (!allowedStatuses.has(status)) return res.status(400).json({ message: "Invalid Drop 1 status." });
 
     const [[job]] = await db.query(
-      `SELECT t.id, t.driver_job_status, t.dispatch_status, t.primary_drop_status, t.pickup_address, r.origin_hub
+      `SELECT t.id, t.driver_job_status, t.dispatch_status, t.primary_drop_status, t.primary_drop_arrived_at, t.primary_drop_type, t.vehicle_id, t.trailer_id, t.pickup_address, r.origin_hub
        FROM trips t
        LEFT JOIN routes r ON r.id = t.route_id
        WHERE t.id=? AND t.driver_id=? AND t.deleted_at IS NULL`,
@@ -1354,11 +1379,11 @@ exports.updatePrimaryDropStatus = async (req, res) => {
     if (status === 'completed' && !['arrived','completed'].includes(job.primary_drop_status)) return res.status(409).json({ message: 'Record arrival before completing the drop.' });
     const pickupPostcode = extractPostcode(job.pickup_address || job.origin_hub);
     const [[lastStop]] = await db.query(
-      `SELECT id, address FROM job_stops WHERE trip_id=? ORDER BY stop_order DESC LIMIT 1`,
+      `SELECT id, address, stop_type FROM job_stops WHERE trip_id=? ORDER BY stop_order DESC LIMIT 1`,
       [jobId]
     );
     const [openStops] = await db.query(
-      `SELECT id, address FROM job_stops
+      `SELECT id, address, stop_type FROM job_stops
        WHERE trip_id=? AND status NOT IN ('completed','skipped')
        ORDER BY stop_order ASC`,
       [jobId]
@@ -1366,6 +1391,7 @@ exports.updatePrimaryDropStatus = async (req, res) => {
     const remainingDeliveryStops = openStops.filter(stop => !isReturnStop(stop, pickupPostcode, lastStop?.id || null));
     const nextDriverStatus = status === "completed" && remainingDeliveryStops.length > 0 ? "in_transit" : "arrived_drop";
 
+    const [point] = await loadDrops(db, job);
     const statusAt = await jobEventTime(db, req, job.id);
     await db.query(
       `UPDATE trips
@@ -1382,7 +1408,7 @@ exports.updatePrimaryDropStatus = async (req, res) => {
       await db.query(
         `INSERT INTO driver_job_status_events (trip_id, driver_id, status, reason, source, created_at)
          VALUES (?, ?, ?, ?, 'driver', ?)`,
-        [jobId, driver.id, nextDriverStatus, status === "completed" ? "Drop 1 completed; moving to next drop." : "Driver arrived at Drop 1.", statusAt]
+        [jobId, driver.id, nextDriverStatus, status === "completed" ? `${point.label} completed; moving to next drop.` : `Driver arrived at ${point.label}.`, statusAt]
       );
     }
 
@@ -1391,9 +1417,9 @@ exports.updatePrimaryDropStatus = async (req, res) => {
     res.json({
       message: status === "completed"
         ? remainingDeliveryStops.length > 0
-          ? "Drop 1 completed. Continue to the next drop."
-          : "Drop 1 completed. Submit POD to finish the job."
-        : "Drop 1 marked arrived.",
+          ? `${point.label} completed. Continue to the next stop.`
+          : `${point.label} completed. Submit POD to finish the job.`
+        : `${point.label} marked arrived.`,
       status,
       driverJobStatus: nextDriverStatus
     });
@@ -1401,6 +1427,21 @@ exports.updatePrimaryDropStatus = async (req, res) => {
     res.status(500).json({ message: "Drop 1 status update error", error: err.message });
   }
 };
+
+async function closeAfterLastPoint(conn, job, stopId, driverId, at) {
+  const [[trip]] = await conn.query(
+    `SELECT t.id, t.primary_drop_type, t.primary_drop_status, t.primary_drop_arrived_at, t.pickup_address, r.origin_hub
+     FROM trips t LEFT JOIN routes r ON r.id = t.route_id WHERE t.id=?`, [job.id]);
+  const points = await loadDrops(conn, trip);
+  const last = points.find(point => point.key === String(stopId));
+  if (!last || last.kind === "drop") return;
+  let outcomes = [];
+  try { [outcomes] = await conn.query(`SELECT drop_key FROM job_drop_outcomes WHERE trip_id=?`, [job.id]); }
+  catch (error) { if (error.code !== "ER_NO_SUCH_TABLE") throw error; }
+  const keys = new Set(outcomes.map(row => String(row.drop_key)));
+  if (!points.filter(point => point.kind === "drop").every(point => keys.has(point.key))) return;
+  await settleJob(conn, job, points, { driverId, at });
+}
 
 // PATCH /api/drivers/me/jobs/:jobId/stops/:stopId/status
 exports.updateJobStopStatus = async (req, res) => {
@@ -1417,7 +1458,7 @@ exports.updateJobStopStatus = async (req, res) => {
     if (!allowedStatuses.has(status)) return res.status(400).json({ message: "Invalid stop status." });
 
     const [[stop]] = await db.query(
-      `SELECT js.id, js.status, js.address, js.trip_id, js.stop_order, t.trip_code, t.vehicle_id, t.dispatch_status, t.primary_drop_status
+      `SELECT js.id, js.status, js.address, js.trip_id, js.stop_order, t.trip_code, t.vehicle_id, t.trailer_id, t.dispatch_status, t.primary_drop_status, t.driver_job_status
        FROM job_stops js
        INNER JOIN trips t ON t.id = js.trip_id
        WHERE js.id=? AND js.trip_id=? AND t.driver_id=? AND t.deleted_at IS NULL`,
@@ -1452,11 +1493,11 @@ exports.updateJobStopStatus = async (req, res) => {
       );
       const pickupPostcode = extractPostcode(trip?.pickup_address || trip?.origin_hub);
       const [[lastStop]] = await db.query(
-        `SELECT id, address FROM job_stops WHERE trip_id=? ORDER BY stop_order DESC LIMIT 1`,
+        `SELECT id, address, stop_type FROM job_stops WHERE trip_id=? ORDER BY stop_order DESC LIMIT 1`,
         [jobId]
       );
       const [openStops] = await db.query(
-        `SELECT id, address FROM job_stops
+        `SELECT id, address, stop_type FROM job_stops
          WHERE trip_id=? AND status NOT IN ('completed','skipped')
          ORDER BY stop_order ASC`,
         [jobId]
@@ -1467,6 +1508,9 @@ exports.updateJobStopStatus = async (req, res) => {
           `UPDATE trips SET driver_job_status=? WHERE id=? AND driver_id=?`,
           [remainingDeliveryStops.length > 0 ? "in_transit" : "arrived_drop", jobId, driver.id]
         );
+        // The last point needed no proof (goods loaded, or a waypoint) and every delivery before it has its own:
+        // nothing is left to submit, so the job closes here.
+        if (!remainingDeliveryStops.length) await closeAfterLastPoint(db, { id: stop.trip_id, vehicle_id: stop.vehicle_id, trailer_id: stop.trailer_id, driver_job_status: stop.driver_job_status }, stopId, driver.id, statusAt);
       }
     }
 
@@ -1609,6 +1653,12 @@ exports.rescheduleJob = async (req, res) => {
     const [scheduledStops] = await db.query('SELECT * FROM job_stops WHERE trip_id=?', [jobId]);
     if (scheduledStops.some(stop => stop.actual_arrival || stop.actual_departure)) return res.status(409).json({ message: 'This attempt has stop history. Ask dispatch to create a follow-up job.' });
     const shifted = value => value ? addWallMinutes(value, offset) || null : null;
+    const clash = await checkScheduleClashes(db, { driver: driver.id, vehicle: job.vehicle_id, trailer: job.trailer_id }, {
+      planned_departure: nextDate, calculated_unload_end: shifted(job.calculated_unload_end), eta: shifted(job.calculated_arrival || job.eta),
+      total_job_duration_mins: job.total_job_duration_mins,
+      stops: scheduledStops.map(stop => ({ planned_arrival: shifted(stop.planned_arrival), planned_departure: shifted(stop.planned_departure) }))
+    }, jobId);
+    if (clash) return res.status(clash.status).json({ ...clash.body, message: `${clash.body.message.split(" Choose another")[0]} Choose another time or message dispatch.` });
     for (const stop of scheduledStops) await db.query('UPDATE job_stops SET planned_arrival=?, planned_departure=? WHERE id=?', [shifted(stop.planned_arrival), shifted(stop.planned_departure), stop.id]);
     await db.query('UPDATE trips SET loading_done_time=?, calculated_arrival=?, calculated_unload_end=?, delivery_deadline=?, eta=?, eta_updated_at=NULL WHERE id=?', [shifted(job.loading_done_time), shifted(job.calculated_arrival), shifted(job.calculated_unload_end), shifted(job.delivery_deadline), shifted(job.calculated_arrival), jobId]);
 
@@ -1635,8 +1685,34 @@ exports.rescheduleJob = async (req, res) => {
   }
 };
 
+// POST /api/drivers/me/jobs/:jobId/take-over  { occurredAt }
+// The new driver confirms they have the truck. Their next steps carry on from where the last driver stopped.
+exports.takeOverJob = async (req, res) => {
+  const conn = req.jobConnection;
+  try {
+    const driver = await getDriverFromSession(req);
+    if (!driver) return res.status(404).json({ message: "Driver profile not linked to this login." });
+    const [[job]] = await conn.query(`SELECT id, dispatch_status FROM trips WHERE id=? AND driver_id=? AND deleted_at IS NULL`, [req.params.jobId, driver.id]);
+    if (!job) return res.status(404).json({ message: "Assigned job not found." });
+    if (["completed", "cancelled", "failed"].includes(job.dispatch_status)) return res.status(409).json({ message: "This job is closed." });
+    if (!(await hasActiveShift(driver.id))) return res.status(409).json({ message: "Start your shift before taking over the trip." });
+    const [[waiting]] = await conn.query(`SELECT id FROM job_handovers WHERE trip_id=? AND to_driver_id=? AND accepted_at IS NULL ORDER BY id DESC LIMIT 1`, [job.id, driver.id]);
+    if (!waiting) return res.json({ message: "Trip already taken over." });
+    const at = await jobEventTime(conn, req, job.id);
+    await conn.query(`UPDATE job_handovers SET accepted_at=? WHERE id=?`, [at, waiting.id]);
+    await conn.query(
+      `INSERT INTO driver_job_status_events (trip_id, driver_id, status, reason, source, created_at) VALUES (?, ?, 'taken_over', ?, 'driver', ?)`,
+      [job.id, driver.id, null, at]
+    );
+    req.jobEvents.push({ jobId: Number(job.id), source: "driver-take-over" });
+    res.json({ message: "You have taken over this trip. Carry on from the next stop." });
+  } catch (err) {
+    res.status(500).json({ message: "Take over error", error: err.message });
+  }
+};
+
 const { transactionalJobAction } = require('../utils/jobTransaction');
-for (const name of ['updateMyJobStatus', 'submitMyProofOfDelivery', 'updateJobEta', 'updatePrimaryDropStatus', 'updateJobStopStatus', 'rescheduleJob']) {
+for (const name of ['updateMyJobStatus', 'submitMyProofOfDelivery', 'updateJobEta', 'updatePrimaryDropStatus', 'updateJobStopStatus', 'rescheduleJob', 'takeOverJob']) {
   exports[name] = transactionalJobAction(db, ensureDriverOpsSchema, emitJobUpdate, exports[name]);
 }
 
@@ -2617,7 +2693,7 @@ exports.deleteDocument = async (req, res) => {
 // Shared with driverPushController so push-token routes resolve the driver exactly like every other /me route.
 exports.getDriverFromSession = getDriverFromSession;
 // Shared with driverDropController so a drop follows the same shift, alert and return-stop rules as the whole job.
-exports.dropHelpers = { createControlRoomAlert, ensureDriverOpsSchema, extractPostcode, hasActiveShift, isReturnStop };
+exports.dropHelpers = { createControlRoomAlert, ensureDriverOpsSchema, extractPostcode, hasActiveShift, loadDrops };
 
 // GET /api/drivers/me/messages/unread-count — read-only, unlike GET /me/messages which marks everything read.
 exports.getMyUnreadMessageCount = async (req, res) => {

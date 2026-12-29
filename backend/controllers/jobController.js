@@ -1,12 +1,19 @@
 const db = require("../db/connection");
 const { bookTrailer, bookVehicle, releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus, trailerNeededBlock } = require("../utils/assetStatus");
-const { validateSchedule, normalisePlan, mergeJobUpdate } = require('../utils/jobPlanning');
+const { fillStopTimes, validateSchedule, normalisePlan, mergeJobUpdate } = require('../utils/jobPlanning');
 const { emitDriverChatMessage, emitDriverJobAssigned, emitJobUpdate } = require("../realtime");
 const { getActor, logActivity, requireDeleteReason } = require("../utils/auditLogger");
 const { buildRouteProgress } = require("../utils/routeProgress");
 const { loadDropOutcomes } = require("../utils/dropOutcomes");
 const { buildDriverTimeline, describeStops, loadDropOutcomesByTrip } = require("../utils/dropProgress");
-const { actualDurationMins, assessPunctuality, buildJobPoints } = require("../utils/jobPunctuality");
+const { actualDurationMins, assessPunctuality, buildJobPoints, nextPoint } = require("../utils/jobPunctuality");
+const { describeRoute } = require("../utils/jobRoute");
+const {
+  describeGoods, ensureJobGoodsSchema, goodsByTrip, goodsFreight, goodsText, handoversByTrip, mostOnBoard, readGoodsLines, sameName, stopTypeFromGoods
+} = require("../utils/jobGoods");
+const { REASON_NEEDED, handoverTimeline, jobHasStarted, recordHandover } = require("../utils/jobHandover");
+const { noteToDriver } = require("../utils/driverNotice");
+const { extractUkPostcode } = require("../utils/postcodeGeo");
 const { currentCostSettings, resolveCostSettings, snapshotCostSettings } = require("../utils/jobCostSettings");
 const { getSettingsMap, settingNumber } = require("./settingsController");
 const { ensureComplianceSchema } = require("../utils/complianceSchema");
@@ -72,7 +79,8 @@ const driverStatusLabel = {
   arrived_drop: "Arrived at drop",
   delivered: "Delivered",
   failed_delivery: "Failed delivery",
-  declined: "Declined"
+  declined: "Declined",
+  taken_over: "Trip taken over"
 };
 const driverStatusTone = {
   offered: "warning",
@@ -83,7 +91,8 @@ const driverStatusTone = {
   arrived_drop: "warning",
   delivered: "success",
   failed_delivery: "danger",
-  declined: "danger"
+  declined: "danger",
+  taken_over: "success"
 };
 const stopStatusLabel = {
   pending: "Pending",
@@ -321,6 +330,7 @@ async function ensureDriverOpsSchema() {
   await addColumnIfMissing("defect_reports", "defect_type", "VARCHAR(80) NOT NULL DEFAULT 'Driver report'");
   await addColumnIfMissing("defect_reports", "reported_by", "VARCHAR(120) DEFAULT NULL");
 
+  await ensureJobGoodsSchema();
   driverOpsSchemaReady = true;
 }
 
@@ -390,41 +400,26 @@ exports.matchCustomerByName = matchCustomerByName;
 
 // Re-estimates distance and drive time from the job's postcodes (pickup -> Drop 1 -> extra stops) and the
 // total job time (collection arrival to the last planned departure). Used after stops or addresses change.
-async function refreshJobRouteEstimate(conn, tripId) {
+async function refreshJobRouteEstimate(conn, tripId, { push = false } = {}) {
   const [[trip]] = await conn.query(
     `SELECT pickup_address, drop_address, planned_departure, loading_done_time, calculated_arrival, calculated_unload_end,
             loading_duration_mins, unloading_duration_mins
      FROM trips WHERE id=?`,
     [tripId]
   );
+  if (!trip) return;
   const [stops] = await conn.query(
-    `SELECT address, planned_departure FROM job_stops WHERE trip_id=? ORDER BY stop_order ASC, id ASC`,
+    `SELECT id, stop_type, address, planned_arrival, planned_departure FROM job_stops WHERE trip_id=? ORDER BY stop_order ASC, id ASC`,
     [tripId]
   );
-  let distanceKm = null;
-  let etaMins = null;
-  let firstLegMins = null;
-  try {
-    const postcodes = [trip?.pickup_address, trip?.drop_address, ...stops.map(stop => stop.address)].map(extractUkPostcode);
-    if (postcodes.every(Boolean)) {
-      const points = await Promise.all(postcodes.map(lookupPostcode));
-      if (points.every(Boolean)) {
-        const estimate = await estimateDrivingPath(points);
-        distanceKm = estimate.distanceKm;
-        etaMins = estimate.durationMins;
-        firstLegMins = estimate.firstLegMins;
-      }
-    }
-  } catch (error) {
-    console.error("[Jobs] Route re-estimate failed:", error.message);
-  }
+  const estimate = await estimateAddresses([trip.pickup_address, trip.drop_address, ...stops.map(stop => stop.address)]);
   // Jobs saved without delivery times (e.g. CSV import) get them from the route: leave collection, drive, unload.
-  if (trip && !trip.calculated_arrival && firstLegMins != null) {
+  if (!trip.calculated_arrival && estimate) {
     const start = trip.loading_done_time
       ? dateTimeKey(trip.loading_done_time)
       : trip.planned_departure ? addWallMinutes(dateTimeKey(trip.planned_departure), effectiveLoadingMins(trip)) : null;
     if (start) {
-      trip.calculated_arrival = addWallMinutes(start, firstLegMins);
+      trip.calculated_arrival = addWallMinutes(start, estimate.firstLegMins);
       trip.calculated_unload_end = trip.calculated_unload_end || addWallMinutes(trip.calculated_arrival, effectiveUnloadingMins(trip));
       await conn.query(
         `UPDATE trips SET calculated_arrival=?, calculated_unload_end=COALESCE(calculated_unload_end, ?), eta=COALESCE(eta, ?) WHERE id=?`,
@@ -432,25 +427,30 @@ async function refreshJobRouteEstimate(conn, tripId) {
       );
     }
   }
-  const lastDeparture = stops.length ? stops[stops.length - 1].planned_departure : trip?.calculated_unload_end;
-  const totalMins = trip?.planned_departure && lastDeparture
-    ? wallMinutesBetween(dateTimeKey(trip.planned_departure), dateTimeKey(lastDeparture))
-    : null;
+  // Extra stops left without times get them from the drive time of each leg.
+  const timed = estimate ? fillStopTimes({ ...trip, stops }, estimate.legs, { push }) : stops;
+  for (const [index, stop] of timed.entries()) {
+    const before = stops[index];
+    if (dateTimeKey(before.planned_arrival) === dateTimeKey(stop.planned_arrival) && dateTimeKey(before.planned_departure) === dateTimeKey(stop.planned_departure)) continue;
+    await conn.query(`UPDATE job_stops SET planned_arrival=?, planned_departure=? WHERE id=?`, [stop.planned_arrival || null, stop.planned_departure || null, stop.id]);
+  }
   await conn.query(
-    `UPDATE trips SET route_id=NULL, estimated_distance_km=?, estimated_eta_mins=?, total_job_duration_mins=? WHERE id=?`,
-    [distanceKm, etaMins, totalMins != null && totalMins >= 0 ? totalMins : null, tripId]
+    `UPDATE trips SET route_id=NULL, estimated_distance_km=?, estimated_eta_mins=?, estimated_legs_json=?, total_job_duration_mins=? WHERE id=?`,
+    [estimate?.distanceKm ?? null, estimate?.durationMins ?? null, estimate ? JSON.stringify(estimate.legs) : null, normalisePlan({ ...trip, stops: timed }).total_job_duration_mins, tripId]
   );
 }
 
-function extractUkPostcode(value) {
-  const text = String(value || "").toUpperCase().replace(/\s+/g, " ");
-  const match = text.match(/\b([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b/);
-  return match ? match[1].replace(/\s+/g, "") : "";
-}
-
-function isReturnStop(stop, pickupPostcode, lastStopId) {
-  if (!stop || !pickupPostcode || stop.id !== lastStopId) return false;
-  return extractUkPostcode(stop.address) === pickupPostcode;
+// Road estimate through these addresses in order, or null when a postcode is missing or the service does not answer.
+async function estimateAddresses(addresses) {
+  try {
+    const postcodes = addresses.map(extractUkPostcode);
+    if (!postcodes.every(Boolean)) return null;
+    const points = await Promise.all(postcodes.map(lookupPostcode));
+    return points.every(Boolean) ? await estimateDrivingPath(points) : null;
+  } catch (error) {
+    console.error("[Jobs] Route estimate failed:", error.message);
+    return null;
+  }
 }
 
 async function fetchJson(url, timeoutMs = 8000) {
@@ -514,6 +514,27 @@ function hgvMins(carSeconds, metres, avgSpeedMph) {
   return Math.round(Math.max(carMins, hgvAtAverage));
 }
 
+// Drive time and distance of every leg. Breaks fall in the leg where the driver reaches the limit, so the
+// legs add up to the total.
+function legTimes(legs, avgSpeedMph) {
+  let driven = 0;
+  return legs.map(leg => {
+    const mins = hgvMins(leg.duration, leg.distance, avgSpeedMph);
+    const breaks = breakMinsFor(driven + mins) - breakMinsFor(driven);
+    driven += mins;
+    return { mins: mins + breaks, km: Math.round(leg.distance / 100) / 10 };
+  });
+}
+
+// Legs sent by the job form or saved on the job: [{ mins, km }], one per drive. Anything else is ignored.
+function readLegs(value, count) {
+  let legs = value;
+  if (typeof legs === "string") { try { legs = JSON.parse(legs); } catch { return null; } }
+  if (!Array.isArray(legs) || legs.length !== count) return null;
+  const clean = legs.map(leg => ({ mins: Math.round(Number(leg?.mins)), km: Math.round(Number(leg?.km) * 10) / 10 }));
+  return clean.every(leg => leg.mins >= 0 && leg.km >= 0 && Number.isFinite(leg.mins) && Number.isFinite(leg.km)) ? clean : null;
+}
+
 async function estimateDrivingPath(points, settings = null) {
   if (!points || points.length < 2) throw new Error("At least two route points are required.");
   const coords = points.map(point => `${point.longitude},${point.latitude}`).join(";");
@@ -531,6 +552,7 @@ async function estimateDrivingPath(points, settings = null) {
     breakMins: breakMinsFor(drivingMins),
     durationMins: drivingMins + breakMinsFor(drivingMins),
     firstLegMins: firstLegDrivingMins + breakMinsFor(firstLegDrivingMins),
+    legs: legTimes(legs, avgSpeedMph),
     overDailyDrivingLimit: drivingMins > MAX_DAILY_DRIVING_MINS,
     avgSpeedMph: Number(avgSpeedMph) || null,
     source: points.length > 2 ? "postcode-driving-multistop" : "postcode-driving"
@@ -538,7 +560,7 @@ async function estimateDrivingPath(points, settings = null) {
 }
 
 // Contribution profit inputs. Tolls are deliberately excluded (route estimates and driver toll receipts).
-//   Fuel: the driver's fuel receipts when there are any, otherwise the mileage estimate — never both.
+//   Fuel: the driver's fuel receipts when they fit this job's miles, otherwise the mileage estimate — never both.
 //   Time: actual minutes once the job is completed, else the planned schedule, else travel + loading + unloading.
 //         Actual minutes that would mean averaging over 56 mph (the HGV speed limiter), or that are more
 //         than 3x the planned time (e.g. a job closed weeks after it was done), are a recording mistake,
@@ -547,6 +569,8 @@ async function estimateDrivingPath(points, settings = null) {
 // The job form preview (client/src/utils/jobCost.js) follows exactly the same rules — change both together.
 const HGV_MAX_AVG_MPH = 56;
 const MAX_ACTUAL_VS_PLAN = 3;
+// Fuel receipts more than 2x (or less than half) of the mileage estimate are not what this job burned.
+const MAX_FUEL_VS_ESTIMATE = 2;
 
 //   Optional costs (all 0 unless set): AdBlue per mile, empty running (% of loaded miles, adds fuel,
 //   AdBlue and time at the average speed), planned tolls / charges for the job, overheads (% of cost).
@@ -572,8 +596,11 @@ function calcJobEconomics({
   const runMiles = distanceMiles != null ? distanceMiles + emptyMiles : null;
   const fuelCostPerMile = (4.546 / mpg) * settings.fuel_price_per_litre;
   const estimatedFuelCost = runMiles != null ? runMiles * fuelCostPerMile : null;
-  const fuelSource = receiptsFuel > 0 ? "receipts" : "estimate";
-  const fuelCost = receiptsFuel > 0 ? receiptsFuel : estimatedFuelCost;
+  // A full tank bought on one job is used on the next ones too, and a small top-up does not cover this one.
+  const receiptsPlausible = receiptsFuel > 0 && (estimatedFuelCost == null
+    || (receiptsFuel <= estimatedFuelCost * MAX_FUEL_VS_ESTIMATE && receiptsFuel >= estimatedFuelCost / MAX_FUEL_VS_ESTIMATE));
+  const fuelSource = receiptsPlausible ? "receipts" : "estimate";
+  const fuelCost = receiptsPlausible ? receiptsFuel : estimatedFuelCost;
   const adblueCost = runMiles != null ? runMiles * optional(settings.adblue_cost_per_mile) : 0;
   const chargesCost = optional(plannedCharges);
 
@@ -607,6 +634,7 @@ function calcJobEconomics({
     basis: durationSource === "actual" ? "actual" : "estimate",
     durationSource,
     fuelSource,
+    fuelReceipts: round2(receiptsFuel),
     distanceMiles: distanceMiles != null ? Math.round(distanceMiles * 10) / 10 : null,
     fuelCostPerMile: round2(fuelCostPerMile),
     estimatedFuelCost: estimatedFuelCost != null ? round2(estimatedFuelCost) : null,
@@ -667,6 +695,33 @@ async function openJobsRunningLateIds(conn = db) {
 exports.countOpenJobsRunningLate = countOpenJobsRunningLate;
 exports.openJobsRunningLateIds = openJobsRunningLateIds;
 
+// For Live tracking: the next place each job is going to, when it should get there, and whether that time has passed.
+// The driver's own ETA is used when they sent one for that place.
+async function nextArrivals(tripIds, conn = db) {
+  const ids = [...new Set(tripIds.filter(Boolean).map(Number))];
+  if (!ids.length) return new Map();
+  await ensureDriverOpsSchema();
+  const [trips] = await conn.query(`SELECT t.*, r.origin_hub FROM trips t LEFT JOIN routes r ON r.id = t.route_id WHERE t.id IN (?)`, [ids]);
+  const [stops] = await conn.query(`SELECT * FROM job_stops WHERE trip_id IN (?) ORDER BY trip_id, stop_order`, [ids]);
+  const now = ukNowDateTimeKey();
+  return new Map(trips.map(trip => {
+    const point = nextPoint(buildJobPoints(trip, stops.filter(stop => stop.trip_id === trip.id)));
+    const eta = point ? point.driverEta || point.plannedArrival : null;
+    return [Number(trip.id), { eta, label: point?.label || "", passed: Boolean(eta) && wallMinutesBetween(eta, now) > 0 }];
+  }));
+}
+exports.nextArrivals = nextArrivals;
+
+// The job is delivered at its last drop, but the drive back to the yard is part of its cost. Without a recorded
+// arrival there, the planned time of that leg is added.
+function withDriveBack(mins, job, points) {
+  const back = points[points.length - 1];
+  if (mins == null || back?.kind !== "return" || back.actualArrival) return mins;
+  const planned = wallMinutesBetween(points[points.length - 2]?.plannedDeparture, back.plannedArrival);
+  const leg = readLegs(job.estimated_legs_json, points.length - 1)?.pop()?.mins;
+  return mins + Math.max(0, planned ?? leg ?? 0);
+}
+
 // Shared by the job list and job detail so both pages always show the same numbers.
 function jobEconomics(job, points, currentSettings, { fuelExpenses, otherExpenses }) {
   const { settings, fromSnapshot } = resolveCostSettings(currentSettings, job.cost_settings_json);
@@ -675,7 +730,7 @@ function jobEconomics(job, points, currentSettings, { fuelExpenses, otherExpense
   const econ = calcJobEconomics({
     distanceKm: job.distance_km,
     plannedMins: job.total_job_duration_mins,
-    actualMins: job.dispatch_status === "completed" ? actualDurationMins(points) : null,
+    actualMins: job.dispatch_status === "completed" ? withDriveBack(actualDurationMins(points), job, points) : null,
     fallbackMins,
     settings,
     fuelExpenses,
@@ -734,7 +789,7 @@ exports.getFormData = async (req, res) => {
        FROM routes WHERE status IN ('approved','active') ORDER BY origin_hub ASC`
     );
     const [trailers] = await db.query(
-      `SELECT id, trailer_code, registration_number, trailer_type, capacity_tonnes, status
+      `SELECT id, trailer_code, registration_number, trailer_type, capacity_tonnes, pallet_spaces, status
        FROM trailers
        WHERE status IN ('available','planned','in_use')
        ORDER BY status='available' DESC, trailer_code ASC`
@@ -748,7 +803,8 @@ exports.getFormData = async (req, res) => {
       drivers: await bookedWindows(db, "driver", await annotateDriverBlockers(db, drivers)),
       vehicles: await bookedWindows(db, "vehicle", await annotateDispatchBlockers(db, "vehicle", vehicles)),
       trailers: await bookedWindows(db, "trailer", await annotateDispatchBlockers(db, "trailer", trailers)),
-      routes
+      routes,
+      yardAddress: String((await getSettingsMap()).company_yard_address || "")
     });
   } catch (err) {
     res.status(500).json({ message: "Form data error", error: err.message });
@@ -761,15 +817,18 @@ exports.estimateRouteFromAddresses = async (req, res) => {
     const { pickup_address, drop_address, stops = [] } = req.body;
     const pickupPostcode = extractUkPostcode(pickup_address);
     const dropPostcode = extractUkPostcode(drop_address);
-    const stopPostcodes = stops
-      .map(stop => extractUkPostcode(stop?.address || stop))
-      .filter(Boolean);
+    const stopPostcodes = stops.map(stop => extractUkPostcode(stop?.address || stop));
 
     if (!pickupPostcode) {
       return res.status(400).json({ field: "pickup_address", message: "The collection address has no UK postcode. Add the postcode at the end, e.g. \"Unit 4, Derby DE74 2TZ\"." });
     }
     if (!dropPostcode) {
       return res.status(400).json({ field: "drop_address", message: "The delivery address has no UK postcode. Add the postcode at the end, e.g. \"Unit 4, Derby DE74 2TZ\"." });
+    }
+
+    const noPostcode = stopPostcodes.findIndex(postcode => !postcode);
+    if (noPostcode >= 0) {
+      return res.status(400).json({ field: "stops", message: `Stop ${noPostcode + 2} has no UK postcode, so its miles cannot be counted. Add the postcode at the end of its address.` });
     }
 
     const settingsMap = await getSettingsMap();
@@ -798,6 +857,7 @@ exports.estimateRouteFromAddresses = async (req, res) => {
       breakMins: estimate.breakMins,
       overDailyDrivingLimit: estimate.overDailyDrivingLimit,
       firstLegMins: estimate.firstLegMins,
+      legs: estimate.legs,
       standardEtaHours: Math.round((estimate.durationMins / 60) * 10) / 10,
       source: estimate.source
     });
@@ -874,7 +934,7 @@ exports.listJobs = async (req, res) => {
               t.pod_status, t.pickup_address, t.drop_address, t.client_phone, t.created_at, t.cancellation_reason, t.delay_reason,
               t.loading_done_time, t.loading_duration_mins, t.unloading_duration_mins, t.calculated_arrival,
               t.calculated_unload_end, t.total_job_duration_mins, t.reference, t.load_id,
-              t.pickup_arrived_at, t.primary_drop_departed_at, t.cost_settings_json, t.planned_charges_gbp,
+              t.pickup_arrived_at, t.primary_drop_departed_at, t.primary_drop_type, t.estimated_legs_json, t.cost_settings_json, t.planned_charges_gbp,
               t.failed_delivery_reason, t.pod_signature_data IS NOT NULL AS has_pod_signature, t.pod_photo_data IS NOT NULL AS has_pod_photo,
               c.company_name as customer_name, c.contact_name as customer_contact, c.phone as customer_phone,
               r.route_code, r.origin_hub, r.destination_hub,
@@ -882,7 +942,7 @@ exports.listJobs = async (req, res) => {
               COALESCE(t.estimated_eta_mins / 60, r.standard_eta_hours) AS standard_eta_hours,
               d.full_name as driver_name, d.phone as driver_phone, d.employee_code,
               v.registration_number, v.fleet_code, v.model_name, v.truck_type, v.fuel_mpg AS vehicle_fuel_mpg,
-              tr.trailer_code, tr.registration_number AS trailer_registration, tr.trailer_type,
+              tr.trailer_code, tr.registration_number AS trailer_registration, tr.trailer_type, tr.capacity_tonnes AS trailer_capacity_tonnes, tr.pallet_spaces AS trailer_pallet_spaces,
               COUNT(DISTINCT js.id) as stop_count
               ,(SELECT COALESCE(SUM(e.amount_gbp),0) FROM driver_expenses e WHERE e.trip_id=t.id AND e.expense_type='fuel') AS fuel_expenses_gbp
               ,(SELECT COALESCE(SUM(e.amount_gbp),0) FROM driver_expenses e WHERE e.trip_id=t.id AND e.expense_type NOT IN ('fuel','toll')) AS other_expenses_gbp
@@ -924,7 +984,7 @@ exports.listJobs = async (req, res) => {
        ORDER BY registration_number ASC`
     );
     const [trailers] = await db.query(
-      `SELECT id, trailer_code, registration_number, trailer_type, capacity_tonnes, status,
+      `SELECT id, trailer_code, registration_number, trailer_type, capacity_tonnes, pallet_spaces, status,
               (SELECT t.id FROM trips t WHERE t.trailer_id = trailers.id
                  AND t.deleted_at IS NULL AND t.dispatch_status IN ('planned','loading','active')
                ORDER BY t.id DESC LIMIT 1) AS busy_trip_id,
@@ -976,6 +1036,8 @@ exports.listJobs = async (req, res) => {
     }
 
     const dropOutcomesByTrip = await loadDropOutcomesByTrip(jobIds);
+    const goodsOfTrips = await goodsByTrip(db, jobIds);
+    const handoversOfTrips = await handoversByTrip(db, jobIds);
 
     const jobs = hydratedRows.map(r => {
     const stopsForTrip = stopsByTrip.get(r.id) || [];
@@ -994,7 +1056,9 @@ exports.listJobs = async (req, res) => {
     const totalJobDurationMins = r.total_job_duration_mins || econ?.plannedMins || null;
     const stopProgress = describeStops(r, punctuality.points, stopsForTrip, dropOutcomesByTrip.get(r.id));
     const hasDropPod = stopProgress.some(stop => stop.hasSignature || stop.hasPhoto);
-    const driverTimeline = buildDriverTimeline(statusEventsForTrip.map(event => ({
+    const handovers = handoversOfTrips.get(Number(r.id)) || [];
+    const goodsLines = goodsOfTrips.get(Number(r.id)) || [];
+    const driverTimeline = buildDriverTimeline([...statusEventsForTrip.map(event => ({
       id: event.id,
       status: event.status,
       label: driverStatusLabel[event.status] || event.status,
@@ -1004,7 +1068,8 @@ exports.listJobs = async (req, res) => {
       driverName: event.driver_name || r.driver_name || "Driver",
       at: fmtDateTime(event.created_at),
       atRaw: rawDateTime(event.created_at)
-    })), stopProgress, r.driver_name || "Driver");
+    })), ...handoverTimeline(handovers, fmtDateTime).map(entry => ({ ...entry, atRaw: rawDateTime(entry.atRaw) }))]
+      .sort((a, b) => a.atRaw.localeCompare(b.atRaw)), stopProgress, r.driver_name || "Driver");
     if (driverTimeline.length === 0 && r.driver_job_status && r.driver_id) {
       driverTimeline.push({
         id: `current-${r.id}`,
@@ -1044,6 +1109,15 @@ exports.listJobs = async (req, res) => {
       driverJobStatus: r.driver_id ? r.driver_job_status || "—" : "unassigned",
       driverStatusTimeline: driverTimeline,
       stopProgress,
+      // Goods lines (empty for jobs booked before they existed) and the most on the truck at once.
+      goods: describeGoods(goodsLines, punctuality.points, { dispatchStatus: r.dispatch_status, jobClient: r.customer_name || r.client_name }),
+      onBoard: mostOnBoard(goodsLines, punctuality.points.map(point => point.key)),
+      started: jobHasStarted(r),
+      // Waiting for the new driver to tap Take over.
+      handoverWaiting: jobHasStarted(r) && handovers.some(item => !item.accepted_at && Number(item.to_driver_id) === Number(r.driver_id)),
+      primaryDropType: r.primary_drop_type || null,
+      primaryDropLabel: drop1Point.label,
+      trailerPalletSpaces: r.trailer_pallet_spaces || null,
       // One POD for the whole job (older app versions). Not repeated when the drops have their own.
       jobPod: { hasSignature: !hasDropPod && Boolean(Number(r.has_pod_signature)), hasPhoto: !hasDropPod && Boolean(Number(r.has_pod_photo)) },
       vehicle: r.registration_number || "Unassigned",
@@ -1193,7 +1267,7 @@ exports.updateJobAssignment = async (req, res) => {
     const priorityLevel = req.body.priority_level || req.body.priorityLevel || null;
 
     const [[job]] = await db.query(
-      `SELECT id, trip_code, driver_id, vehicle_id, trailer_id, freight_amount_gbp, priority_level, dispatch_status,
+      `SELECT id, trip_code, driver_id, vehicle_id, trailer_id, freight_amount_gbp, priority_level, dispatch_status, driver_job_status,
               planned_departure, calculated_unload_end, eta, total_job_duration_mins
        FROM trips WHERE id = ? AND deleted_at IS NULL`,
       [id]
@@ -1205,6 +1279,24 @@ exports.updateJobAssignment = async (req, res) => {
     }
     if (touchesAssets && ["loading", "active"].includes(job.dispatch_status) && !vehicleId && (Object.hasOwn(req.body, "vehicle_id") || Object.hasOwn(req.body, "vehicleId"))) {
       return res.status(409).json({ message: "A job that is loading or on the road must keep a truck assigned." });
+    }
+    const sent = (snake, camel) => Object.hasOwn(req.body, snake) || Object.hasOwn(req.body, camel);
+    const after = {
+      driver_id: sent("driver_id", "driverId") ? driverId : job.driver_id,
+      vehicle_id: sent("vehicle_id", "vehicleId") ? vehicleId : job.vehicle_id,
+      trailer_id: sent("trailer_id", "trailerId") ? trailerId : job.trailer_id
+    };
+    const started = jobHasStarted(job);
+    const changesAssets = ["driver_id", "vehicle_id", "trailer_id"].some(key => String(after[key] || "") !== String(job[key] || ""));
+    // Once the job has started a change is a handover: the reason is kept, and the job carries on where it is.
+    const handover = started && changesAssets;
+    const changeReason = String(req.body.change_reason || "").trim();
+    if (handover && !after.driver_id && job.driver_id) return res.status(409).json({ message: "A job that has started must keep a driver. Choose the new driver instead." });
+    if (handover && changeReason.length < 3) return res.status(400).json(REASON_NEEDED);
+    if (hasFreight && ["completed", "cancelled", "failed"].includes(job.dispatch_status)) return res.status(409).json({ message: `This job is ${job.dispatch_status}; its freight is locked.` });
+    if (hasFreight) {
+      const [[priced]] = await db.query("SELECT COUNT(*) AS n FROM job_goods WHERE trip_id=? AND price_gbp IS NOT NULL", [id]);
+      if (Number(priced.n)) return res.status(409).json({ message: "The freight of this job is added up from its goods lines. Change the prices in Edit Job." });
     }
 
     if (driverId) {
@@ -1223,9 +1315,18 @@ exports.updateJobAssignment = async (req, res) => {
       if (!trailer) return res.status(400).json({ message: "Selected trailer is not available for assignment." });
     }
     // Forward planning: the chosen driver / truck / trailer may have other jobs, just not at the same time.
-    const scheduleClash = await checkScheduleClashes(db, { driver: driverId, vehicle: vehicleId, trailer: trailerId }, job, id);
+    const scheduleClash = await checkScheduleClashes(db, { driver: driverId, vehicle: vehicleId, trailer: trailerId }, { ...job, from_now: started }, id);
     if (scheduleClash) return res.status(scheduleClash.status).json(scheduleClash.body);
 
+    if (handover) {
+      // The new driver or truck must be free right now, not only on paper.
+      const busy = await checkNotBusyNow(db, {
+        driver_id: String(after.driver_id || "") !== String(job.driver_id || "") ? after.driver_id : null,
+        vehicle_id: String(after.vehicle_id || "") !== String(job.vehicle_id || "") ? after.vehicle_id : null,
+        trailer_id: String(after.trailer_id || "") !== String(job.trailer_id || "") ? after.trailer_id : null
+      }, id);
+      if (busy) return res.status(busy.status).json({ ...busy.body, message: busy.body.message.replace("before starting this one", "first, or choose another one") });
+    }
     const complianceBlock = await checkAssetsDispatchable(db, req, {
       vehicleId: vehicleId && String(vehicleId) !== String(job.vehicle_id || "") ? vehicleId : null,
       trailerId: trailerId && String(trailerId) !== String(job.trailer_id || "") ? trailerId : null,
@@ -1250,8 +1351,8 @@ exports.updateJobAssignment = async (req, res) => {
       updates.push("driver_id = ?");
       values.push(driverId || null);
       // New driver → "accepted"; driver removed → no driver status at all (never "Accepted" with nobody).
-      updates.push("driver_job_status = CASE WHEN ? IS NULL THEN NULL WHEN ? = 1 THEN 'accepted' ELSE driver_job_status END");
-      values.push(driverId || null, driverChanged ? 1 : 0);
+      updates.push("driver_job_status = CASE WHEN ? IS NULL THEN NULL WHEN ? = 1 AND NOT ? THEN 'accepted' ELSE driver_job_status END");
+      values.push(driverId || null, driverChanged ? 1 : 0, started ? 1 : 0);
     }
     if (Object.prototype.hasOwnProperty.call(req.body, "vehicle_id") || Object.prototype.hasOwnProperty.call(req.body, "vehicleId")) {
       updates.push("vehicle_id = ?");
@@ -1289,7 +1390,17 @@ exports.updateJobAssignment = async (req, res) => {
       if (trailerId) await bookTrailer(db, trailerId, job.dispatch_status, id);
     }
 
-    if (driverChanged && driverId) {
+    let handedOver = null;
+    if (handover) {
+      handedOver = await recordHandover(db, { job, after, reason: changeReason, meetingPlace: req.body.meeting_place, changedBy: req.sessionUser?.name });
+      const place = handedOver.meetingPlace ? ` Meet at: ${handedOver.meetingPlace}.` : "";
+      const names = handedOver.parts.filter(part => part.kind !== "driver").map(part => `${part.label} is now ${part.to}`).join(". ");
+      const body = handedOver.driverChanged
+        ? `Trip handed over to you: ${job.trip_code}.${place} It is already under way: open it, tap Take over, and carry on from the next stop.${names ? ` ${names}.` : ""}`
+        : `Change on ${job.trip_code}: ${names}.${place} Carry on from the next stop.`;
+      (await noteToDriver(db, { driverId: after.driver_id, tripId: id, body })).send();
+      if (handedOver.driverChanged) emitDriverJobAssigned({ driverId: Number(after.driver_id), jobId: Number(id), jobCode: job.trip_code, message: body });
+    } else if (driverChanged && driverId) {
       await db.query(
         `INSERT INTO driver_job_status_events (trip_id, driver_id, status, reason, source, created_at)
          VALUES (?, ?, 'accepted', 'Job assigned by dispatch', 'dispatch', ?)`,
@@ -1347,13 +1458,14 @@ exports.updateJobAssignment = async (req, res) => {
         vehicle_id: Object.prototype.hasOwnProperty.call(req.body, "vehicle_id") || Object.prototype.hasOwnProperty.call(req.body, "vehicleId") ? vehicleId || null : job.vehicle_id,
         trailer_id: Object.prototype.hasOwnProperty.call(req.body, "trailer_id") || Object.prototype.hasOwnProperty.call(req.body, "trailerId") ? trailerId || null : job.trailer_id,
         freight_amount_gbp: hasFreight ? freightAmount : job.freight_amount_gbp,
-        priority_level: priorityLevel || job.priority_level
+        priority_level: priorityLevel || job.priority_level,
+        ...(handedOver ? { change_reason: changeReason, meeting_place: handedOver.meetingPlace } : {})
       }
     });
 
-    emitJobUpdate({ jobId: Number(id), source: "admin-planner", previousDriverId: job.driver_id });
+    emitJobUpdate({ jobId: Number(id), source: handedOver ? "job-handover" : "admin-planner", previousDriverId: job.driver_id });
 
-    res.json({ message: "Job updated from planner." });
+    res.json({ message: handedOver ? "Changed. The job carries on from where it is." : "Job updated from planner." });
   } catch (err) {
     res.status(500).json({ message: "Planner update error", error: err.message });
   }
@@ -1385,16 +1497,12 @@ exports.getRouteMap = async (req, res) => {
     await ensureDriverOpsSchema();
     await ensureSoftDeleteSchema();
     const [[job]] = await db.query(
-      `SELECT t.pickup_address, t.drop_address, r.origin_hub, r.destination_hub
+      `SELECT t.pickup_address, t.drop_address, t.primary_drop_type, r.origin_hub, r.destination_hub
        FROM trips t LEFT JOIN routes r ON r.id=t.route_id WHERE t.id=? AND t.deleted_at IS NULL`, [req.params.id]
     );
     if (!job) return res.status(404).json({ message: "Job not found." });
-    const [stops] = await db.query(`SELECT address, stop_type FROM job_stops WHERE trip_id=? ORDER BY stop_order, id`, [req.params.id]);
-    const locations = [
-      { address: job.pickup_address || job.origin_hub || "", label: "Collection" },
-      { address: job.drop_address || job.destination_hub || "", label: "Drop 1" },
-      ...stops.map((s, i) => ({ address: s.address, label: `${s.stop_type === "pickup" ? "Pickup" : s.stop_type === "waypoint" ? "Waypoint" : "Drop"} ${i + 2}` }))
-    ];
+    const [stops] = await db.query(`SELECT id, address, stop_type FROM job_stops WHERE trip_id=? ORDER BY stop_order, id`, [req.params.id]);
+    const locations = describeRoute(job, stops).map(({ address, label }) => ({ address, label }));
     const lookups = new Map();
     const points = await Promise.all(locations.map(async (location, index) => {
       const postcode = extractUkPostcode(location.address);
@@ -1490,6 +1598,7 @@ exports.getJobById = async (req, res) => {
     const driverStatus = hydratedJob.driver_id ? hydratedJob.driver_job_status || "accepted" : "unassigned";
     const progress = await buildRouteProgress(j, stops, statusEvents, punctuality);
     const dropOutcomes = await loadDropOutcomes(j.id, punctuality.points);
+    const goodsLines = (await goodsByTrip(db, [j.id])).get(Number(j.id)) || [];
 
     res.json({
       id: hydratedJob.id,
@@ -1584,6 +1693,10 @@ exports.getJobById = async (req, res) => {
       },
 
       punctuality: punctuality.summary,
+      points: punctuality.points.map(({ key, label, kind, status }) => ({ key, label, kind, status })),
+      primaryDropType: j.primary_drop_type || null,
+      goods: describeGoods(goodsLines, punctuality.points, { dispatchStatus: j.dispatch_status, jobClient: j.company_name || j.client_name }),
+      onBoard: mostOnBoard(goodsLines, punctuality.points.map(point => point.key)),
       economics: econ ? {
         ...econ,
         freightValue,
@@ -1685,6 +1798,54 @@ async function savePlannedCharges(conn, jobId, body) {
   return null;
 }
 
+// Goods lines sent with a job. In a request a stop is "stop-0", "stop-1"… (its place in the stops list) because a
+// new stop has no id yet; a saved stop's id is accepted too. Sets the stop types, the load text and the freight.
+// Returns an error message or null; body.goodsLines holds the checked lines.
+function applyGoods(body) {
+  const stops = body.stops || [];
+  const missing = stops.findIndex(stop => !String(stop.address || "").trim());
+  if (missing >= 0) return { field: "stops", message: `Stop ${missing + 2} needs an address.` };
+  const keyOf = point => {
+    const index = stops.findIndex(stop => stop.id && String(stop.id) === String(point));
+    return index >= 0 ? `stop-${index}` : point;
+  };
+  const kinds = Object.fromEntries(stops.map((stop, index) => [`stop-${index}`, stop.stop_type]));
+  const goods = Array.isArray(body.goods)
+    ? body.goods.map(line => ({ ...line, load_point: keyOf(line?.load_point), unload_point: keyOf(line?.unload_point) })) : body.goods;
+  const { error, lines } = readGoodsLines(goods, ["pickup", "drop-1", ...Object.keys(kinds)], kinds);
+  if (error) return { field: "goods", message: error };
+  body.stops = stops.map((stop, index) => ({ ...stop, stop_type: stopTypeFromGoods(`stop-${index}`, stop.stop_type, lines) }));
+  body.primary_drop_type = !lines.some(line => line.unload_point === "drop-1") && lines.some(line => line.load_point === "drop-1") ? "pickup" : null;
+  body.load_description = goodsText(lines);
+  const freight = goodsFreight(lines);
+  if (freight != null) body.freight_amount = freight;
+  body.goodsLines = lines;
+  return null;
+}
+
+const requestPoint = (stops, key) => {
+  const index = (stops || []).findIndex(stop => String(stop.id) === String(key));
+  return index >= 0 ? `stop-${index}` : key;
+};
+
+// Saves the goods lines of a job. stopIds: the saved id of every stop, in order.
+async function saveGoods(conn, tripId, lines, stopIds, { jobClient }) {
+  const point = key => (/^stop-\d+$/.test(key) ? String(stopIds[Number(key.slice(5))]) : key);
+  const kept = [];
+  for (const [index, line] of lines.entries()) {
+    const client = line.client_name && !sameName(line.client_name, jobClient) ? line.client_name : null;
+    const values = {
+      line_no: index + 1, description: line.description, pallets: line.pallets, weight_kg: line.weight_kg,
+      load_point: point(line.load_point), unload_point: point(line.unload_point),
+      customer_id: client ? await matchCustomerByName(conn, client) : null, client_name: client, price_gbp: line.price_gbp
+    };
+    const [updated] = line.id ? await conn.query("UPDATE job_goods SET ? WHERE id=? AND trip_id=?", [values, line.id, tripId]) : [{ affectedRows: 0 }];
+    if (updated.affectedRows) kept.push(line.id);
+    else kept.push((await conn.query("INSERT INTO job_goods SET ?", [{ ...values, trip_id: tripId }]))[0].insertId);
+  }
+  await conn.query("DELETE FROM job_goods WHERE trip_id=? AND id NOT IN (?)", [tripId, kept]);
+}
+
 exports.createJob = async (req, res) => {
   const conn = await db.getConnection();
   try {
@@ -1695,8 +1856,14 @@ exports.createJob = async (req, res) => {
     await conn.beginTransaction();
 
     if (!Array.isArray(req.body.stops || [])) { await conn.rollback(); return res.status(400).json({ message: 'Stops must be a list.' }); }
+    if (Object.hasOwn(req.body, "goods")) {
+      const goodsError = applyGoods(req.body);
+      if (goodsError) { await conn.rollback(); return res.status(400).json(goodsError); }
+    }
+    const legs = readLegs(req.body.estimated_legs, 1 + (req.body.stops || []).length);
     const inputError = validateJobTiming(req.body);
     if (inputError) { await conn.rollback(); return res.status(400).json(timingBody(inputError)); }
+    if (legs) req.body.stops = fillStopTimes(req.body, legs);
     req.body = normalisePlan(req.body);
     const {
       customer_id, client_name, client_phone,
@@ -1748,7 +1915,7 @@ exports.createJob = async (req, res) => {
 
     // Forward planning: a driver / truck / trailer may hold several jobs as long as the times do not overlap.
     const scheduleClash = await checkScheduleClashes(conn, { driver: driver_id, vehicle: vehicle_id, trailer: trailer_id },
-      { planned_departure, calculated_unload_end, total_job_duration_mins }, 0);
+      { planned_departure, calculated_unload_end, total_job_duration_mins, stops }, 0);
     if (scheduleClash) {
       await conn.rollback();
       return res.status(scheduleClash.status).json(scheduleClash.body);
@@ -1831,6 +1998,7 @@ exports.createJob = async (req, res) => {
     );
 
     const jobId = result.insertId;
+    await conn.query("UPDATE trips SET primary_drop_type=?, estimated_legs_json=? WHERE id=?", [req.body.primary_drop_type || null, legs ? JSON.stringify(legs) : null, jobId]);
     // Book the job on today's cost rates (schema already ensured above, before the transaction).
     await snapshotCostSettings(conn, jobId);
     const chargesError = await savePlannedCharges(conn, jobId, req.body);
@@ -1846,14 +2014,22 @@ exports.createJob = async (req, res) => {
     await bookTrailer(conn, trailer_id, "planned", null);
 
     // Insert stops
+    const stopIds = [];
     for (let i = 0; i < stops.length; i++) {
       const s = stops[i];
       if (!s.address) continue;
-      await conn.query(
+      const [saved] = await conn.query(
         `INSERT INTO job_stops (trip_id, stop_order, stop_type, address, contact_name, contact_phone, planned_arrival, planned_departure, notes)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [jobId, i + 1, s.stop_type || "delivery", s.address, s.contact_name || null, s.contact_phone || null, s.planned_arrival || null, s.planned_departure || null, s.notes || null]
       );
+      stopIds.push(saved.insertId);
+    }
+    if (req.body.goodsLines) await saveGoods(conn, jobId, req.body.goodsLines, stopIds, { jobClient: resolvedClientName });
+    // This job delivers goods that were refused on an earlier one.
+    if (Number(req.body.redelivery_of_goods_id)) {
+      await conn.query("UPDATE job_goods SET resolution='redeliver', resolution_note=?, resolved_at=? WHERE id=? AND resolution IS NULL",
+        [`Booked again on job ${jobCode}`, ukNowDateTimeKey(), Number(req.body.redelivery_of_goods_id)]);
     }
 
     await conn.commit();
@@ -1899,18 +2075,57 @@ exports.updateJob = async (req, res) => {
 
     const [savedStops] = await conn.query(`SELECT * FROM job_stops WHERE trip_id = ? ORDER BY stop_order, id FOR UPDATE`, [id]);
     const patch = req.body;
+    if (["completed", "cancelled", "failed"].includes(existing.dispatch_status)) {
+      // Closed jobs are history: only the references and the office's own notes may still be corrected.
+      const allowed = ["reference", "load_id", "dispatcher_notes"].filter(key => Object.hasOwn(patch, key));
+      if (!allowed.length || Object.keys(patch).some(key => !allowed.includes(key))) {
+        await conn.rollback();
+        return res.status(409).json({ code: "JOB_CLOSED", message: existing.dispatch_status === "completed"
+          ? "This job is completed, so its addresses, times, goods and freight are locked. Only the reference, load ID and notes can be changed."
+          : `This job is ${existing.dispatch_status}. Set it back to Planned before changing it.` });
+      }
+      await conn.query(`UPDATE trips SET ${allowed.map(key => `${key}=?`).join(", ")} WHERE id=?`, [...allowed.map(key => String(patch[key] || "").trim() || null), id]);
+      await conn.commit();
+      await logActivity(req, { module: "jobs", action: "update", entityType: "job", entityId: id, entityLabel: existing.trip_code, details: Object.fromEntries(allowed.map(key => [key, patch[key]])) });
+      emitJobUpdate({ jobId: Number(id), source: "admin-edit", driverId: existing.driver_id, previousDriverId: existing.driver_id });
+      return res.json({ message: "Job updated." });
+    }
     if (patch.require_planned && existing.dispatch_status !== 'planned') { await conn.rollback(); return res.status(409).json({ message: 'Driver progress changed this job. Reload before editing.' }); }
     req.body = mergeJobUpdate(existing, patch, savedStops);
+    if (jobHasStarted(existing) && ["driver_id", "vehicle_id", "trailer_id"].some(key => Object.hasOwn(patch, key) && String(patch[key] || "") !== String(existing[key] || ""))) {
+      await conn.rollback();
+      return res.status(409).json({ message: "This job has already started. Change its driver, truck or trailer from Quick Dispatch on the Jobs page, where the reason is recorded." });
+    }
+    const [savedGoods] = await conn.query("SELECT * FROM job_goods WHERE trip_id=? ORDER BY line_no, id FOR UPDATE", [id]);
+    if (Object.hasOwn(patch, "goods")) {
+      if (Array.isArray(req.body.stops)) {
+        const goodsError = applyGoods(req.body);
+        if (goodsError) { await conn.rollback(); return res.status(400).json(goodsError); }
+      }
+      // Goods already on the truck stay on the job.
+      const route = buildJobPoints(existing, savedStops);
+      const gone = savedGoods.find(line => route.find(point => point.key === line.load_point)?.status === "completed"
+        && !(req.body.goodsLines || []).some(next => Number(next.id) === Number(line.id) && next.load_point === requestPoint(req.body.stops, line.load_point)));
+      if (gone) { await conn.rollback(); return res.status(409).json({ field: "goods", message: `"${gone.description}" is already loaded, so it cannot be removed or loaded somewhere else.` }); }
+    } else if (savedGoods.length && Array.isArray(patch.stops)) {
+      const stopKeys = new Set(patch.stops.map((stop, index) => String(stop.id || savedStops[index]?.id)));
+      const used = savedGoods.find(line => [line.load_point, line.unload_point].some(key => /^\d+$/.test(key) && !stopKeys.has(key)));
+      if (used) { await conn.rollback(); return res.status(409).json({ message: `"${used.description}" is loaded or unloaded at a stop you removed. Change the goods in Edit Job first.` }); }
+      req.body.stops = req.body.stops.map(stop => ({ ...stop, stop_type: stopTypeFromGoods(String(stop.id), stop.stop_type, savedGoods) }));
+    }
     const pathChanged = ['pickup_address', 'drop_address'].some(key => Object.hasOwn(patch, key) && patch[key] !== existing[key]) ||
       (Array.isArray(patch.stops) && (patch.stops.length !== savedStops.length || patch.stops.some((s, i) => s.address !== savedStops[i]?.address)));
     const scheduleChanged = pathChanged || ['planned_departure', 'loading_done_time', 'calculated_arrival', 'calculated_unload_end']
       .some(key => Object.hasOwn(patch, key) && dateTimeKey(patch[key]) !== dateTimeKey(existing[key]));
+    const legCount = 1 + (Array.isArray(req.body.stops) ? req.body.stops.length : 0);
+    const legs = readLegs(patch.estimated_legs, legCount) || (pathChanged ? null : readLegs(existing.estimated_legs_json, legCount));
     if (pathChanged && !Object.hasOwn(patch, 'estimated_distance_km')) {
       req.body.estimated_distance_km = null; req.body.estimated_eta_mins = null; req.body.route_id = null;
     }
     if (!Array.isArray(req.body.stops)) { await conn.rollback(); return res.status(400).json({ message: 'Stops must be a list.' }); }
     const inputError = validateJobTiming(req.body);
     if (inputError) { await conn.rollback(); return res.status(400).json(timingBody(inputError)); }
+    if (legs) req.body.stops = fillStopTimes(req.body, legs);
     req.body = normalisePlan(req.body);
     const {
       customer_id, client_name, client_phone,
@@ -1948,7 +2163,7 @@ exports.updateJob = async (req, res) => {
 
     // Forward planning: a driver / truck / trailer may hold several jobs as long as the times do not overlap.
     const scheduleClash = await checkScheduleClashes(conn, { driver: driver_id, vehicle: vehicle_id, trailer: trailer_id },
-      { planned_departure, calculated_unload_end, total_job_duration_mins }, id);
+      { planned_departure, calculated_unload_end, total_job_duration_mins, stops, from_now: jobHasStarted(existing) }, id);
     if (scheduleClash) {
       await conn.rollback();
       return res.status(scheduleClash.status).json(scheduleClash.body);
@@ -2013,7 +2228,7 @@ exports.updateJob = async (req, res) => {
         linkedCustomerId || null, resolvedClientName, client_phone || null, route_id || null,
         vehicle_id || null, trailer_id || null, driver_id || null,
         pickup_address || null, drop_address || null,
-        priority_level || "standard",
+        priority_level || existing.priority_level || "standard",
         planned_departure || null, scheduleChanged ? (calculated_arrival || eta) : (existing.eta_updated_at ? existing.eta : (calculated_arrival || eta)), scheduleChanged ? null : existing.eta_updated_at, dock_window || null,
         valueOrExisting("load_type", "general", "general"),
         valueOrExisting("load_weight_kg", null),
@@ -2043,19 +2258,24 @@ exports.updateJob = async (req, res) => {
     const oldStops = savedStops;
     const validStops = stops.filter(s => s.address);
     const retainedIds = new Set();
+    const stopIds = [];
     for (let i = 0; i < validStops.length; i++) {
       const s = validStops[i];
       const saved = s.id ? savedStops.find(old => Number(old.id) === Number(s.id)) : savedStops[i];
       if (s.id && !saved) { await conn.rollback(); return res.status(409).json({ message: 'A stop changed. Reload the job before saving.' }); }
       if (saved) {
         retainedIds.add(saved.id);
+        stopIds.push(saved.id);
         await conn.query(`UPDATE job_stops SET stop_order=?, stop_type=?, address=?, contact_name=?, contact_phone=?, planned_arrival=?, planned_departure=?, notes=? WHERE id=? AND trip_id=?`,
           [i + 1, s.stop_type || 'delivery', s.address, s.contact_name || null, s.contact_phone || null, s.planned_arrival || null, s.planned_departure || null, s.notes || null, saved.id, id]);
-      } else await conn.query(
-        `INSERT INTO job_stops (trip_id, stop_order, stop_type, address, contact_name, contact_phone, planned_arrival, planned_departure, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, i + 1, s.stop_type || "delivery", s.address, s.contact_name || null, s.contact_phone || null, s.planned_arrival || null, s.planned_departure || null, s.notes || null]
-      );
+      } else {
+        const [added] = await conn.query(
+          `INSERT INTO job_stops (trip_id, stop_order, stop_type, address, contact_name, contact_phone, planned_arrival, planned_departure, notes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, i + 1, s.stop_type || "delivery", s.address, s.contact_name || null, s.contact_phone || null, s.planned_arrival || null, s.planned_departure || null, s.notes || null]
+        );
+        stopIds.push(added.insertId);
+      }
     }
 
     for (const removed of savedStops.filter(s => !retainedIds.has(s.id))) {
@@ -2064,6 +2284,12 @@ exports.updateJob = async (req, res) => {
       }
       await conn.query(`DELETE FROM job_stops WHERE id=? AND trip_id=?`, [removed.id, id]);
     }
+
+    if (req.body.goodsLines) {
+      await saveGoods(conn, id, req.body.goodsLines, stopIds, { jobClient: resolvedClientName });
+      await conn.query("UPDATE trips SET primary_drop_type=? WHERE id=?", [req.body.primary_drop_type, id]);
+    }
+    await conn.query("UPDATE trips SET estimated_legs_json=? WHERE id=?", [legs ? JSON.stringify(legs) : null, id]);
 
     // Notify driver if stops changed and driver is assigned
     const stopsChanged = oldStops.length !== validStops.length || validStops.some((s, i) => {
@@ -2135,11 +2361,21 @@ exports.updateJobStatus = async (req, res) => {
       return res.status(400).json({ message: "Invalid status value." });
     }
 
-    const [[job]] = await db.query(`SELECT id, dispatch_status, driver_job_status, driver_id, vehicle_id, trailer_id, actual_departure, actual_arrival, pod_status FROM trips WHERE id = ? AND deleted_at IS NULL`, [id]);
+    const [[job]] = await db.query(`SELECT * FROM trips WHERE id = ? AND deleted_at IS NULL`, [id]);
     if (!job) return res.status(404).json({ message: "Job not found." });
     if (job.dispatch_status === 'completed' && status !== 'completed') return res.status(409).json({ message: 'Completed jobs cannot be reopened because delivery history is final.' });
     if (['blocked','failed','cancelled'].includes(job.dispatch_status) && status === 'planned' && (job.actual_departure || job.actual_arrival)) {
       return res.status(409).json({ message: 'This attempt has actual progress. Create a follow-up job instead of reopening it.' });
+    }
+
+    // A job on the road has left the collection: it can be finished, blocked, failed or cancelled, not un-started.
+    if (job.dispatch_status === 'active' && ['planned','loading'].includes(status)) {
+      return res.status(409).json({ message: `This job is already on the road, so it cannot go back to ${status}. Block it with a reason, or change the driver or truck from Quick Dispatch.` });
+    }
+    const reopened = ['blocked','failed','cancelled'].includes(job.dispatch_status) && ['planned','loading','active'].includes(status);
+    // Only a blocked job that was on the road can carry on straight away.
+    if (reopened && status !== 'planned' && !(job.dispatch_status === 'blocked' && status === 'active' && job.actual_departure)) {
+      return res.status(409).json({ message: `This job is ${job.dispatch_status}. Set it back to Planned first, then start it.` });
     }
 
     const cleanReason = String(reason || "").trim();
@@ -2152,10 +2388,12 @@ exports.updateJobStatus = async (req, res) => {
     // come from driver actions, or may be supplied explicitly as UK time.
     if (actual_departure) {
       if (!isDateTimeKey(actual_departure)) return res.status(400).json({ message: "Actual departure must contain a valid UK date and time." });
+      if (wallMinutesBetween(ukNowDateTimeKey(), actual_departure) > 2) return res.status(400).json({ field: "actual_departure", message: "Actual departure is in the future. Enter when the truck really left." });
       updates.actual_departure = dateTimeKey(actual_departure);
     }
     if (actual_arrival) {
       if (!isDateTimeKey(actual_arrival)) return res.status(400).json({ message: "Actual arrival must contain a valid UK date and time." });
+      if (wallMinutesBetween(ukNowDateTimeKey(), actual_arrival) > 2) return res.status(400).json({ field: "actual_arrival", message: "Actual arrival is in the future. Enter when the truck really arrived." });
       const departure = actual_departure || job.actual_departure;
       if (departure && wallMinutesBetween(departure, actual_arrival) < 0) {
         return res.status(400).json({ message: "Actual arrival cannot be before actual departure." });
@@ -2185,7 +2423,15 @@ exports.updateJobStatus = async (req, res) => {
         [id]
       );
       const mins = wallMinutesBetween(effectiveDeparture, effectiveArrival);
-      const miles = route?.distance_km != null ? Number(route.distance_km) * 0.621371 : null;
+      // The recorded arrival is at the last delivery, so the drive back to the yard is not part of these miles.
+      const [routeStops] = await db.query("SELECT id, address, stop_type FROM job_stops WHERE trip_id=? ORDER BY stop_order", [id]);
+      const legCount = 1 + routeStops.length;
+      let km = route?.distance_km != null ? Number(route.distance_km) : null;
+      if (km != null && describeRoute(job, routeStops).pop().kind === "return") {
+        const back = readLegs(job.estimated_legs_json, legCount)?.pop()?.km;
+        km = back != null ? km - back : km * (legCount - 1) / legCount;
+      }
+      const miles = km != null ? km * 0.621371 : null;
       if (miles && mins != null && mins > 0 && miles / (mins / 60) > HGV_MAX_AVG_MPH) {
         return res.status(409).json({
           code: "ACTUAL_TIMES_IMPOSSIBLE",
@@ -2193,10 +2439,21 @@ exports.updateJobStatus = async (req, res) => {
         });
       }
     }
+    // Its driver, truck or trailer may have been booked on another job since: those are taken off, never double-booked.
+    const takenOff = [];
+    if (reopened) {
+      for (const [kind, column] of [["driver", "driver_id"], ["vehicle", "vehicle_id"], ["trailer", "trailer_id"]]) {
+        const clash = await checkScheduleClashes(db, { [kind]: job[column] }, { ...job, stops: undefined, from_now: status === "active" }, id);
+        if (!clash) continue;
+        if (status !== "planned") return res.status(clash.status).json(clash.body);
+        updates[column] = null;
+        takenOff.push(`${{ driver: "driver", vehicle: "truck", trailer: "trailer" }[kind]} (now on job ${clash.body.clash.jobCode})`);
+      }
+    }
     if (status === 'planned' && ['blocked','failed','cancelled'].includes(job.dispatch_status)) {
       updates.cancellation_reason = null;
       updates.delay_reason = null;
-      updates.driver_job_status = job.driver_job_status === 'offered' ? 'offered' : 'accepted';
+      updates.driver_job_status = !job.driver_id || Object.hasOwn(updates, "driver_id") ? null : job.driver_job_status === 'offered' ? 'offered' : 'accepted';
     }
     if (["blocked", "failed", "cancelled"].includes(status) && cleanReason) updates.cancellation_reason = cleanReason;
     if (req.body.delay_reason)  updates.delay_reason = req.body.delay_reason;
@@ -2210,6 +2467,8 @@ exports.updateJobStatus = async (req, res) => {
 
     // Update vehicle status accordingly
     const terminalStatuses = ["completed", "blocked", "failed", "cancelled"];
+    if (Object.hasOwn(updates, "vehicle_id")) job.vehicle_id = null;
+    if (Object.hasOwn(updates, "trailer_id")) job.trailer_id = null;
     if (job.vehicle_id) {
       const vStatus = status === "active" ? "in_transit" : terminalStatuses.includes(status) ? "available" : "planned";
       await setVehicleStatus(db, job.vehicle_id, vStatus, id);
@@ -2229,7 +2488,10 @@ exports.updateJobStatus = async (req, res) => {
 
     emitJobUpdate({ jobId: Number(id), source: req.statusSource === "dispatch" ? "dispatch-status" : "admin-status", status });
 
-    res.json({ message: "Job status updated.", status });
+    res.json({
+      message: takenOff.length ? `Job is back to Planned. Assign again: ${takenOff.join(", ")}.` : "Job status updated.",
+      status, takenOff
+    });
   } catch (err) {
     res.status(500).json({ message: "Status update error", error: err.message });
   }
@@ -2484,7 +2746,7 @@ exports.addJobStop = async (req, res) => {
 
     const [[job]] = await db.query(
       `SELECT t.id, t.trip_code, t.driver_id, t.route_id, t.planned_departure, t.loading_done_time,
-              t.estimated_eta_mins,
+              t.estimated_eta_mins, t.dispatch_status,
               d.full_name as driver_name, r.standard_eta_hours
        FROM trips t
        LEFT JOIN drivers d ON d.id = t.driver_id
@@ -2493,6 +2755,7 @@ exports.addJobStop = async (req, res) => {
       [id]
     );
     if (!job) return res.status(404).json({ message: "Job not found." });
+    if (!["planned", "loading", "active"].includes(job.dispatch_status)) return res.status(409).json({ message: `This job is ${job.dispatch_status}, so a stop cannot be added.` });
 
     const [[fullJob]] = await db.query(`SELECT planned_departure, loading_done_time, calculated_arrival, calculated_unload_end FROM trips WHERE id=?`, [id]);
     const [existingStops] = await db.query(`SELECT planned_arrival, planned_departure FROM job_stops WHERE trip_id=? ORDER BY stop_order ASC`, [id]);
@@ -2562,7 +2825,7 @@ exports.deleteJobStop = async (req, res) => {
 
     const [[job]] = await db.query(
       `SELECT t.id, t.trip_code, t.driver_id, t.route_id, t.planned_departure, t.loading_done_time,
-              t.estimated_eta_mins,
+              t.estimated_eta_mins, t.dispatch_status,
               d.full_name as driver_name, r.standard_eta_hours
        FROM trips t
        LEFT JOIN drivers d ON d.id = t.driver_id
@@ -2571,6 +2834,9 @@ exports.deleteJobStop = async (req, res) => {
       [id]
     );
     if (!job) return res.status(404).json({ message: "Job not found." });
+    if (!["planned", "loading", "active"].includes(job.dispatch_status)) return res.status(409).json({ message: `This job is ${job.dispatch_status}, so its stops cannot be changed.` });
+    const [[used]] = await db.query("SELECT description FROM job_goods WHERE trip_id=? AND (load_point=? OR unload_point=?) LIMIT 1", [id, String(stopId), String(stopId)]);
+    if (used) return res.status(409).json({ message: `"${used.description}" is loaded or unloaded at this stop. Change the goods in Edit Job first.` });
 
     await db.query(`DELETE FROM job_stops WHERE id = ?`, [stopId]);
 
@@ -2673,7 +2939,7 @@ exports.replaceJobVehicle = async (req, res) => {
     await conn.beginTransaction();
 
     const [[job]] = await conn.query(
-      `SELECT id, trip_code, vehicle_id, trailer_id, driver_id, dispatch_status, planned_departure, calculated_unload_end, eta, total_job_duration_mins
+      `SELECT id, trip_code, vehicle_id, trailer_id, driver_id, dispatch_status, driver_job_status, planned_departure, calculated_unload_end, eta, total_job_duration_mins
        FROM trips WHERE id = ? AND deleted_at IS NULL`,
       [id]
     );
@@ -2689,9 +2955,9 @@ exports.replaceJobVehicle = async (req, res) => {
       await conn.rollback();
       return res.status(400).json({ message: "This job has no driver assigned — assign a driver before reporting a breakdown." });
     }
-    if (["completed", "cancelled"].includes(job.dispatch_status)) {
+    if (["completed", "cancelled", "failed"].includes(job.dispatch_status)) {
       await conn.rollback();
-      return res.status(400).json({ message: "Vehicle cannot be replaced on a completed or cancelled job." });
+      return res.status(400).json({ message: `Vehicle cannot be replaced on a ${job.dispatch_status} job.` });
     }
     if (!newVehicleId || String(newVehicleId) === String(job.vehicle_id)) {
       await conn.rollback();
@@ -2721,7 +2987,7 @@ exports.replaceJobVehicle = async (req, res) => {
       return res.status(400).json({ message: "Selected truck is not available for assignment." });
     }
     // The replacement truck is needed from now until this job ends; later jobs it already has are fine.
-    const scheduleClash = await checkScheduleClashes(conn, { vehicle: newVehicleId }, job, id);
+    const scheduleClash = await checkScheduleClashes(conn, { vehicle: newVehicleId }, { ...job, from_now: jobHasStarted(job) }, id);
     if (scheduleClash) {
       await conn.rollback();
       return res.status(scheduleClash.status).json(scheduleClash.body);
@@ -2766,7 +3032,12 @@ exports.replaceJobVehicle = async (req, res) => {
       [id, noteText, "Dispatch"]
     );
 
+    const handedOver = jobHasStarted(job)
+      ? await recordHandover(conn, { job, after: { ...job, vehicle_id: newVehicleId }, reason: `Breakdown: ${reason}`, meetingPlace: req.body.meeting_place, changedBy: req.sessionUser?.name }) : null;
+    const place = handedOver?.meetingPlace ? ` Meet at: ${handedOver.meetingPlace}.` : "";
+    const notice = await noteToDriver(conn, { driverId: job.driver_id, tripId: id, body: `Change on ${job.trip_code}: Truck is now ${newVehicle.registration_number}.${place}${handedOver ? " Carry on from the next stop." : ""}` });
     await conn.commit();
+    notice.send();
 
     emitJobUpdate({ jobId: Number(id), source: "vehicle-replacement" });
 

@@ -11,6 +11,8 @@ const SETTINGS = [
     help: "As registered at Companies House. Filled in as the supplier on every new invoice." },
   { key: "company_address", group: "company", type: "text", multiline: true, label: "Registered address", default: "", maxLength: 250,
     help: "Printed on invoices." },
+  { key: "company_yard_address", group: "company", type: "text", label: "Our yard address", default: "", maxLength: 250,
+    help: "Used by \"Come back to our yard\" on a job. End it with the postcode. Empty = the job's collection address." },
   { key: "company_vat_number", group: "company", type: "text", format: "vat", label: "VAT number", default: "", maxLength: 20,
     help: "Required on invoices that charge VAT, e.g. GB123456789." },
   { key: "company_bank_details", group: "company", type: "text", multiline: true, label: "Bank details for payment", default: "", maxLength: 250,

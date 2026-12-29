@@ -10,7 +10,7 @@ const LABELS = {
 };
 const TONES = { pending: "neutral", arrived: "warning", completed: "success", skipped: "danger" };
 // Reasons the driver endpoints write on a job status event when a drop changes it. The drop has its own entry here.
-const DROP_EVENT_REASON = /^Drop \d+ (delivered\.$|completed; moving to next drop\.$|not delivered: )/;
+const DROP_EVENT_REASON = /^(Drop|Pickup|Waypoint)( \d+)? ((delivered|collected|passed)\.$|completed; moving to next drop\.$|not (delivered|collected|passed): )/;
 
 // trip id → Map(drop key → outcome). Says whether a signature / photo exists, never loads the images.
 async function loadDropOutcomesByTrip(tripIds) {
@@ -36,14 +36,13 @@ async function loadDropOutcomesByTrip(tripIds) {
 
 // One entry per point of buildJobPoints(), in route order.
 function describeStops(trip, points, stops = [], outcomes = new Map()) {
-  const stopTypes = new Map(stops.map(stop => [String(stop.id), stop.stop_type]));
   return points.map(point => {
     // Older apps fail the whole job at once and leave its open drops as they were.
-    const failedWithJob = trip.driver_job_status === "failed_delivery" && point.kind === "drop" && ["pending", "arrived"].includes(point.status);
+    const failedWithJob = trip.driver_job_status === "failed_delivery" && ["drop", "load"].includes(point.kind) && ["pending", "arrived"].includes(point.status);
     const status = failedWithJob ? "skipped" : point.status;
     const row = outcomes.get(point.key);
     const outcome = row && ((row.outcome === "delivered" && status === "completed") || (row.outcome === "failed" && status === "skipped")) ? row : null;
-    const words = point.kind === "pickup" || stopTypes.get(point.key) === "pickup" ? LABELS.pickup : point.kind === "drop" ? LABELS.drop : LABELS.other;
+    const words = ["pickup", "load"].includes(point.kind) ? LABELS.pickup : point.kind === "drop" ? LABELS.drop : LABELS.other;
     const closedAt = outcome ? dateTimeKey(outcome.recorded_at) : point.actualDeparture;
     return {
       key: point.key,

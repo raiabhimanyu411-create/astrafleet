@@ -1,8 +1,9 @@
 const express = require("express");
 const router = express.Router();
 const { numericParams } = require("../middleware/numericParams");
-numericParams(router, ["id", "stopId"]);
+numericParams(router, ["id", "stopId", "goodsId"]);
 const j = require("../controllers/jobController");
+const goods = require("../controllers/jobGoodsController");
 const { requireModuleAccess } = require("../middleware/accessControl");
 const { serialise } = require("../middleware/serialise");
 // Writes that book a driver / truck / trailer run one at a time, so two saves cannot double-book.
@@ -23,8 +24,10 @@ router.patch("/:id/replace-vehicle", booking, j.replaceJobVehicle);
 router.patch("/:id/status", booking, j.updateJobStatus);
 router.get("/:id/notes",         j.getJobNotes);
 router.post("/:id/notes",        j.addJobNote);
-router.post("/:id/stops",        j.addJobStop);
-router.delete("/:id/stops/:stopId", j.deleteJobStop);
+router.post("/:id/goods",        booking, goods.addGoods);
+router.post("/:id/goods/:goodsId/decision", booking, goods.decideGoods);
+router.post("/:id/stops",        booking, j.addJobStop);
+router.delete("/:id/stops/:stopId", booking, j.deleteJobStop);
 router.delete("/:id",            j.cancelJob);
 router.get("/:id/delete-preview", j.getJobDeletePreview);
 router.post("/:id/delete",       j.deleteJob);

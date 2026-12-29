@@ -302,6 +302,7 @@ async function keepMaintenanceInStep(existing, typed) {
 // database refuse them (which used to come back as a bare "Vehicle create error" 500).
 const NUMBER_LIMITS = {
   capacity_tonnes: { label: "Capacity", unit: "tonnes", min: 0, max: 100 },
+  pallet_spaces: { label: "Pallet spaces", unit: "pallets", min: 1, max: 60, integer: true },
   year_of_manufacture: { label: "Year of manufacture", min: 1950, max: 2100, integer: true },
   odometer_reading: { label: "Odometer", unit: "km", min: 0, max: 5000000 },
   inspection_frequency_weeks: { label: "Inspection frequency", unit: "weeks", min: 1, max: 52, integer: true },
@@ -554,6 +555,7 @@ exports.listVehicles = async (req, res) => {
         registrationNumber: t.registration_number,
         trailerType: t.trailer_type,
         capacityTonnes: t.capacity_tonnes || "—",
+        palletSpaces: t.pallet_spaces || "—",
         status: t.status,
         currentLocation: t.current_location || "—",
         totalTrips: Number(t.total_trips || 0),
@@ -885,6 +887,7 @@ exports.createTrolley = async (req, res) => {
       registration_number,
       trailer_type = "Curtain side",
       capacity_tonnes,
+      pallet_spaces,
       status = "available"
     } = req.body;
 
@@ -893,15 +896,15 @@ exports.createTrolley = async (req, res) => {
     const trailerRegError = registrationError(registration_number, "Trailer registration");
     if (trailerRegError) return res.status(400).json({ field: "registration_number", message: trailerRegError });
     if (!trailer_type) return res.status(400).json({ field: "trailer_type", message: "Choose the trailer type." });
-    const numberIssue = numberFieldIssue({ capacity_tonnes });
+    const numberIssue = numberFieldIssue({ capacity_tonnes, pallet_spaces });
     if (numberIssue) return res.status(400).json(numberIssue);
     if (!TRAILER_STATUSES.includes(status)) return res.status(400).json({ field: "status", message: "Choose a trailer status from the list." });
 
     const finalCode = String(trailer_code || "").trim() || nextTrolleyCode(registration);
     const [result] = await db.query(
-      `INSERT INTO trailers (trailer_code, registration_number, trailer_type, capacity_tonnes, status)
-       VALUES (?, ?, ?, ?, ?)`,
-      [finalCode, registration, trailer_type, capacity_tonnes || null, status]
+      `INSERT INTO trailers (trailer_code, registration_number, trailer_type, capacity_tonnes, pallet_spaces, status)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [finalCode, registration, trailer_type, capacity_tonnes || null, pallet_spaces || null, status]
     );
 
     await logActivity(req, {
@@ -1388,6 +1391,7 @@ exports.updateTrolleyInline = async (req, res) => {
       trailerCode: "trailer_code",
       trailerType: "trailer_type",
       capacityTonnes: "capacity_tonnes",
+      palletSpaces: "pallet_spaces",
       status: "status",
       currentLocation: "current_location"
     };
@@ -1412,6 +1416,9 @@ exports.updateTrolleyInline = async (req, res) => {
       }
       if (field === "capacityTonnes" && numberFieldError({ capacity_tonnes: value })) {
         return res.status(400).json({ message: numberFieldError({ capacity_tonnes: value }) });
+      }
+      if (field === "palletSpaces" && numberFieldError({ pallet_spaces: value })) {
+        return res.status(400).json({ message: numberFieldError({ pallet_spaces: value }) });
       }
       if (field === "capacityTonnes" && value !== "" && value != null && !Number.isFinite(Number(value))) {
         return res.status(400).json({ message: "Enter capacity in tonnes." });

@@ -6,7 +6,7 @@ const { fmtUkDateTime } = require("./jobDateTimes");
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_TOKEN_PATTERN = /^Expo(nent)?PushToken\[[^\]]+\]$/;
-const JOB_SOURCES = new Set(["admin-create", "admin-planner", "admin-edit", "admin-cancel", "vehicle-replacement"]);
+const JOB_SOURCES = new Set(["admin-create", "admin-planner", "admin-edit", "admin-cancel", "vehicle-replacement", "job-handover"]);
 
 let schemaReady = null;
 
@@ -100,7 +100,7 @@ function notify(driverId, payload) {
 function notifyChatMessage(message) {
   if (!message?.driverId || message.senderRole === "driver") return;
   // Planner assignments also post a chat message; the job push already covers those.
-  if (/^New job assigned:/.test(String(message.body || ""))) return;
+  if (/^(New job assigned:|Trip handed over to you:|Change on )/.test(String(message.body || ""))) return;
   notify(message.driverId, {
     title: message.senderName || "Dispatch",
     body: message.body,
@@ -142,11 +142,21 @@ async function jobEvent(payload) {
       channelId: "jobs"
     });
   }
-  if (previousDriver && currentDriver !== previousDriver && ["admin-planner", "admin-edit"].includes(payload.source)) {
+  if (previousDriver && currentDriver !== previousDriver && ["admin-planner", "admin-edit", "job-handover"].includes(payload.source)) {
     notify(previousDriver, {
       title: `Job removed · ${code}`,
       body: `${code} is no longer assigned to you.`,
       data: { type: "job-removed", jobId: job.id },
+      channelId: "jobs"
+    });
+  }
+  if (payload.source === "job-handover" && currentDriver) {
+    const [[handover]] = await db.query(`SELECT meeting_place FROM job_handovers WHERE trip_id=? ORDER BY id DESC LIMIT 1`, [job.id]);
+    const newDriver = currentDriver !== previousDriver;
+    notify(currentDriver, {
+      title: newDriver ? `Trip handed over to you · ${code}` : `Truck or trailer changed · ${code}`,
+      body: [handover?.meeting_place ? `Meet at ${handover.meeting_place}` : "", vehicleLine, newDriver ? "Open the trip and tap Take over." : ""].filter(Boolean).join("\n"),
+      data: { type: newDriver ? "job-assigned" : "job-updated", jobId: job.id },
       channelId: "jobs"
     });
   }

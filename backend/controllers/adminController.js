@@ -3,6 +3,9 @@ const bcrypt = require("bcrypt");
 const db = require("../db/connection");
 const { settingNumber } = require("./settingsController");
 const { bookTrailer, bookVehicle, manualVehicleStatusBlock, releaseTrailer, releaseVehicle, vehicleNeedsTrailer } = require("../utils/assetStatus");
+const { JOB_FIELDS, billingByTrip } = require("../utils/jobBilling");
+const { ensureJobGoodsSchema, sameName } = require("../utils/jobGoods");
+const { jobHasStarted } = require("../utils/jobHandover");
 const { checkScheduleClashes } = require("../utils/scheduleConflicts");
 const { addWallMinutes, dateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = require("../utils/jobDateTimes");
 const { fleetCounts } = require("../utils/fleetCounts");
@@ -876,12 +879,18 @@ exports.getBilling = async (req, res) => {
        WHERE module_name='billing' AND alert_status='open' LIMIT 6`
     );
     // Delivered work with no invoice yet.
-    const [uninvoiced] = await db.query(
-      `SELECT t.trip_code FROM trips t
+    const [completedJobs] = await db.query(
+      `SELECT ${JOB_FIELDS} FROM trips t
        WHERE t.deleted_at IS NULL AND t.dispatch_status='completed'
-         AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.trip_id=t.id AND i.deleted_at IS NULL)
        ORDER BY t.id DESC`
     );
+    const parties = await billingByTrip(completedJobs);
+    const uninvoiced = completedJobs.flatMap(job => {
+      const all = parties.get(Number(job.id));
+      const open = all.filter(party => !party.invoiceNo && (party.goods.length || !party.notDelivered.length));
+      if (!open.length) return [];
+      return [{ trip_code: all.length > 1 ? `${job.trip_code} (${open.map(party => party.client).join(", ")})` : job.trip_code }];
+    });
     if (uninvoiced.length) {
       const codes = uninvoiced.slice(0, 5).map(row => row.trip_code).join(", ");
       blockerRows.unshift({
@@ -960,19 +969,15 @@ exports.getBillingFormData = async (_req, res) => {
   try {
     await ensureInvoiceComplianceSchema();
     const [trips] = await db.query(
-      `SELECT t.id, t.trip_code, t.client_name, t.freight_amount_gbp, t.pod_status,
-              r.origin_hub, r.destination_hub, c.billing_address, c.address,
-              c.vat_number, c.payment_terms_days
+      `SELECT ${JOB_FIELDS}, t.pod_status, r.origin_hub, r.destination_hub
        FROM trips t
        LEFT JOIN routes r ON r.id = t.route_id
-       LEFT JOIN customers c ON c.id = t.customer_id
        WHERE t.deleted_at IS NULL AND t.dispatch_status = 'completed'
        ORDER BY t.created_at DESC`
     );
-    const [invoicedRows] = await db.query(
-      `SELECT DISTINCT trip_id FROM invoices WHERE deleted_at IS NULL AND trip_id IS NOT NULL`
-    );
-    const invoicedTrips = new Set(invoicedRows.map(row => Number(row.trip_id)));
+    const parties = await billingByTrip(trips);
+    const [customerRows] = await db.query("SELECT id, billing_address, address, vat_number, payment_terms_days FROM customers");
+    const customers = new Map(customerRows.map(row => [Number(row.id), row]));
     const [[lastSupplier]] = await db.query(
       `SELECT supplier_name, supplier_address, supplier_vat_number, bank_details FROM invoices
        WHERE supplier_vat_number IS NOT NULL AND supplier_vat_number <> '' ORDER BY id DESC LIMIT 1`
@@ -986,18 +991,26 @@ exports.getBillingFormData = async (_req, res) => {
         supplierVatNumber: lastSupplier.supplier_vat_number || "",
         bankDetails: lastSupplier.bank_details || ""
       } : null,
-      // Only completed jobs can be billed; jobs that already have an invoice are marked.
-      trips: trips.map(t => ({
-        invoiced: invoicedTrips.has(Number(t.id)),
-        id: t.id,
-        tripCode: t.trip_code,
-        clientName: t.client_name,
-        freightAmountGbp: t.freight_amount_gbp,
-        podStatus: t.pod_status,
-        billingAddress: t.billing_address || t.address || "",
-        vatNumber: t.vat_number || "",
-        paymentTermsDays: Number(t.payment_terms_days || 30),
-        lane: t.origin_hub && t.destination_hub ? `${t.origin_hub} → ${t.destination_hub}` : "Custom route"
+      // Only completed jobs can be billed, once per client; those that already have an invoice are marked.
+      trips: trips.flatMap(t => parties.get(Number(t.id)).map((party, index, all) => {
+        const customer = customers.get(Number(party.customerId)) || {};
+        return {
+          key: `${t.id}:${index}`,
+          invoiced: Boolean(party.invoiceNo),
+          invoiceNo: party.invoiceNo,
+          id: t.id,
+          tripCode: t.trip_code,
+          clientName: party.client,
+          clientsOnJob: all.length,
+          freightAmountGbp: party.amount,
+          goods: party.goods.join(", "),
+          notDelivered: party.notDelivered.join(", "),
+          podStatus: t.pod_status,
+          billingAddress: customer.billing_address || customer.address || "",
+          vatNumber: customer.vat_number || "",
+          paymentTermsDays: Number(customer.payment_terms_days || 30),
+          lane: t.origin_hub && t.destination_hub ? `${t.origin_hub} → ${t.destination_hub}` : "Custom route"
+        };
       }))
     });
   } catch (error) {
@@ -1146,13 +1159,19 @@ function invoiceFieldIssue(v) {
 // Same format as Settings and Customers: GB + 9 or 12 digits, or a government (GD) / health (HA) number.
 const UK_VAT_NUMBER = /^(GB)?(\d{9}|\d{12}|GD\d{3}|HA\d{3})$/;
 
-// One invoice per job: a second one would bill the customer twice. Returns the invoice number or null.
-async function invoiceForJob(tripId, exceptInvoiceId = 0) {
-  const [[row]] = await db.query(
-    "SELECT invoice_no FROM invoices WHERE trip_id=? AND deleted_at IS NULL AND id<>? LIMIT 1",
-    [tripId, exceptInvoiceId]
-  );
-  return row?.invoice_no || null;
+// One invoice per client of a job: a second one would bill them twice. Returns { status, body } or null.
+async function jobBillingBlock(tripId, clientName, exceptInvoiceId = 0) {
+  const [[trip]] = await db.query(`SELECT ${JOB_FIELDS} FROM trips t WHERE t.id=? AND t.deleted_at IS NULL`, [tripId]);
+  if (!trip) return { status: 404, body: { message: "Linked job not found." } };
+  if (trip.dispatch_status !== "completed") return { status: 409, body: { message: `Only completed jobs can be invoiced. This job is ${trip.dispatch_status}.` } };
+  const parties = (await billingByTrip([trip], exceptInvoiceId)).get(Number(trip.id));
+  const party = parties.length === 1 ? parties[0] : parties.find(item => sameName(item.client, clientName));
+  if (!party) {
+    return { status: 400, body: { field: "client_name", message: `This job carried goods for ${parties.map(item => item.client).join(" and ")}. Make one invoice for each of them, with exactly that client name.` } };
+  }
+  if (!party.invoiceNo) return null;
+  const whose = parties.length > 1 ? `${party.client}'s part of this job` : "This job";
+  return { status: 409, body: { field: "trip_id", message: `${whose} is already billed on invoice ${party.invoiceNo}. ${exceptInvoiceId ? "Choose another job." : "Open that invoice instead of creating a second one."}` } };
 }
 
 exports.createInvoice = async (req, res) => {
@@ -1182,13 +1201,8 @@ exports.createInvoice = async (req, res) => {
     const grossAmount = roundMoney(netAmount + vatAmount);
     const invoiceNo = String(invoice_no || "").trim() || await nextInvoiceNumber();
     if (trip_id) {
-      const [[trip]] = await db.query("SELECT dispatch_status FROM trips WHERE id=? AND deleted_at IS NULL", [trip_id]);
-      if (!trip) return res.status(404).json({ message: "Linked job not found." });
-      if (trip.dispatch_status !== "completed") {
-        return res.status(409).json({ message: `Only completed jobs can be invoiced. This job is ${trip.dispatch_status}.` });
-      }
-      const already = await invoiceForJob(trip_id);
-      if (already) return res.status(409).json({ field: "trip_id", message: `This job is already billed on invoice ${already}. Open that invoice instead of creating a second one.` });
+      const block = await jobBillingBlock(trip_id, client_name);
+      if (block) return res.status(block.status).json(block.body);
     }
     const invoiceIssue = invoiceFieldIssue({ invoiceNo, client_name, netAmount, issued_at, due_date, validStatuses, status, vatRate, supply_date, customer_address, supplier_name, supplier_address, service_description, supplier_vat_number, customer_vat_number });
     if (invoiceIssue) return res.status(400).json(invoiceIssue);
@@ -1272,14 +1286,9 @@ exports.updateInvoice = async (req, res) => {
     const vatAmount = roundMoney(netAmount * vatRate / 100);
     const grossAmount = roundMoney(netAmount + vatAmount);
     // A newly linked job must be completed (the job already on this invoice is kept as it is).
-    if (trip_id && String(trip_id) !== String(existing.trip_id || "")) {
-      const [[trip]] = await db.query("SELECT dispatch_status FROM trips WHERE id=? AND deleted_at IS NULL", [trip_id]);
-      if (!trip) return res.status(404).json({ message: "Linked job not found." });
-      if (trip.dispatch_status !== "completed") {
-        return res.status(409).json({ message: `Only completed jobs can be invoiced. This job is ${trip.dispatch_status}.` });
-      }
-      const already = await invoiceForJob(trip_id, id);
-      if (already) return res.status(409).json({ field: "trip_id", message: `This job is already billed on invoice ${already}. Choose another job.` });
+    if (trip_id && (String(trip_id) !== String(existing.trip_id || "") || !sameName(client_name, existing.client_name))) {
+      const block = await jobBillingBlock(trip_id, client_name, id);
+      if (block) return res.status(block.status).json(block.body);
     }
     const invoiceIssue = invoiceFieldIssue({ invoiceNo: invoice_no?.trim(), client_name, netAmount, issued_at, due_date, validStatuses, status, vatRate, supply_date, customer_address, supplier_name, supplier_address, service_description, supplier_vat_number, customer_vat_number });
     if (invoiceIssue) return res.status(400).json(invoiceIssue);
@@ -1557,13 +1566,14 @@ exports.getTracking = async (req, res) => {
     );
 
     const vTone = { in_transit: "success", available: "success", planned: "neutral", maintenance: "danger", stopped: "danger" };
+    // The next place each truck is going to, not always Drop 1.
+    const arrivals = await require("./jobController").nextArrivals(truckRows.map(r => r.trip_id));
     const trackingRows = truckRows.map(r => {
+      const next = arrivals.get(Number(r.trip_id));
       const mins = r.last_ping_at
         ? Math.round((Date.now() - new Date(r.last_ping_at)) / 60000)
         : null;
-      const etaRisk = r.eta && ["active", "loading"].includes(r.dispatch_status)
-        ? new Date(r.eta).getTime() < Date.now()
-        : false;
+      const etaRisk = Boolean(next?.passed && ["active", "loading"].includes(r.dispatch_status));
       const hasGps = r.gps_latitude != null && r.gps_longitude != null;
       const speed = Number(r.speed_kph || 0);
       const onDuty = Boolean(r.trip_id && ["active", "loading", "blocked"].includes(r.dispatch_status));
@@ -1577,6 +1587,8 @@ exports.getTracking = async (req, res) => {
 
       return {
         ...r,
+        eta: next ? next.eta : r.eta,
+        eta_label: next?.label || "",
         ping_minutes: mins,
         stale_ping: mins == null || mins > 15,
         eta_risk: etaRisk,
@@ -1653,6 +1665,7 @@ exports.getTracking = async (req, res) => {
           tripCode: r.trip_code,
           eta: r.eta ? fmtTime(r.eta) : "—",
           etaRaw: rawDateTime(r.eta),
+          etaLabel: r.eta_label,
           plannedDeparture: r.planned_departure ? fmtDateTime(r.planned_departure) : "—",
           etaRisk: r.eta_risk,
           onDuty: r.on_duty,
@@ -2484,6 +2497,7 @@ exports.updateTrip = async (req, res) => {
     await ensureDriverOpsSchema();
     await ensureTrailerSchema();
     await ensureSoftDeleteSchema();
+    await ensureJobGoodsSchema();
     const { id } = req.params;
     const {
       route_id,
@@ -2511,6 +2525,13 @@ exports.updateTrip = async (req, res) => {
 
     const [[existing]] = await conn.query("SELECT * FROM trips WHERE id = ? AND deleted_at IS NULL", [id]);
     if (!existing) return res.status(404).json({ message: "Trip not found." });
+
+    if (["completed", "cancelled", "failed"].includes(existing.dispatch_status)) {
+      return res.status(409).json({ message: `This job is ${existing.dispatch_status}, so its details are locked.` });
+    }
+    if (jobHasStarted(existing) && [[vehicle_id, existing.vehicle_id], [trailer_id, existing.trailer_id], [driver_id, existing.driver_id]].some(([next, now]) => String(next || "") !== String(now || ""))) {
+      return res.status(409).json({ message: "This job has already started. Change its driver, truck or trailer from Quick Dispatch on the Jobs page, where the reason is recorded." });
+    }
 
     // Jobs created on the Jobs page have their own addresses and no saved route: keep using those.
     let route = null;
@@ -2546,6 +2567,8 @@ exports.updateTrip = async (req, res) => {
       { planned_departure, eta, calculated_unload_end: route ? null : existing.calculated_unload_end && dateTimeKey(planned_departure) === dateTimeKey(existing.planned_departure) ? existing.calculated_unload_end : null, total_job_duration_mins: existing.total_job_duration_mins }, id);
     if (scheduleClash) return res.status(scheduleClash.status).json(scheduleClash.body);
 
+    // Freight added up from goods lines is changed there, not here.
+    const [[priced]] = await conn.query("SELECT COUNT(*) AS n FROM job_goods WHERE trip_id=? AND price_gbp IS NOT NULL", [id]);
     await conn.beginTransaction();
 
     if (existing.vehicle_id && String(existing.vehicle_id) !== String(vehicle_id)) {
@@ -2567,11 +2590,11 @@ exports.updateTrip = async (req, res) => {
         trailer_id,
         driver_id,
         client_name || existing.client_name || "Internal dispatch",
-        priority_level || "standard",
+        priority_level || existing.priority_level || "standard",
         planned_departure,
         eta,
         dock_window || null,
-        freight_amount === "" || freight_amount == null ? null : freight_amount,
+        Number(priced.n) ? existing.freight_amount_gbp : freight_amount === "" || freight_amount == null ? null : freight_amount,
         dispatcher_notes || null,
         String(existing.driver_id || "") !== String(driver_id || "") && driver_id ? 1 : 0,
         id

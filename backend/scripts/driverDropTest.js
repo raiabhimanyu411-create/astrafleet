@@ -10,7 +10,7 @@ process.env.DRIVER_PUSH_ENABLED = "false";
 
 let lite;
 const TRIP_COLUMNS = `id INTEGER PRIMARY KEY, trip_code, driver_id, vehicle_id, trailer_id, route_id, customer_id, dispatch_status, driver_job_status, primary_drop_status DEFAULT 'pending',
-  primary_drop_arrived_at, primary_drop_completed_at, primary_drop_departed_at, pickup_arrived_at, pickup_address, drop_address, planned_departure, created_at, actual_departure, actual_arrival, pod_status DEFAULT 'pending',
+  primary_drop_arrived_at, primary_drop_type, primary_drop_completed_at, primary_drop_departed_at, pickup_arrived_at, pickup_address, drop_address, planned_departure, created_at, actual_departure, actual_arrival, pod_status DEFAULT 'pending',
   pod_signature_data, pod_photo_data, delivery_notes, failed_delivery_reason, deleted_at, loading_done_time, calculated_arrival, calculated_unload_end, eta`;
 const USED = /\b(trips|job_stops|job_drop_outcomes|driver_job_status_events|driver_shifts|control_room_alerts|drivers|users|routes|customers|vehicles|trailers)\b/;
 

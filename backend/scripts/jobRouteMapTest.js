@@ -4,7 +4,7 @@ let missing = false;
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
   query: async sql => {
     if (sql.includes("SELECT t.pickup_address")) return [missing ? [] : [{ pickup_address: "London SW1A 1AA", drop_address: "Manchester M2 4AA" }]];
-    if (sql.includes("SELECT address, stop_type")) return [[{ address: "Liverpool L2 2DH", stop_type: "delivery" }, { address: "Unknown address", stop_type: "waypoint" }]];
+    if (sql.includes("SELECT id, address, stop_type")) return [[{ id: 1, address: "Liverpool L2 2DH", stop_type: "delivery" }, { id: 2, address: "Unknown address", stop_type: "waypoint" }]];
     if (sql.startsWith("SHOW COLUMNS")) return [[{ Field: "existing" }]];
     return [[]];
   }
@@ -25,7 +25,7 @@ async function request() {
 (async () => {
   const result = await request();
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body.points.map(p => p.label), ["Collection", "Drop 1", "Drop 2", "Waypoint 3"]);
+  assert.deepEqual(result.body.points.map(p => p.label), ["Collection", "Drop 1", "Drop 2", "Waypoint"]);
   assert.deepEqual(result.body.legs.map(l => [l.from, l.to]), [[0, 1], [1, 2], [2, 3]]);
   assert.equal(result.body.legs[0].distanceMiles, 10);
   assert.equal(result.body.legs[0].durationMins, 30);

@@ -21,6 +21,7 @@ router.post("/me/jobs/:jobId/pod",         d.submitMyProofOfDelivery);
 router.post("/me/jobs/:jobId/drops/:dropKey/pod", drop.submitDropPod);
 router.post("/me/jobs/:jobId/drops/:dropKey/failed", drop.failDrop);
 router.post("/me/jobs/:jobId/reschedule",  d.rescheduleJob);
+router.post("/me/jobs/:jobId/take-over",   d.takeOverJob);
 router.post("/me/jobs/:jobId/geofence-events", geofence.recordGeofenceEvent);
 router.post("/me/shift/start",             d.startMyShift);
 router.post("/me/shift/end",               d.endMyShift);

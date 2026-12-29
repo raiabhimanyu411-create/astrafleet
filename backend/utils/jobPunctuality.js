@@ -1,7 +1,7 @@
 // Planned vs actual for every point of a job (Pickup, Drop 1, further stops), with how late each one is.
 // All values are UK wall-clock keys ("YYYY-MM-DDTHH:mm"), the same format the trips table stores.
 const { dateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = require("./jobDateTimes");
-const { extractUkPostcode } = require("./postcodeGeo");
+const { describeRoute } = require("./jobRoute");
 
 // Up to this many minutes behind plan still counts as on time.
 const LATE_GRACE_MINS = 15;
@@ -30,18 +30,11 @@ function drop1Status(trip) {
   return "pending";
 }
 
-function isReturnPoint(stop, pickupPostcode, lastStopId) {
-  return Boolean(pickupPostcode) && stop.id === lastStopId && extractUkPostcode(stop.address) === pickupPostcode;
-}
-
 // One entry per point, in route order. `events` are driver_job_status_events rows for the trip; they back up
 // the pickup and Drop 1 arrival when the dedicated column was never written.
 function buildJobPoints(trip, stops = [], events = []) {
-  const pickupPostcode = extractUkPostcode(trip.pickup_address || trip.origin_hub);
-  const lastStopId = stops.length ? stops[stops.length - 1].id : null;
-  let dropNumber = 1;
-
-  return [
+  const [, drop1, ...extra] = describeRoute(trip, stops);
+  const points = [
     {
       key: "pickup",
       label: "Collection",
@@ -54,29 +47,38 @@ function buildJobPoints(trip, stops = [], events = []) {
     },
     {
       key: "drop-1",
-      label: "Drop 1",
-      kind: "drop",
+      label: drop1.label,
+      kind: drop1.kind,
       status: drop1Status(trip),
       plannedArrival: key(trip.calculated_arrival) || key(trip.eta),
       plannedDeparture: key(trip.calculated_unload_end),
       actualArrival: key(trip.primary_drop_arrived_at) || firstEventAt(events, "arrived_drop"),
       actualDeparture: key(trip.primary_drop_departed_at) || key(trip.primary_drop_completed_at)
     },
-    ...stops.map(stop => {
-      const isReturn = isReturnPoint(stop, pickupPostcode, lastStopId);
-      if (!isReturn && stop.stop_type !== "waypoint") dropNumber += 1;
-      return {
-        key: String(stop.id),
-        label: isReturn ? "Return point" : stop.stop_type === "waypoint" ? "Waypoint" : `Drop ${dropNumber}`,
-        kind: isReturn ? "return" : stop.stop_type === "waypoint" ? "waypoint" : "drop",
-        status: stop.status || "pending",
-        plannedArrival: key(stop.planned_arrival),
-        plannedDeparture: key(stop.planned_departure),
-        actualArrival: key(stop.actual_arrival),
-        actualDeparture: key(stop.actual_departure)
-      };
-    })
+    ...extra.map(({ label, kind, stop }) => ({
+      key: String(stop.id),
+      label,
+      kind,
+      status: stop.status || "pending",
+      plannedArrival: key(stop.planned_arrival),
+      plannedDeparture: key(stop.planned_departure),
+      actualArrival: key(stop.actual_arrival),
+      actualDeparture: key(stop.actual_departure)
+    }))
   ];
+
+  // The arrival time the driver sent belongs to the next place they are going to, not to one already behind them.
+  const next = nextPoint(points);
+  const sentAt = key(trip.eta_updated_at);
+  const lastMove = points.slice(1).flatMap(point => [point.actualArrival, point.actualDeparture]).filter(Boolean).sort().pop();
+  if (next && sentAt && key(trip.eta) && (!lastMove || sentAt >= lastMove)) next.driverEta = key(trip.eta);
+  return points;
+}
+
+// The next place the driver still has to reach, or null when they are at one or all are done.
+function nextPoint(points) {
+  const open = points.slice(1).find(point => !["completed", "skipped"].includes(point.status));
+  return open && !open.actualArrival && open.status === "pending" ? open : null;
 }
 
 function delay(planned, actual) {
@@ -99,7 +101,11 @@ function assessPunctuality(points, { dispatchStatus, now = ukNowDateTimeKey() } 
     if (jobOpen && !finished) {
       if (!point.actualArrival && point.plannedArrival) {
         const mins = wallMinutesBetween(point.plannedArrival, now);
-        if (mins > LATE_GRACE_MINS) overdue = { type: "arrival", mins };
+        // The driver says they will be late: late from that moment, not only once the planned time has passed.
+        const expected = point.driverEta ? wallMinutesBetween(point.plannedArrival, point.driverEta) : null;
+        if (mins > LATE_GRACE_MINS || expected > LATE_GRACE_MINS) {
+          overdue = { type: "arrival", mins: Math.max(mins, expected ?? mins), expected: mins <= LATE_GRACE_MINS };
+        }
       } else if (point.actualArrival && !point.actualDeparture && point.plannedDeparture) {
         const mins = wallMinutesBetween(point.plannedDeparture, now);
         if (mins > LATE_GRACE_MINS) overdue = { type: "departure", mins };
@@ -141,7 +147,7 @@ function assessPunctuality(points, { dispatchStatus, now = ukNowDateTimeKey() } 
     summary: {
       state: worst ? worst.state : assessed.some(point => point.state === "on_time") ? "on_time" : "pending",
       lateCount: problems.length,
-      worstPoint: worst ? { key: worst.key, label: worst.label, mins: worst.lateMins, state: worst.state } : null,
+      worstPoint: worst ? { key: worst.key, label: worst.label, mins: worst.lateMins, state: worst.state, expected: Boolean(worst.overdue?.expected) } : null,
       warningCount: assessed.reduce((sum, point) => sum + point.warnings.length, 0)
     }
   };
@@ -155,4 +161,4 @@ function actualDurationMins(points) {
   return mins != null && mins > 0 ? mins : null;
 }
 
-module.exports = { LATE_GRACE_MINS, actualDurationMins, assessPunctuality, buildJobPoints };
+module.exports = { LATE_GRACE_MINS, actualDurationMins, assessPunctuality, buildJobPoints, nextPoint };
