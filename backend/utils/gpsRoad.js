@@ -97,10 +97,18 @@ async function gpsArrival(row, truck, address) {
   return { ...left, arrive: addWallMinutes(ukNowDateTimeKey(), left.mins - driven) };
 }
 
-// The arrival to show. A later time given by the driver wins: they know about the queue or the break.
+// A later time given by the driver wins: they know about the queue or the break. Not when the truck is nearly there.
+const NEARLY_THERE_MINS = 10;
+const driverKnowsBetter = (driverEta, gps) => Boolean(driverEta) && dateTimeKey(driverEta) >= gps.arrive && gps.mins > NEARLY_THERE_MINS;
+
+// The arrival to show. A time from the GPS or the driver is late as soon as it is behind the plan, not only once it has passed.
 function chooseArrival(next, gps) {
-  if (!gps || (next.driverEta && dateTimeKey(next.driverEta) >= gps.arrive)) return { ...next, basis: next.driverEta ? "driver" : "plan" };
-  const lateMins = next.planned ? wallMinutesBetween(next.planned, gps.arrive) : null;
+  const behind = eta => (next.planned && eta ? wallMinutesBetween(next.planned, eta) : null);
+  if (!gps || driverKnowsBetter(next.driverEta, gps)) {
+    const lateMins = next.driverEta ? behind(next.driverEta) : null;
+    return { ...next, basis: next.driverEta ? "driver" : "plan", lateMins, passed: next.passed || lateMins > LATE_GRACE_MINS };
+  }
+  const lateMins = behind(gps.arrive);
   return { ...next, eta: gps.arrive, basis: "gps", miles: gps.miles, lateMins, passed: lateMins > LATE_GRACE_MINS };
 }
 
@@ -167,4 +175,4 @@ async function drivenPath(tripId) {
   return parts.filter(part => part.coordinates.length > 1);
 }
 
-module.exports = { GPS_LABEL, chooseArrival, drivenPath, gpsArrival, gpsLabel, nameTruckPlace, savePathPoint, within };
+module.exports = { GPS_LABEL, chooseArrival, driverKnowsBetter, drivenPath, gpsArrival, gpsLabel, nameTruckPlace, savePathPoint, within };

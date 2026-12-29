@@ -207,7 +207,7 @@ export function TrackingVehicleDetailPage() {
                   <DetailBlock label="Trip status" value={vehicle.trip?.status} />
                   <div className="detail-wide"><DetailBlock label="Lane" value={vehicle.trip?.lane} /></div>
                   <DetailBlock label="Departure" value={vehicle.trip?.departure} />
-                  <DetailBlock label="ETA" value={vehicle.trip && `${vehicle.trip.eta}${vehicle.trip.etaLabel ? ` at ${vehicle.trip.etaLabel}` : ""}${vehicle.trip.etaBasis === "gps" ? ` (by GPS${vehicle.trip.etaMiles != null ? `, ${vehicle.trip.etaMiles} mi to go` : ""}${vehicle.trip.etaLate ? ", late" : ""})` : vehicle.trip.etaBasis === "driver" ? " (driver's own time)" : ""}`} />
+                  <DetailBlock label="ETA" value={vehicle.trip && `${vehicle.trip.eta}${vehicle.trip.etaLabel ? ` at ${vehicle.trip.etaLabel}` : ""}${vehicle.trip.etaBasis === "gps" ? ` (by GPS${vehicle.trip.etaMiles != null ? `, ${vehicle.trip.etaMiles} mi to go` : ""}${vehicle.trip.etaLate ? ", late" : ""})` : vehicle.trip.etaBasis === "driver" ? ` (driver's own time${vehicle.trip.etaLate ? ", late" : ""})` : ""}`} />
                 </div>
               </article>
             </div>
