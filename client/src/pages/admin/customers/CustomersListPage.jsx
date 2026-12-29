@@ -32,8 +32,20 @@ function blank(value) {
   return value === "—" ? "" : value ?? "";
 }
 
+// One box in the panel. It saves when you leave it; a value that is refused stays in the box with the reason under it.
+function PanelField({ customer, field, label, value, wide, rows, problem, saveOnBlur, ...input }) {
+  const Box = rows ? "textarea" : "input";
+  return (
+    <label className={`cu-field${wide ? " wide" : ""}`}>
+      <span>{label}</span>
+      <Box key={String(value)} className={`cu-input${problem ? " invalid" : ""}`} name={field} rows={rows} defaultValue={value} aria-invalid={Boolean(problem)} onBlur={saveOnBlur(customer, field, value)} {...input} />
+      {problem && <em className="cu-field-error" role="alert">Not saved. {problem}</em>}
+    </label>
+  );
+}
+
 // Edits save field by field on blur, as before; the panel only reshapes the layout.
-function CustomerPanel({ customer: c, savingCell, onClose, saveOnBlur, updateCell, closeAccount, removeAccount, navigate }) {
+function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, saveOnBlur, updateCell, closeAccount, removeAccount, navigate }) {
   useEffect(() => {
     function onKey(e) {
       if (e.key === "Escape") onClose();
@@ -43,6 +55,8 @@ function CustomerPanel({ customer: c, savingCell, onClose, saveOnBlur, updateCel
   }, [onClose]);
 
   const saving = savingCell.startsWith(`${c.id}-`);
+  const unsaved = Object.keys(problems).some(key => key !== "account");
+  const box = (field, label, value, props = {}) => <PanelField customer={c} field={field} label={label} value={value} problem={problems[field]} saveOnBlur={saveOnBlur} {...props} />;
 
   return (
     <div className="cu-panel-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -61,39 +75,31 @@ function CustomerPanel({ customer: c, savingCell, onClose, saveOnBlur, updateCel
         <div className="cu-panel-body">
           <dl className="cu-figures">
             <div><dt>Jobs</dt><dd>{c.totalTrips}</dd></div>
-            <div><dt>Invoices</dt><dd>{c.totalInvoices}</dd></div>
-            <div><dt>Total billed</dt><dd>{c.billedAmount}</dd></div>
-            <div><dt>Outstanding</dt><dd className={c.outstandingValue > 0 ? "warning" : ""}>{c.outstandingAmount}</dd></div>
-            <div><dt>Overdue</dt><dd className={c.overdueValue > 0 ? "danger" : ""}>{c.overdueAmount}</dd></div>
+            {showMoney && (
+              <>
+                <div><dt>Invoices</dt><dd>{c.totalInvoices}</dd></div>
+                <div><dt>Total billed</dt><dd>{c.billedAmount}</dd></div>
+                <div><dt>Outstanding</dt><dd className={c.outstandingValue > 0 ? "warning" : ""}>{c.outstandingAmount}</dd></div>
+                <div><dt>Overdue</dt><dd className={c.overdueValue > 0 ? "danger" : ""}>{c.overdueAmount}</dd></div>
+              </>
+            )}
             <div><dt>Last activity</dt><dd>{c.lastActivity}</dd></div>
           </dl>
+          {c.overLimit && <p className="cu-note">Over the credit limit{showMoney ? ` of ${c.creditLimit}` : ""}. Jobs can still be booked.</p>}
+          {c.status !== "active" && <p className="cu-note">No new jobs can be booked while this account is {c.status}.</p>}
+          {problems.account && <p className="cu-note danger" role="alert">{problems.account}</p>}
 
           <section className="cu-section">
             <div className="cu-section-head">
               <h3>Contact and company</h3>
-              <span className="cu-save-state" aria-live="polite">{saving ? "Saving…" : "Changes save automatically"}</span>
+              <span className="cu-save-state" aria-live="polite">{saving ? "Saving…" : unsaved ? "Not everything is saved" : "Changes save automatically"}</span>
             </div>
             <div className="cu-fields">
-              <label className="cu-field wide">
-                <span>Company name</span>
-                <input className="cu-input" defaultValue={c.companyName || ""} onBlur={saveOnBlur(c, "companyName", c.companyName)} />
-              </label>
-              <label className="cu-field">
-                <span>Primary contact</span>
-                <input className="cu-input" defaultValue={blank(c.contactName)} onBlur={saveOnBlur(c, "contactName", blank(c.contactName))} />
-              </label>
-              <label className="cu-field">
-                <span>Phone</span>
-                <input className="cu-input" defaultValue={blank(c.phone)} onBlur={saveOnBlur(c, "phone", blank(c.phone))} />
-              </label>
-              <label className="cu-field">
-                <span>Email</span>
-                <input className="cu-input" type="email" defaultValue={blank(c.email)} onBlur={saveOnBlur(c, "email", blank(c.email))} />
-              </label>
-              <label className="cu-field">
-                <span>Postcode</span>
-                <input className="cu-input" defaultValue={blank(c.postcode)} onBlur={saveOnBlur(c, "postcode", blank(c.postcode))} />
-              </label>
+              {box("companyName", "Company name", c.companyName || "", { wide: true })}
+              {box("contactName", "Primary contact", blank(c.contactName))}
+              {box("phone", "Phone", blank(c.phone))}
+              {box("email", "Email", blank(c.email), { type: "email" })}
+              {box("postcode", "Postcode", blank(c.postcode))}
               <label className="cu-field">
                 <span>Account status</span>
                 <select className="cu-input" value={c.status || "active"} disabled={savingCell === `${c.id}-status`} onChange={e => updateCell(c, "status", e.target.value)}>
@@ -102,54 +108,27 @@ function CustomerPanel({ customer: c, savingCell, onClose, saveOnBlur, updateCel
                   <option value="closed">Closed</option>
                 </select>
               </label>
-              <label className="cu-field wide">
-                <span>Company address</span>
-                <textarea className="cu-input" rows={2} defaultValue={blank(c.address)} onBlur={saveOnBlur(c, "address", blank(c.address))} />
-              </label>
+              {box("address", "Company address", blank(c.address), { wide: true, rows: 2 })}
             </div>
           </section>
 
           <section className="cu-section">
             <h3>Billing and terms</h3>
             <div className="cu-fields">
-              <label className="cu-field">
-                <span>Payment terms (days)</span>
-                <input className="cu-input" type="number" min="0" defaultValue={c.paymentTermsDays || 30} onBlur={saveOnBlur(c, "paymentTermsDays", c.paymentTermsDays || 30)} />
-              </label>
-              <label className="cu-field">
-                <span>Credit limit (£)</span>
-                <input className="cu-input" type="number" step="0.01" defaultValue={c.creditLimitRaw || ""} onBlur={saveOnBlur(c, "creditLimitGbp", c.creditLimitRaw || "")} />
-              </label>
-              <label className="cu-field">
-                <span>VAT number</span>
-                <input className="cu-input" defaultValue={blank(c.vatNumber)} onBlur={saveOnBlur(c, "vatNumber", blank(c.vatNumber))} />
-              </label>
-              <label className="cu-field">
-                <span>Tax / reference</span>
-                <input className="cu-input" defaultValue={blank(c.taxDetails)} onBlur={saveOnBlur(c, "taxDetails", blank(c.taxDetails))} />
-              </label>
-              <label className="cu-field wide">
-                <span>Billing address</span>
-                <textarea className="cu-input" rows={2} defaultValue={blank(c.billingAddress)} onBlur={saveOnBlur(c, "billingAddress", blank(c.billingAddress))} />
-              </label>
+              {box("paymentTermsDays", "Payment terms (days)", c.paymentTermsDays || 30, { type: "number", min: 1, max: 365 })}
+              {showMoney && box("creditLimitGbp", "Credit limit (£)", c.creditLimitRaw ?? "", { type: "number", min: 0, step: "0.01", placeholder: "No limit" })}
+              {box("vatNumber", "VAT number", blank(c.vatNumber))}
+              {box("taxDetails", "Tax / reference", blank(c.taxDetails))}
+              {box("billingAddress", "Billing address", blank(c.billingAddress), { wide: true, rows: 2, placeholder: "Same as company address" })}
             </div>
           </section>
 
           <section className="cu-section">
-            <h3>Saved locations and rates</h3>
+            <h3>{showMoney ? "Saved locations and rates" : "Saved locations"}</h3>
             <div className="cu-fields">
-              <label className="cu-field wide">
-                <span>Saved pickup notes</span>
-                <textarea className="cu-input" rows={2} defaultValue={blank(c.savedPickupAddresses)} onBlur={saveOnBlur(c, "savedPickupAddresses", blank(c.savedPickupAddresses))} />
-              </label>
-              <label className="cu-field wide">
-                <span>Saved drop notes</span>
-                <textarea className="cu-input" rows={2} defaultValue={blank(c.savedDropAddresses)} onBlur={saveOnBlur(c, "savedDropAddresses", blank(c.savedDropAddresses))} />
-              </label>
-              <label className="cu-field wide">
-                <span>Rate contract</span>
-                <textarea className="cu-input" rows={3} defaultValue={blank(c.rateContract)} onBlur={saveOnBlur(c, "rateContract", blank(c.rateContract))} />
-              </label>
+              {box("savedPickupAddresses", "Saved pickup notes", blank(c.savedPickupAddresses), { wide: true, rows: 2 })}
+              {box("savedDropAddresses", "Saved drop notes", blank(c.savedDropAddresses), { wide: true, rows: 2 })}
+              {showMoney && box("rateContract", "Rate contract", blank(c.rateContract), { wide: true, rows: 3 })}
             </div>
           </section>
         </div>
@@ -181,6 +160,7 @@ export function CustomersListPage() {
   const [risk, setRisk] = useState("");
   const [savingCell, setSavingCell] = useState("");
   const [openId, setOpenId] = useState(null);
+  const [problems, setProblems] = useState({});   // what was refused in the open panel, by field
 
   // Only the first load shows the loading notice; saves refresh quietly.
   function load() {
@@ -195,6 +175,7 @@ export function CustomersListPage() {
 
   useEffect(() => { load(); }, []);
 
+  const showMoney = data?.showMoney !== false;
   const allCustomers = useMemo(() => data?.customers || [], [data]);
 
   const customers = useMemo(() => {
@@ -221,7 +202,12 @@ export function CustomersListPage() {
     { key: "active", label: "Active", value: counts.active, tone: "success", active: status === "active" && !risk, apply: () => { setStatus("active"); setRisk(""); } },
     { key: "outstanding", label: "With balance due", value: counts.outstanding, tone: counts.outstanding ? "warning" : "neutral", active: risk === "outstanding" && !status, apply: () => { setStatus(""); setRisk("outstanding"); } },
     { key: "overdue", label: "Overdue", value: counts.overdue, tone: counts.overdue ? "danger" : "neutral", active: risk === "overdue" && !status, apply: () => { setStatus(""); setRisk("overdue"); } }
-  ];
+  ].filter(card => showMoney || !["outstanding", "overdue"].includes(card.key));
+
+  function openPanel(id) {
+    setProblems({});
+    setOpenId(id);
+  }
 
   const openCustomer = allCustomers.find(c => c.id === openId) || null;
   const hasFilters = Boolean(search || status || risk);
@@ -234,16 +220,20 @@ export function CustomersListPage() {
 
   async function updateCell(customer, field, value) {
     const key = `${customer.id}-${field}`;
-    setError("");
     setSavingCell(key);
     try {
       await updateCustomerInline(customer.id, { [field]: value });
+      clearProblem(field);
       await load();
     } catch (err) {
-      setError(apiErrorMessage(err, "Customer could not be updated."));
+      setProblems(current => ({ ...current, [field === "status" ? "account" : field]: apiErrorMessage(err, "Please try again.") }));
     } finally {
-      setSavingCell("");
+      setSavingCell(current => (current === key ? "" : current));
     }
+  }
+
+  function clearProblem(field) {
+    setProblems(({ [field]: _done, account: _account, ...rest }) => rest);
   }
 
   function saveOnBlur(customer, field, oldValue) {
@@ -251,19 +241,19 @@ export function CustomersListPage() {
       const nextValue = e.target.value;
       if (String(oldValue ?? "") !== String(nextValue ?? "")) {
         updateCell(customer, field, nextValue);
-      }
+      } else if (problems[field]) clearProblem(field);
     };
   }
 
   async function closeAccount(customer) {
     if (!(await confirmDialog({ title: `Close ${customer.companyName}'s account?`, message: "They will no longer appear when booking new jobs. Their past jobs and invoices are kept.", confirmLabel: "Close account", tone: "danger" }))) return;
-    setError("");
+    setProblems({});
     setSavingCell(`${customer.id}-close`);
     try {
       await deleteCustomer(customer.id);
       await load();
     } catch (err) {
-      setError(apiErrorMessage(err, "Customer could not be closed."));
+      setProblems({ account: apiErrorMessage(err, "Customer could not be closed.") });
     } finally {
       setSavingCell("");
     }
@@ -281,7 +271,7 @@ export function CustomersListPage() {
       tone: "danger"
     });
     if (!reason) return;
-    setError("");
+    setProblems({});
     setSavingCell(`${customer.id}-delete`);
     try {
       await removeCustomer(customer.id, reason);
@@ -291,10 +281,10 @@ export function CustomersListPage() {
       const body = err?.response?.data;
       if (body?.code === "CUSTOMER_HAS_HISTORY" && customer.status !== "closed") {
         if (await confirmDialog({ title: `${customer.companyName} cannot be deleted`, message: `${body.message}`, confirmLabel: "Close account" })) {
-          await deleteCustomer(customer.id).then(load).catch(closeErr => setError(apiErrorMessage(closeErr, "Customer could not be closed.")));
+          await deleteCustomer(customer.id).then(load).catch(closeErr => setProblems({ account: apiErrorMessage(closeErr, "Customer could not be closed.") }));
         }
       } else {
-        setError(apiErrorMessage(err, "Customer could not be deleted."));
+        setProblems({ account: apiErrorMessage(err, "Customer could not be deleted.") });
       }
     } finally {
       setSavingCell("");
@@ -303,7 +293,7 @@ export function CustomersListPage() {
 
   function exportCustomers() {
     exportCsv("customers-register.csv", [
-      ["Company", "Contact", "Email", "Phone", "Postcode", "Terms", "Trips", "Invoices", "Billed", "Outstanding", "Overdue", "Status", "Last activity"],
+      ["Company", "Contact", "Email", "Phone", "Postcode", "Terms", "Jobs", ...(showMoney ? ["Invoices", "Billed", "Outstanding", "Overdue"] : []), "Status", "Last activity"],
       ...customers.map(c => [
         c.companyName,
         c.contactName,
@@ -312,10 +302,7 @@ export function CustomersListPage() {
         c.postcode,
         c.paymentTerms,
         c.totalTrips,
-        c.totalInvoices,
-        c.billedValue,
-        c.outstandingValue,
-        c.overdueValue,
+        ...(showMoney ? [c.totalInvoices, c.billedValue, c.outstandingValue, c.overdueValue] : []),
         c.status,
         c.lastActivity
       ])
@@ -375,9 +362,9 @@ export function CustomersListPage() {
             <option value="closed">Closed</option>
           </select>
           <select className="cu-input" aria-label="Account state" value={risk} onChange={e => setRisk(e.target.value)}>
-            <option value="">All balances</option>
-            <option value="outstanding">Balance due</option>
-            <option value="overdue">Overdue</option>
+            <option value="">{showMoney ? "All balances" : "All customers"}</option>
+            {showMoney && <option value="outstanding">Balance due</option>}
+            {showMoney && <option value="overdue">Overdue</option>}
             <option value="inactive">No jobs booked</option>
           </select>
           <button className="cu-btn subtle" disabled={!hasFilters} type="button" onClick={clearFilters}>Clear filters</button>
@@ -385,15 +372,15 @@ export function CustomersListPage() {
         </div>
 
         <div className="cu-table-shell">
-          <table className="cu-table">
+          <table className={`cu-table${showMoney ? "" : " no-money"}`}>
             <thead>
               <tr>
                 <th>Company</th>
                 <th>Phone</th>
                 <th>Terms</th>
                 <th className="num">Jobs</th>
-                <th className="num">Billed</th>
-                <th className="num">Outstanding</th>
+                {showMoney && <th className="num">Billed</th>}
+                {showMoney && <th className="num">Outstanding</th>}
                 <th>Last activity</th>
                 <th>Status</th>
                 <th aria-label="Open" />
@@ -404,8 +391,8 @@ export function CustomersListPage() {
                 <tr
                   key={c.id}
                   tabIndex={0}
-                  onClick={() => setOpenId(c.id)}
-                  onKeyDown={e => { if (e.key === "Enter") setOpenId(c.id); }}
+                  onClick={() => openPanel(c.id)}
+                  onKeyDown={e => { if (e.key === "Enter") openPanel(c.id); }}
                 >
                   <td>
                     <div className="cu-company">
@@ -419,11 +406,14 @@ export function CustomersListPage() {
                   <td className="nowrap">{blank(c.phone) || "—"}</td>
                   <td className="nowrap">{c.paymentTerms}</td>
                   <td className="num">{c.totalTrips}</td>
-                  <td className="num">{c.billedAmount}</td>
-                  <td className="num">
-                    <span className={c.overdueValue > 0 ? "danger" : c.outstandingValue > 0 ? "warning" : "cu-muted"}>{c.outstandingAmount}</span>
-                    {c.overdueValue > 0 && <small className="danger">{c.overdueAmount} overdue</small>}
-                  </td>
+                  {showMoney && <td className="num">{c.billedAmount}</td>}
+                  {showMoney && (
+                    <td className="num">
+                      <span className={c.overdueValue > 0 ? "danger" : c.outstandingValue > 0 ? "warning" : "cu-muted"}>{c.outstandingAmount}</span>
+                      {c.overdueValue > 0 && <small className="danger">{c.overdueAmount} overdue</small>}
+                      {c.overLimit && <small className="warning">Over credit limit</small>}
+                    </td>
+                  )}
                   <td className="nowrap">{c.lastActivity}</td>
                   <td><span className={`cu-badge ${STATUS_TONE[c.status] || "neutral"}`}>{statusLabel(String(c.status || ""))}</span></td>
                   <td className="cu-open-cell"><span className="cu-chevron" aria-hidden="true">›</span></td>
@@ -431,7 +421,7 @@ export function CustomersListPage() {
               ))}
               {!loading && customers.length === 0 && (
                 <tr className="cu-empty-row">
-                  <td colSpan="9">
+                  <td colSpan={showMoney ? 9 : 7}>
                     {hasFilters ? "No customers match these filters." : "No customers yet."}
                     {hasFilters
                       ? <button className="cu-link-btn" type="button" onClick={clearFilters}>Clear filters</button>
@@ -448,6 +438,8 @@ export function CustomersListPage() {
         <CustomerPanel
           key={openCustomer.id}
           customer={openCustomer}
+          showMoney={showMoney}
+          problems={problems}
           savingCell={savingCell}
           onClose={() => setOpenId(null)}
           saveOnBlur={saveOnBlur}

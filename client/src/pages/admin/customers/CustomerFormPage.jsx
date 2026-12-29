@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { createCustomer, getCustomerById, updateCustomer } from "../../../api/customerApi";
+import { getAuthSession } from "../../../utils/authSession";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { FormField } from "../../../components/FormField";
 import { FormErrorSummary } from "../../../components/FormErrorSummary";
@@ -40,6 +41,12 @@ function validateCustomer(fields) {
   return errors;
 }
 
+// Same rule as the server (utils/workspaceRoles.js); an employee without a role sees prices.
+function canSeeMoney() {
+  const session = getAuthSession();
+  return session?.role !== "employee" || !session.workspaceRole || ["owner", "finance"].includes(session.workspaceRole);
+}
+
 const empty = {
   company_name: "", contact_name: "", email: "", phone: "",
   address: "", billing_address: "", saved_pickup_addresses: "", saved_drop_addresses: "",
@@ -54,6 +61,7 @@ export function CustomerFormPage() {
 
   const [fields, setFields]     = useState(empty);
   const [loading, setLoading]   = useState(isEdit);
+  const [showMoney, setShowMoney] = useState(canSeeMoney);
   const [loadErr, setLoadErr]   = useState("");
   const [submitting, setSubmitting] = useState(false);
   const formErrors = useFormErrors();
@@ -64,6 +72,7 @@ export function CustomerFormPage() {
     getCustomerById(id)
       .then(r => {
         const c = r.data;
+        setShowMoney(c.showMoney);
         setFields({
           company_name:       c.companyName || "",
           contact_name:       c.contactName !== "—" ? c.contactName || "" : "",
@@ -76,7 +85,7 @@ export function CustomerFormPage() {
           postcode:           c.postcode !== "—" ? c.postcode || "" : "",
           vat_number:         c.vatNumber || "",
           tax_details:        c.taxDetails || "",
-          credit_limit_gbp:   c.creditLimitGbp || "",
+          credit_limit_gbp:   c.creditLimitGbp ?? "",
           payment_terms_days: c.paymentTermsDays || 30,
           account_status:     c.status || "active",
           rate_contract:      c.rateContract || ""
@@ -237,7 +246,7 @@ export function CustomerFormPage() {
                   <textarea
                     className="af-input"
                     style={{ minHeight: 80, resize: "vertical" }}
-                    placeholder="Billing address if different"
+                    placeholder="Only if different. Empty means the same as the address"
                     value={fields.billing_address}
                     name="billing_address" onChange={e => set("billing_address", e.target.value)}
                   />
@@ -270,19 +279,20 @@ export function CustomerFormPage() {
                     value={fields.payment_terms_days}
                     name="payment_terms_days" onChange={e => set("payment_terms_days", Number(e.target.value))}
                   >
+                    {!PAYMENT_TERMS.some(t => t.value === fields.payment_terms_days) && <option value={fields.payment_terms_days}>Net {fields.payment_terms_days} days</option>}
                     {PAYMENT_TERMS.map(t => (
                       <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
                   </select>
                 </Field>
-                <Field label="Credit limit (£)" error={errors.credit_limit_gbp}>
+                {showMoney && <Field label="Credit limit (£)" hint="You get a warning on new jobs when the client owes more than this" error={errors.credit_limit_gbp}>
                   <input className="af-input" type="number" min="0" step="0.01" placeholder="e.g. 25000" value={fields.credit_limit_gbp} name="credit_limit_gbp" onChange={e => set("credit_limit_gbp", e.target.value)} />
-                </Field>
-                <div style={{ gridColumn: "1 / -1" }}>
+                </Field>}
+                {showMoney && <div style={{ gridColumn: "1 / -1" }}>
                   <Field label="Rate contract per customer" error={errors.rate_contract}>
                     <textarea className="af-input" style={{ minHeight: 90, resize: "vertical" }} placeholder="Lane rates, per-tonne rates, minimum charges, fuel surcharge rules..." value={fields.rate_contract} name="rate_contract" onChange={e => set("rate_contract", e.target.value)} />
                   </Field>
-                </div>
+                </div>}
                 {isEdit && (
                   <Field label="Account status" error={errors.account_status}>
                     <select

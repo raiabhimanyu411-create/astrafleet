@@ -1,3 +1,4 @@
+const { bookingBlock, findCustomerByName } = require("../utils/customerAccounts");
 const { firstMissing } = require("../utils/fieldErrors");
 const bcrypt = require("bcrypt");
 const db = require("../db/connection");
@@ -2426,6 +2427,8 @@ exports.createTrip = async (req, res) => {
     }
     const complianceBlock = await checkAssetsDispatchable(db, req, { vehicleId: vehicle_id, trailerId: trailer_id, driverId: driver_id });
     if (complianceBlock) return res.status(complianceBlock.status).json(complianceBlock.body);
+    const accountBlock = await bookingBlock(db, [(await findCustomerByName(db, client_name))?.id]);
+    if (accountBlock) return res.status(accountBlock.status).json(accountBlock.body);
 
     const eta = route ? new Date(new Date(planned_departure).getTime() + route.standard_eta_hours * 3600 * 1000) : null;
     // Forward planning: the driver / truck / trailer may have other jobs, but not at overlapping times.

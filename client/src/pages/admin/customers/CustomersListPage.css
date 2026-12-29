@@ -410,8 +410,12 @@ textarea.cu-input {
   gap: 12px;
 }
 
-.cu-field { display: grid; gap: 4px; min-width: 0; }
+.cu-field { display: grid; align-content: start; gap: 4px; min-width: 0; }
 .cu-field.wide { grid-column: 1 / -1; }
+.cu-input.invalid { border-color: var(--mx-danger); }
+.cu-field-error { color: var(--mx-danger); font-size: 12px; font-style: normal; }
+.cu-note { margin: 12px 0 0; color: var(--mx-warning); font-size: 13px; font-weight: 600; }
+.cu-note.danger { color: var(--mx-danger); }
 .cu-field > span { color: var(--mx-text-2); font-size: 12px; font-weight: 600; }
 
 .cu-panel-foot {
@@ -429,8 +433,8 @@ textarea.cu-input {
   .cu-actions { justify-content: flex-end; }
   .cu-table th:nth-child(3),
   .cu-table td:nth-child(3),
-  .cu-table th:nth-child(7),
-  .cu-table td:nth-child(7) { display: none; }
+  .cu-table:not(.no-money) th:nth-child(7),
+  .cu-table:not(.no-money) td:nth-child(7) { display: none; }
   .cu-toolbar { grid-template-columns: 1fr 1fr auto auto; }
   .cu-search { grid-column: 1 / -1; }
 }

@@ -11,7 +11,7 @@ async function linkJobCustomers(conn = db) {
   const { matchCustomerByName } = require("../controllers/jobController");
   const [rows] = await conn.query(
     `SELECT id, client_name, client_phone FROM trips
-     WHERE customer_id IS NULL AND client_name IS NOT NULL AND TRIM(client_name) <> '' AND deleted_at IS NULL`
+     WHERE customer_id IS NULL AND client_name IS NOT NULL AND TRIM(client_name) NOT IN ('', 'Internal dispatch') AND deleted_at IS NULL`
   );
   let linked = 0;
   for (const row of rows) {

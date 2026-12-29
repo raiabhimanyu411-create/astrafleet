@@ -4,6 +4,7 @@
 .job-form-client { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 12px; align-items: end; }
 .job-form-client > .header-action-button { height: 38px; }
 .job-form-contact { margin: 8px 0 0; }
+.job-form-credit { margin: 8px 0 0; color: var(--mx-warning, #9a5b00); font-size: 13px; font-weight: 600; }
 .job-form-small { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .job-form-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .job-form-head .af-section-title { margin: 0; }

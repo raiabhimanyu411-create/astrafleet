@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getCustomerById } from "../../../api/customerApi";
 import { StateNotice } from "../../../components/StateNotice";
-import { StatusPill } from "../../../components/StatusPill";
+import { StatusPill, statusLabel } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 
 function DetailField({ label, value }) {
@@ -13,6 +13,8 @@ function DetailField({ label, value }) {
     </div>
   );
 }
+
+const countText = (shown, total, word) => `${total > shown ? `Latest ${shown} of ${total}` : total} ${word}${total === 1 ? "" : "s"}`;
 
 export function CustomerDetailPage() {
   const { id } = useParams();
@@ -32,7 +34,7 @@ export function CustomerDetailPage() {
     <AdminWorkspaceLayout
       badge="Customer accounts"
       title={data?.companyName || "Customer detail"}
-      description="Full customer profile, linked trips, and invoice history."
+      description="Full customer profile, jobs and invoices."
       highlights={[]}
     >
       <div className="af-page">
@@ -63,7 +65,7 @@ export function CustomerDetailPage() {
                   <h2 style={{ margin: "6px 0 4px", fontSize: "1.3rem" }}>{data.companyName}</h2>
                   <span style={{ fontSize: "0.8rem", color: "#5F6B7A" }}>Customer since {data.since}</span>
                 </div>
-                <StatusPill tone={data.tone}>{data.status}</StatusPill>
+                <StatusPill tone={data.tone}>{statusLabel(data.status)}</StatusPill>
               </div>
               <div className="detail-grid">
                 <DetailField label="Contact name"    value={data.contactName} />
@@ -73,12 +75,13 @@ export function CustomerDetailPage() {
                 <DetailField label="VAT Number"      value={data.vatNumber} />
                 <DetailField label="Tax details"     value={data.taxDetails} />
                 <DetailField label="Payment terms"   value={`Net ${data.paymentTermsDays} days`} />
-                <DetailField label="Credit limit"    value={data.creditLimitGbp ? `£${Number(data.creditLimitGbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "—"} />
+                {data.showMoney && <DetailField label="Credit limit" value={data.creditLimitGbp != null ? `£${Number(data.creditLimitGbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "No limit"} />}
+                {data.showMoney && <DetailField label="Outstanding" value={`${data.outstanding}${data.overdue ? ` (${data.overdue} overdue)` : ""}${data.overLimit ? " · over the credit limit" : ""}`} />}
                 <div className="detail-wide">
                   <DetailField label="Address" value={data.address} />
                 </div>
                 <div className="detail-wide">
-                  <DetailField label="Billing address" value={data.billingAddress} />
+                  <DetailField label="Billing address" value={data.billingAddress || "Same as address"} />
                 </div>
                 <div className="detail-wide">
                   <DetailField label="Saved pickup addresses" value={data.savedPickupAddresses || "—"} />
@@ -86,9 +89,11 @@ export function CustomerDetailPage() {
                 <div className="detail-wide">
                   <DetailField label="Saved drop addresses" value={data.savedDropAddresses || "—"} />
                 </div>
-                <div className="detail-wide">
-                  <DetailField label="Rate contract" value={data.rateContract || "—"} />
-                </div>
+                {data.showMoney && (
+                  <div className="detail-wide">
+                    <DetailField label="Rate contract" value={data.rateContract || "—"} />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -96,14 +101,14 @@ export function CustomerDetailPage() {
             <div className="content-card" style={{ marginBottom: 16 }}>
               <div className="section-head">
                 <div>
-                  <span className="card-label">Trip history</span>
+                  <span className="card-label">Job history</span>
                   <h2>Jobs linked to this customer</h2>
                 </div>
-                <StatusPill tone="neutral">{data.trips.length} trips</StatusPill>
+                <StatusPill tone="neutral">{countText(data.trips.length, data.totalJobs, "job")}</StatusPill>
               </div>
 
               {data.trips.length === 0 ? (
-                <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No trips found for this customer.</p>
+                <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No jobs for this customer yet.</p>
               ) : (
                 <div className="data-rows">
                   {data.trips.map(t => (
@@ -122,7 +127,7 @@ export function CustomerDetailPage() {
                         <p>Departure: {t.departure}</p>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-                        <StatusPill tone={t.tone}>{t.status}</StatusPill>
+                        <StatusPill tone={t.tone}>{statusLabel(t.status)}</StatusPill>
                         <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#414D5C" }}>{t.freight}</span>
                       </div>
                     </div>
@@ -132,13 +137,13 @@ export function CustomerDetailPage() {
             </div>
 
             {/* Invoices */}
-            <div className="content-card">
+            {data.showMoney && <div className="content-card">
               <div className="section-head">
                 <div>
                   <span className="card-label">Invoice history</span>
                   <h2>Invoices raised for this customer</h2>
                 </div>
-                <StatusPill tone="neutral">{data.invoices.length} invoices</StatusPill>
+                <StatusPill tone="neutral">{countText(data.invoices.length, data.totalInvoices, "invoice")}</StatusPill>
               </div>
 
               {data.invoices.length === 0 ? (
@@ -146,21 +151,29 @@ export function CustomerDetailPage() {
               ) : (
                 <div className="data-rows">
                   {data.invoices.map(inv => (
-                    <div className="data-row" key={inv.id}>
+                    <div
+                      className="data-row"
+                      key={inv.id}
+                      role="link"
+                      tabIndex={0}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => navigate(`/admin/billing/${inv.id}`)}
+                      onKeyDown={e => { if (e.key === "Enter") navigate(`/admin/billing/${inv.id}`); }}
+                    >
                       <div>
                         <strong>{inv.invoiceNo}</strong>
                         <p>{inv.podVerified ? "POD Verified" : "POD Pending"}</p>
                       </div>
                       <div>
                         <span>{inv.amount}</span>
-                        <p>Due: {inv.due}</p>
+                        <p>{inv.owed ? `${inv.owed} still to pay · ` : ""}Due: {inv.due}</p>
                       </div>
-                      <StatusPill tone={inv.tone}>{inv.status}</StatusPill>
+                      <StatusPill tone={inv.tone}>{statusLabel(inv.status)}</StatusPill>
                     </div>
                   ))}
                 </div>
               )}
-            </div>
+            </div>}
           </>
         )}
       </div>

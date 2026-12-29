@@ -499,6 +499,15 @@ export function JobFormPage() {
     : "";
 
   const freightValue = parseFloat(freightText) || 0;
+  // A warning only: the job can still be saved.
+  const creditWarning = (() => {
+    const account = selectedCustomer || formData.customers.find(c => c.company_name.trim().toLowerCase() === fields.client_name.trim().toLowerCase());
+    if (!account || account.over_limit == null) return "";
+    if (account.credit_limit_gbp == null) return account.over_limit ? `${account.company_name} is over their credit limit. Please check with accounts first.` : "";
+    const own = isEdit ? 0 : goods.length && pricedGoods ? goods.filter(line => !line.client_name.trim() || line.client_name.trim().toLowerCase() === fields.client_name.trim().toLowerCase()).reduce((sum, line) => sum + Number(line.price || 0), 0) : freightValue;
+    if (account.owed_gbp + own <= account.credit_limit_gbp) return "";
+    return `${account.company_name} owes ${fmtGBP(account.owed_gbp)}${own ? `, and with this job ${fmtGBP(account.owed_gbp + own)}` : ""}. Their credit limit is ${fmtGBP(account.credit_limit_gbp)}. You can still save the job.`;
+  })();
   const profitLoss = costCalc && freightText !== '' ? freightValue - costCalc.totalCost : null;
 
   async function fetchRouteEstimate() {
@@ -758,6 +767,7 @@ export function JobFormPage() {
               {selectedCustomer && (
                 <p className="af-hint job-form-contact">{selectedCustomer.contact_name || "Contact not set"} · {selectedCustomer.phone || "Phone not set"} · {selectedCustomer.email || "Email not set"}</p>
               )}
+              {creditWarning && <p className="job-form-credit" role="status">{creditWarning}</p>}
               <div className="job-form-small">
                 <Field label="Reference" error={fieldErrors.reference}>
                   <input className="af-input" type="text" placeholder="DE_1056839_1" value={fields.reference} name="reference" onChange={e => set("reference", e.target.value)} />

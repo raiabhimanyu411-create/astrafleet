@@ -13,7 +13,7 @@ const { buildJobPoints } = require("../utils/jobPunctuality");
 const { checkScheduleClashes } = require("../utils/scheduleConflicts");
 const { workMins } = require("../utils/jobPlanning");
 const { extractUkPostcode } = require("../utils/postcodeGeo");
-const { ensureJobCostSchema, matchCustomerByName, refreshJobRouteEstimate } = require("./jobController");
+const { ensureJobCostSchema, customerBlock, matchCustomerByName, refreshJobRouteEstimate } = require("./jobController");
 const { getSettingsMap } = require("./settingsController");
 
 const OPEN = ["planned", "loading", "active"];
@@ -148,6 +148,8 @@ exports.addGoods = (req, res) => changeJob(req, res, async (conn, { job, stops, 
   const { error, lines: [line] = [] } = readGoodsLines([{ ...req.body, load_point: loadKey, unload_point: unloadKey }], route.map(item => item.key), kinds);
   if (error) throw new Refused(400, error, "goods");
 
+  const blocked = await customerBlock(conn, null, [line], [job.customer_id, ...lines.map(item => item.customer_id)]);
+  if (blocked) throw new Refused(blocked.status, blocked.body.message, "client_name");
   const lastLine = await writeExistingLoad(conn, job, points, lines);
   const client = line.client_name && !sameName(line.client_name, job.client_name) ? line.client_name : null;
   await conn.query("INSERT INTO job_goods SET ?", [{

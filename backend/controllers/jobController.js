@@ -8,6 +8,7 @@ const { loadDropOutcomes } = require("../utils/dropOutcomes");
 const { buildDriverTimeline, describeStops, loadDropOutcomesByTrip } = require("../utils/dropProgress");
 const { actualDurationMins, assessPunctuality, buildJobPoints, nextPoint } = require("../utils/jobPunctuality");
 const { describeRoute } = require("../utils/jobRoute");
+const { bookingBlock, customerLedgers, findCustomerByName } = require("../utils/customerAccounts");
 const {
   describeGoods, ensureJobGoodsSchema, goodsByTrip, goodsFreight, goodsText, handoversByTrip, mostOnBoard, readGoodsLines, sameName, stopTypeFromGoods, workAt
 } = require("../utils/jobGoods");
@@ -381,17 +382,12 @@ async function generateJobCode(conn) {
 }
 
 // A typed client name is always linked to a customer account, so the Customers page counts its jobs
-// and invoices: an existing account with the same name (case and spacing ignored), else a new one.
+// and invoices: an existing account with the same (or an earlier) name, case and spacing ignored, else a new one.
 async function matchCustomerByName(conn, name, { phone = null } = {}) {
   const clean = String(name || "").trim().replace(/\s+/g, " ");
   if (!clean) return null;
-  const [rows] = await conn.query(
-    `SELECT id, account_status FROM customers
-     WHERE LOWER(TRIM(REGEXP_REPLACE(company_name, '[[:space:]]+', ' '))) = LOWER(?)
-     ORDER BY account_status='active' DESC, id ASC LIMIT 2`,
-    [clean]
-  );
-  if (rows.length) return rows[0].id;
+  const known = await findCustomerByName(conn, clean);
+  if (known) return known.id;
   const [result] = await conn.query(
     `INSERT INTO customers (company_name, phone, payment_terms_days, account_status) VALUES (?, ?, ?, 'active')`,
     [clean, phone || null, Math.round(settingNumber("invoice_payment_terms_days")) || 30]
@@ -399,6 +395,14 @@ async function matchCustomerByName(conn, name, { phone = null } = {}) {
   return result.insertId;
 }
 exports.matchCustomerByName = matchCustomerByName;
+
+// No new work for a suspended or closed account: the job's own client and every client named on the goods.
+async function customerBlock(conn, customerId, goods, already = []) {
+  const ids = [customerId];
+  for (const line of Array.isArray(goods) ? goods : []) ids.push((await findCustomerByName(conn, line?.client_name))?.id);
+  return bookingBlock(conn, ids, already);
+}
+exports.customerBlock = customerBlock;
 
 // Notes at Drop 1 and at every stop whether goods are loaded, unloaded or both there, for the time the truck stays.
 function markWork(plan, stops, lines, keyOf = stop => String(stop.id)) {
@@ -788,11 +792,21 @@ exports.getFormData = async (req, res) => {
 
     const [customers] = await db.query(
       `SELECT id, company_name, contact_name, phone, email,
-              address, billing_address, saved_pickup_addresses, saved_drop_addresses
+              address, billing_address, saved_pickup_addresses, saved_drop_addresses, credit_limit_gbp
        FROM customers
        WHERE account_status='active'
        ORDER BY company_name ASC`
     );
+    // For the credit warning on the form. Roles without prices only learn that the limit is passed.
+    const ledgers = customers.some(row => row.credit_limit_gbp != null) ? await customerLedgers() : new Map();
+    for (const row of customers) {
+      const limit = row.credit_limit_gbp;
+      delete row.credit_limit_gbp;
+      if (limit == null) continue;
+      const owed = ledgers.get(Number(row.id))?.outstanding || 0;
+      row.over_limit = owed > Number(limit);
+      if (canSeeMoney(req.sessionUser)) Object.assign(row, { credit_limit_gbp: Number(limit), owed_gbp: owed });
+    }
     const [drivers] = await db.query(
       `SELECT id, full_name, employee_code, phone, shift_status, compliance_status
        FROM drivers
@@ -1953,6 +1967,11 @@ exports.createJob = async (req, res) => {
       await conn.rollback();
       return res.status(400).json({ field: "client_name", message: "Select a customer or enter a client name." });
     }
+    const accountBlock = await customerBlock(conn, linkedCustomerId, req.body.goods);
+    if (accountBlock) {
+      await conn.rollback();
+      return res.status(accountBlock.status).json(accountBlock.body);
+    }
 
     // Forward planning: a driver / truck / trailer may hold several jobs as long as the times do not overlap.
     const scheduleClash = await checkScheduleClashes(conn, { driver: driver_id, vehicle: vehicle_id, trailer: trailer_id },
@@ -2203,6 +2222,12 @@ exports.updateJob = async (req, res) => {
     if (!customer_id && !resolvedClientName) {
       await conn.rollback();
       return res.status(400).json({ field: "client_name", message: "Select a customer or enter a client name." });
+    }
+    const [goodsCustomers] = await conn.query("SELECT customer_id FROM job_goods WHERE trip_id=?", [id]);
+    const accountBlock = await customerBlock(conn, linkedCustomerId, req.body.goods, [existing.customer_id, ...goodsCustomers.map(row => row.customer_id)]);
+    if (accountBlock) {
+      await conn.rollback();
+      return res.status(accountBlock.status).json(accountBlock.body);
     }
 
     // Forward planning: a driver / truck / trailer may hold several jobs as long as the times do not overlap.
