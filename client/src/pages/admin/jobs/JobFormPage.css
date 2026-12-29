@@ -47,3 +47,4 @@
   .job-route-row > :nth-child(5) { grid-column: 4; grid-row: 1; }
   .job-form-distance-actions { margin-left: 0; }
 }
+.job-form-cost[open] .when-closed, .job-form-cost:not([open]) .when-open { display: none; }

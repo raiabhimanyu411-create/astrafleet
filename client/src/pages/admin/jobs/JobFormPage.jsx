@@ -837,13 +837,13 @@ export function JobFormPage() {
               )}
 
               {costCalc && (
-                <details className="job-form-cost">
+                <details className="job-form-cost" open>
                   <summary>
                     <span>Total time <strong>{fmtMins(estimatedTotalMins ?? fallbackTotalMins)}</strong></span>
                     <span>Cost <strong>{fmtGBP(costCalc.totalCost)}</strong></span>
                     <span>Suggested price <strong>{fmtGBP(costCalc.suggestedPrice)}</strong></span>
                     {freightText !== "" && <span className={profitLoss >= 0 ? "good" : "bad"}>{profitLoss >= 0 ? "Profit" : "Loss"} <strong>{fmtGBP(Math.abs(profitLoss))}</strong></span>}
-                    <em>Show the calculation</em>
+                    <em className="when-closed">Show the calculation</em><em className="when-open">Hide the calculation</em>
                   </summary>
                   <div className="job-economics-grid">
                     <div className="job-economics-row">
