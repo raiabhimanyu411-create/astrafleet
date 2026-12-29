@@ -2635,6 +2635,26 @@ exports.getJobDeletePreview = async (req, res) => {
 // POST /api/jobs/:id/delete — soft delete with a logged reason, together with the job's invoices and open
 // alerts. The rows stay in the database (deleted_at) so they can be recovered. `includeRelated: true` is
 // required whenever invoices are attached, so nothing financial is removed without the admin seeing it.
+// "Copy last job" on the job form: this client's newest job, a cancelled one only when there is nothing else.
+exports.lastJobOfClient = async (req, res) => {
+  try {
+    await ensureSoftDeleteSchema();
+    const customerId = Number(req.query.customer_id) || null;
+    const name = String(req.query.client_name || "").trim();
+    if (!customerId && !name) return res.status(400).json({ message: "Choose the client first." });
+    const [[job]] = await db.query(
+      `SELECT id, trip_code FROM trips
+       WHERE deleted_at IS NULL AND ${customerId ? "customer_id = ?" : "client_name = ?"}
+       ORDER BY dispatch_status = 'cancelled', id DESC LIMIT 1`,
+      [customerId || name]
+    );
+    return res.json({ id: job?.id || null, code: job?.trip_code || null });
+  } catch (error) {
+    console.error("[Jobs] Last job lookup failed:", error.message);
+    return res.status(500).json({ message: "The last job could not be loaded." });
+  }
+};
+
 exports.deleteJob = async (req, res) => {
   const conn = await db.getConnection();
   try {

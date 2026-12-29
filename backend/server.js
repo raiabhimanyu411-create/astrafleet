@@ -171,6 +171,10 @@ if (require.main === module) {
     .finally(() => {
       httpServer.listen(PORT, () => {
         console.log(`Astra Fleet backend listening on http://localhost:${PORT}`);
+        // Safety copies of Settings → Clean database are kept for 30 days only.
+        const purge = () => require("./utils/dataCleanup").purgeOldCopies(require("./db/connection")).catch((error) => console.error("[Cleanup] purge failed:", error.message));
+        purge();
+        setInterval(purge, 24 * 3600000).unref();
         maintenanceController.initializeMaintenance()
           .catch((error) => console.error("[MaintenanceIntegrity] startup verification failed:", error.message));
       });

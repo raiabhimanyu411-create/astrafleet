@@ -4,6 +4,7 @@ export const getJobRouteMap = (id, signal) => api.get(`/api/jobs/${id}/route-map
 export const getJobFormData  = ()         => api.get("/api/jobs/form-data");
 export const estimateJobRoute = (data)    => api.post("/api/jobs/estimate-route", data);
 export const getJobs         = (params)   => api.get("/api/jobs", { params });
+export const getLastJobOfClient = (params) => api.get("/api/jobs/last-of-client", { params });
 export const getJobById      = (id)       => api.get(`/api/jobs/${id}`);
 export const getJobDropPod   = (id, dropKey) => api.get(`/api/jobs/${id}/drops/${dropKey}/pod`);
 export const createJob       = (data)     => api.post("/api/jobs", data);

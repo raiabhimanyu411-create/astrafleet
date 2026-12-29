@@ -7,7 +7,7 @@ export const newGoodsLine = () => ({ uid: `g${Math.random().toString(36).slice(2
 export function GoodsTags({ goods, place, always = false }) {
   const off = goods.filter(line => line.unload === place && line.description.trim());
   const on = goods.filter(line => line.load === place && line.description.trim());
-  if (!off.length && !on.length) return always ? <p className="job-goods-tags"><span className="none">No goods here yet. Add them under Goods below.</span></p> : null;
+  if (!off.length && !on.length) return always ? <p className="job-goods-tags"><span className="none">No goods here yet</span></p> : null;
   return (
     <p className="job-goods-tags">
       {off.length > 0 && <span className="unload">Unload {amountLabel(off)}</span>}
@@ -27,8 +27,7 @@ export function GoodsEditor({ goods, places, customers, jobClient, error, onChan
     <div className="job-goods">
       <div className="job-goods-head">
         <div>
-          <p className="af-section-title" style={{ margin: "0 0 4px" }}>Goods</p>
-          <p className="af-hint" style={{ margin: 0 }}>Say where each load goes on and where it comes off. One line is enough for a simple job.</p>
+          <p className="af-section-title" style={{ margin: 0 }}>Goods</p>
         </div>
         <button type="button" className="header-action-button" onClick={() => onChange([...goods, newGoodsLine()])}>+ Add goods</button>
       </div>

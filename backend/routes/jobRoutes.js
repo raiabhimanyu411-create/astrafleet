@@ -14,6 +14,7 @@ router.use(requireModuleAccess("jobs"));
 router.get("/form-data",  j.getFormData);
 router.post("/estimate-route", j.estimateRouteFromAddresses);
 router.get("/",           j.listJobs);
+router.get("/last-of-client", j.lastJobOfClient);
 router.get("/:id",        j.getJobById);
 router.get("/:id/route-map", j.getRouteMap);
 router.get("/:id/drops/:dropKey/pod", j.getJobDropPod);

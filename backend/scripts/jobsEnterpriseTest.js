@@ -319,6 +319,15 @@ test("a driver cannot move a job onto another one of theirs", async () => {
   assert.ok(second);
 });
 
+test("Copy last job finds the client's newest job that was not cancelled", async () => {
+  const older = await book(0, 4000, { client_name: "Copy Client" }), newer = await book(0, 4100, { client_name: "Copy Client" });
+  same(ok(await office("GET", "/jobs/last-of-client?client_name=Copy%20Client")).id, newer);
+  await db.query("UPDATE trips SET dispatch_status='cancelled' WHERE id=?", [newer]);
+  same(ok(await office("GET", "/jobs/last-of-client?client_name=Copy%20Client")).id, older);
+  same(ok(await office("GET", "/jobs/last-of-client?client_name=Nobody")).id, null);
+  no(await office("GET", "/jobs/last-of-client"), 400, /client/);
+});
+
 (async () => {
   await new Promise(resolve => httpServer.listening ? resolve() : httpServer.listen(0, resolve));
   base = `http://localhost:${httpServer.address().port}/api`;

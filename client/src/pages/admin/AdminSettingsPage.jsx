@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getSettingsSchema, updateSettings } from "../../api/settingsApi";
 import { AdminProfileSettings } from "./AdminProfileSettings";
+import { CleanDatabaseCard } from "./CleanDatabaseCard";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import "./AdminSettingsPage.css";
 import { apiErrorMessage } from "../../utils/apiError";
@@ -247,6 +248,8 @@ export function AdminSettingsPage() {
             </section>
           );
         })}
+
+        <CleanDatabaseCard />
 
         {changedKeys.length > 0 && (
           <div className="st-savebar" role="region" aria-label="Unsaved changes">

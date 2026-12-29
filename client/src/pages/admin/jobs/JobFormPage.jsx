@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { createJob, estimateJobRoute, getJobById, getJobFormData, updateJob } from "../../../api/jobApi";
+import { createJob, estimateJobRoute, getJobById, getJobFormData, getLastJobOfClient, updateJob } from "../../../api/jobApi";
 import { withComplianceOverride } from "../../../utils/complianceOverride";
 import { getSettings } from "../../../api/settingsApi";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
+import "./JobFormPage.css";
 import { fillStopTimes, plannedJobEnd, ukAddMinutes, ukInstant, ukMinutes, ukNow, formatUkWall } from '../../../utils/ukJobTime';
 import { estimateJobCost } from "../../../utils/jobCost";
 import { amountsOf } from "../../../utils/jobGoods";
@@ -71,8 +72,52 @@ const newStop = extra => ({ uid: `s${Math.random().toString(36).slice(2)}`, ...e
 const isReturn = stop => stop.stop_type === "return";
 const emptyStop = { address: "", stop_type: "delivery", contact_name: "", contact_phone: "", planned_arrival: "", planned_departure: "", notes: "" };
 
-function displayDateTime(value) {
-  return value ? formatUkWall(value) : "Select route and pickup time";
+// Addresses are one line on the form; older ones were saved over several lines.
+const oneLine = value => String(value || "").split(/\s*\r?\n\s*/).filter(Boolean).join(", ");
+const known = value => value && value !== "—" ? value : "";
+const hasPostcode = value => /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(value || "");
+
+// Goods lines and extra stops of a saved job, for the form. A copy gets no ids and no times.
+function goodsOfJob(job, copy) {
+  const placeKey = key => /^\d+$/.test(key) ? `s${key}` : key;
+  if (!job.goods?.length) return [{ ...newGoodsLine(), description: known(job.load?.description) }];
+  return job.goods.map(line => ({
+    uid: `g${line.id}`, id: copy ? undefined : line.id, description: line.description, pallets: line.pallets, weightKg: line.weightKg,
+    load: placeKey(line.loadPoint), unload: placeKey(line.unloadPoint), client_name: line.clientName, price: line.priceValue == null ? "" : String(line.priceValue)
+  }));
+}
+function stopsOfJob(job, copy) {
+  return (job.stops || []).map(s => ({
+    id: copy ? undefined : s.id, uid: `s${s.id}`, address: oneLine(s.address),
+    stop_type: job.points?.find(point => point.key === String(s.id))?.kind === "return" ? "return" : s.type || "delivery",
+    contact_name: known(s.contactName), contact_phone: known(s.contactPhone),
+    planned_arrival: copy ? "" : s.plannedArrivalRaw || "", planned_departure: copy ? "" : s.plannedDepartureRaw || "", notes: known(s.notes)
+  }));
+}
+const amountText = value => known(value).replace("£", "").replace(/,/g, "");
+
+// One place of the route on one line: address, arrival, departure.
+function RouteRow({ badge, name, address, addressName, list, required, arrival, arrivalName, departure, departureName, autoArrival, autoDeparture, errors = [], tags, onAddress, onArrival, onDeparture, onRemove }) {
+  const auto = (value, worked) => !value && worked ? <small className="job-route-auto">Auto: {formatUkWall(worked)}</small> : null;
+  const error = text => text ? <p className="af-field-error">{text}</p> : null;
+  return (
+    <div className="job-route-row">
+      <span className={`job-route-badge${/\d/.test(badge) ? "" : " end"}`} title={name}>{badge}</span>
+      <div>
+        <input className="af-input" name={addressName} list={list} aria-label={`${name}: address`} aria-required={required} aria-invalid={Boolean(errors[0])} autoComplete="off" placeholder={`${name} address`} title={address} value={address} onChange={e => onAddress(e.target.value)} />
+        {error(errors[0])}{tags}
+      </div>
+      <div>
+        <input className="af-input" type="datetime-local" name={arrivalName} aria-label={`${name}: arrival`} aria-invalid={Boolean(errors[1])} value={arrival} onChange={e => onArrival(e.target.value)} />
+        {error(errors[1])}{auto(arrival, autoArrival)}
+      </div>
+      <div>
+        <input className="af-input" type="datetime-local" name={departureName} aria-label={`${name}: departure`} aria-invalid={Boolean(errors[2])} value={departure} onChange={e => onDeparture(e.target.value)} />
+        {error(errors[2])}{auto(departure, autoDeparture)}
+      </div>
+      {onRemove ? <button type="button" className="job-goods-remove" aria-label={`Remove ${name}`} title={`Remove ${name}`} onClick={onRemove}>×</button> : <span />}
+    </div>
+  );
 }
 
 function addressLines(value) {
@@ -178,6 +223,8 @@ export function JobFormPage() {
   const [routeEstimate, setRouteEstimate] = useState(null);
   const [estimateBusy, setEstimateBusy] = useState(false);
   const [estimateErr, setEstimateErr] = useState("");
+  const [copying, setCopying] = useState(false);
+  const estimateRun = useRef(0);
 
   useEffect(() => {
     async function init() {
@@ -200,8 +247,8 @@ export function JobFormPage() {
             client_name: j.customer?.name !== "—" ? j.customer?.name || "" : "",
             client_phone: j.customer?.phone !== "—" ? j.customer?.phone || "" : "",
             route_id: j.form?.route_id ? String(j.form.route_id) : "",
-            pickup_address: j.route?.pickupAddress || "",
-            drop_address: j.route?.dropAddress || "",
+            pickup_address: oneLine(j.route?.pickupAddress),
+            drop_address: oneLine(j.route?.dropAddress),
             planned_departure: j.form?.planned_departure || "",
             reference: j.load?.reference !== "—" ? j.load?.reference || "" : "",
             load_id: j.load?.loadId !== "—" ? j.load?.loadId || "" : "",
@@ -228,24 +275,8 @@ export function JobFormPage() {
             });
           }
           setClosedStatus(["completed", "cancelled", "failed"].includes(j.status) ? j.status : "");
-          const placeKey = key => /^\d+$/.test(key) ? `s${key}` : key;
-          setGoods(j.goods?.length ? j.goods.map(line => ({
-            uid: `g${line.id}`, id: line.id, description: line.description, pallets: line.pallets, weightKg: line.weightKg,
-            load: placeKey(line.loadPoint), unload: placeKey(line.unloadPoint), client_name: line.clientName, price: line.priceValue == null ? "" : String(line.priceValue)
-          })) : [{ ...newGoodsLine(), description: j.load?.description !== "—" ? j.load?.description || "" : "" }]);
-          if (j.stops?.length > 0) {
-            setStops(j.stops.map(s => ({
-              id: s.id,
-              uid: `s${s.id}`,
-              address: s.address || "",
-              stop_type: j.points?.find(point => point.key === String(s.id))?.kind === "return" ? "return" : s.type || "delivery",
-              contact_name: s.contactName !== "—" ? s.contactName || "" : "",
-              contact_phone: s.contactPhone !== "—" ? s.contactPhone || "" : "",
-              planned_arrival: s.plannedArrivalRaw || "",
-              planned_departure: s.plannedDepartureRaw || "",
-              notes: s.notes !== "—" ? s.notes || "" : ""
-            })));
-          }
+          setGoods(goodsOfJob(j));
+          setStops(stopsOfJob(j));
         } else if (redeliverJob) {
           // Goods refused on an earlier job, booked again: same goods, client and place.
           const { data: old } = await getJobById(redeliverJob);
@@ -255,7 +286,7 @@ export function JobFormPage() {
             const sameClient = !line.clientName;
             setFields(prev => ({
               ...prev, customer_id: String((sameClient ? old.form?.customer_id : line.customerId) || ""), client_name: line.client === "—" ? "" : line.client,
-              pickup_address: fdRes.data.yardAddress || old.route?.pickupAddress || "", drop_address: place || "", reference: old.load?.reference !== "—" ? old.load?.reference || "" : ""
+              pickup_address: oneLine(fdRes.data.yardAddress || old.route?.pickupAddress), drop_address: oneLine(place), reference: old.load?.reference !== "—" ? old.load?.reference || "" : ""
             }));
             setGoods([{ ...newGoodsLine(), description: line.description, pallets: line.pallets, weightKg: line.weightKg }]);
           }
@@ -270,6 +301,8 @@ export function JobFormPage() {
   }, [id, isEdit, redeliverJob, redeliverGoods]);
 
   function clearRouteEstimate() {
+    estimateRun.current += 1;
+    setEstimateBusy(false);
     setEstimateErr("");
     setRouteEstimate(null);
   }
@@ -289,7 +322,7 @@ export function JobFormPage() {
   function toggleYard() {
     clearRouteEstimate();
     if (backToYard) return removeStop(stops.find(isReturn).uid);
-    setStops(prev => [...prev, newStop({ stop_type: "return", address: formData.yardAddress || fields.pickup_address })]);
+    setStops(prev => [...prev, newStop({ stop_type: "return", address: oneLine(formData.yardAddress || fields.pickup_address) })]);
   }
   function addStop() {
     clearRouteEstimate();
@@ -326,7 +359,7 @@ export function JobFormPage() {
       customer_id: customerId,
       client_name: customer ? customer.company_name : "",
       client_phone: customer ? customer.phone || "" : prev.client_phone,
-      pickup_address: customer ? pickupOptions[0] || customer.address || prev.pickup_address : prev.pickup_address,
+      pickup_address: customer ? pickupOptions[0] || prev.pickup_address : prev.pickup_address,
       drop_address: customer ? dropOptions[0] || prev.drop_address : prev.drop_address
     }));
     setRouteEstimate(null);
@@ -350,8 +383,47 @@ export function JobFormPage() {
     if (route) setFieldErrors(prev => ({ ...prev, pickup_address: "", drop_address: "" }));
   }
 
+  // The collection departure follows the arrival plus the loading minutes, until somebody types it.
+  const departureTyped = useRef(isEdit);
+  const leaveAfter = (arrival, minutes) => arrival && Number(minutes) >= 0 ? ukAddMinutes(arrival, Number(minutes || 90)) : "";
   function handleArrivalChange(value) {
-    setFields(prev => ({ ...prev, planned_departure: value }));
+    setFields(prev => ({ ...prev, planned_departure: value, loading_done_time: departureTyped.current ? prev.loading_done_time : leaveAfter(value, prev.loading_duration_mins) }));
+    setFieldErrors(prev => ({ ...prev, planned_departure: "", loading_done_time: "" }));
+  }
+  function handleDepartureChange(value) {
+    departureTyped.current = Boolean(value);
+    set("loading_done_time", value);
+  }
+  function handleLoadingMins(value) {
+    set("loading_duration_mins", value);
+    if (!departureTyped.current) setFields(prev => ({ ...prev, loading_done_time: leaveAfter(prev.planned_departure, value) }));
+  }
+
+  // Everything that stays the same for a regular client; the times, reference and load ID are new every time.
+  async function copyLastJob() {
+    setCopying(true);
+    try {
+      const { data } = await getLastJobOfClient({ customer_id: fields.customer_id || undefined, client_name: fields.client_name.trim() });
+      if (!data.id) return toast(`No earlier job found for ${fields.client_name.trim()}.`, "warning");
+      const { data: job } = await getJobById(data.id);
+      clearRouteEstimate();
+      setFields(prev => ({
+        ...prev, route_id: "", pickup_address: oneLine(job.route?.pickupAddress), drop_address: oneLine(job.route?.dropAddress), freight_amount: amountText(job.load?.freight),
+        planned_charges_gbp: job.form?.planned_charges_gbp != null ? String(job.form.planned_charges_gbp) : "",
+        loading_duration_mins: String(job.timing?.loadingDurationMins || 90), unloading_duration_mins: String(job.timing?.unloadingDurationMins || 90),
+        delivery_arrival_time: "", delivery_departure_time: "",
+        loading_done_time: departureTyped.current ? prev.loading_done_time : leaveAfter(prev.planned_departure, job.timing?.loadingDurationMins || 90)
+      }));
+      setStops(stopsOfJob(job, true));
+      setGoods(goodsOfJob(job, true));
+      setFieldErrors({});
+      toast(`Copied from job ${data.code}. Check the prices and enter the collection time.`, "success");
+    } catch (err) {
+      toast(apiErrorMessage(err, "The last job could not be copied."), "danger");
+    } finally {
+      setCopying(false);
+    }
+    return undefined;
   }
 
   const selectedRoute = useMemo(
@@ -438,18 +510,30 @@ export function JobFormPage() {
   }
 
   async function calculateRouteEstimate() {
+    const run = ++estimateRun.current;   // an answer for addresses that changed meanwhile is dropped
     setEstimateErr("");
     setRouteEstimate(null);
     setEstimateBusy(true);
     try {
       const estimate = await fetchRouteEstimate();
-      setRouteEstimate(estimate);
+      if (run === estimateRun.current) setRouteEstimate(estimate);
     } catch (err) {
-      setEstimateErr(apiErrorMessage(err, "Could not calculate distance from postcodes."));
+      if (run === estimateRun.current) setEstimateErr(apiErrorMessage(err, "Could not calculate distance from postcodes."));
     } finally {
-      setEstimateBusy(false);
+      if (run === estimateRun.current) setEstimateBusy(false);
     }
   }
+
+  // Miles and times come by themselves shortly after the last address has its postcode.
+  const addresses = [fields.pickup_address, fields.drop_address, ...validStops.map(stop => stop.address)];
+  const addressKey = addresses.join("|");
+  const readyToCalculate = !loading && !closedStatus && !routeEstimate && (!selectedRoute || validStops.length > 0) && addresses.every(hasPostcode);
+  useEffect(() => {
+    if (!readyToCalculate) return undefined;
+    const timer = setTimeout(calculateRouteEstimate, 900);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyToCalculate, addressKey]);
 
   // Typed times stay when the route is calculated; this empties them, so the suggested ones are used.
   const typedTimes = Boolean(fields.delivery_arrival_time || fields.delivery_departure_time || stops.some(stop => stop.planned_arrival || stop.planned_departure));
@@ -595,7 +679,7 @@ export function JobFormPage() {
     <AdminWorkspaceLayout
       badge="Job management"
       title={isEdit ? "Edit job" : "Add job"}
-      description="Simple job booking with automatic ETA when a saved route is selected."
+      description={isEdit ? "" : "Client, route, times and goods. Miles, times and cost are worked out for you."}
       highlights={[]}
     >
       <div className="af-page">
@@ -640,137 +724,104 @@ export function JobFormPage() {
             </div>
           </form>
         ) : (
-          <form className="af-form" onSubmit={handleSubmit} noValidate ref={formErrors.formRef}>
+          <form className="af-form job-form" onSubmit={handleSubmit} noValidate ref={formErrors.formRef}>
             <div className="af-section">
-              <p className="af-section-title">Client details</p>
-              <div className="af-grid-2">
-                <Field label="Customer account" hint="Optional. Select if this client already exists.">
+              <div className="job-form-client">
+                <Field label="Customer account">
                   <select className="af-select" value={fields.customer_id} onChange={e => handleCustomerChange(e.target.value)}>
                     <option value="">No account / enter manually</option>
                     {formData.customers.map(c => <option key={c.id} value={c.id}>{c.company_name}</option>)}
                   </select>
                 </Field>
                 <Field label="Client name" required error={fieldErrors.client_name}>
-                  <input className="af-input" type="text" placeholder="e.g. Northline Retail" value={fields.client_name} name="client_name" onChange={e => set("client_name", e.target.value)} aria-invalid={Boolean(fieldErrors.client_name)} />
+                  <input className="af-input" type="text" placeholder="e.g. Northline Retail" value={fields.client_name} name="client_name" onChange={e => set("client_name", e.target.value)} />
                 </Field>
-                {selectedCustomer && (
-                  <div style={{ gridColumn: "1 / -1", padding: 12, border: "1px solid #E9EBED", borderRadius: 8, background: "#FAFAFA" }}>
-                    <span className="card-label">Auto-filled from customer</span>
-                    <p style={{ margin: "5px 0 0", color: "#424650", fontSize: "0.86rem" }}>
-                      {selectedCustomer.contact_name || "Contact not set"} · {selectedCustomer.phone || "Phone not set"} · {selectedCustomer.email || "Email not set"}
-                    </p>
-                  </div>
+                {!isEdit && (
+                  <button className="header-action-button" type="button" disabled={!fields.client_name.trim() || copying} title="Fills the addresses, goods and prices of this client's last job. You only add the new times." onClick={copyLastJob}>
+                    {copying ? "Copying…" : "Copy last job"}
+                  </button>
                 )}
+              </div>
+              {selectedCustomer && (
+                <p className="af-hint job-form-contact">{selectedCustomer.contact_name || "Contact not set"} · {selectedCustomer.phone || "Phone not set"} · {selectedCustomer.email || "Email not set"}</p>
+              )}
+              <div className="job-form-small">
+                <Field label="Reference" error={fieldErrors.reference}>
+                  <input className="af-input" type="text" placeholder="DE_1056839_1" value={fields.reference} name="reference" onChange={e => set("reference", e.target.value)} />
+                </Field>
+                <Field label="Load ID" error={fieldErrors.load_id}>
+                  <input className="af-input" type="text" placeholder="656-953" value={fields.load_id} name="load_id" onChange={e => set("load_id", e.target.value)} />
+                </Field>
+                <Field label="Freight (£, excl. VAT)">
+                  <input className="af-input" type="number" min="0" step="0.01" placeholder="1800.00" value={freightText} readOnly={pricedGoods} title={pricedGoods ? "Added up from the goods below" : undefined} name="freight_amount" onChange={e => set("freight_amount", e.target.value)} />
+                </Field>
+                <Field label="Tolls & charges (£)">
+                  <input className="af-input" type="number" min="0" step="0.01" placeholder="ULEZ, Dartford" value={fields.planned_charges_gbp} name="planned_charges_gbp" onChange={e => set("planned_charges_gbp", e.target.value)} />
+                </Field>
+                <Field label="Loading (minutes)" error={fieldErrors.loading_duration_mins}>
+                  <input className="af-input" type="number" min="15" max="720" step="15" placeholder="90" value={fields.loading_duration_mins} name="loading_duration_mins" onChange={e => handleLoadingMins(e.target.value)} />
+                </Field>
+                <Field label="Unloading (minutes)" error={fieldErrors.unloading_duration_mins}>
+                  <input className="af-input" type="number" min="15" max="720" step="15" placeholder="90" value={fields.unloading_duration_mins} name="unloading_duration_mins" onChange={e => set("unloading_duration_mins", e.target.value)} />
+                </Field>
               </div>
             </div>
 
             <div className="af-section">
-              <p className="af-section-title">Route</p>
-              <div className="af-cols af-cols-4" style={{ marginBottom: 16, paddingBottom: 16, borderBottom: "1px solid #E9EBED" }}>
-                <Field label="Reference" error={fieldErrors.reference}>
-                  <input className="af-input" type="text" placeholder="e.g. DE_1056839_1" value={fields.reference} name="reference" onChange={e => set("reference", e.target.value)} />
-                </Field>
-                <Field label="Load ID" error={fieldErrors.load_id}>
-                  <input className="af-input" type="text" placeholder="e.g. 656-953" value={fields.load_id} name="load_id" onChange={e => set("load_id", e.target.value)} />
-                </Field>
-                <Field label="Freight amount (£, excluding VAT)" hint={pricedGoods ? "Added up from the goods below." : undefined}>
-                  <div className="af-input-prefix-wrap">
-                    <span className="af-prefix">£</span>
-                    <input className="af-input af-input-prefixed" type="number" min="0" step="0.01" placeholder="e.g. 1800.00" value={freightText} readOnly={pricedGoods} name="freight_amount" onChange={e => set("freight_amount", e.target.value)} />
-                  </div>
-                </Field>
-                <Field label="Tolls & charges (£)">
-                  <div className="af-input-prefix-wrap">
-                    <span className="af-prefix">£</span>
-                    <input className="af-input af-input-prefixed" type="number" min="0" step="0.01" placeholder="Dartford, ULEZ/CAZ, DVS…" value={fields.planned_charges_gbp} name="planned_charges_gbp" onChange={e => set("planned_charges_gbp", e.target.value)} />
-                  </div>
-                </Field>
-              </div>
-              <div className="af-cols af-cols-3">
-                <Field label="Collection address" required error={fieldErrors.pickup_address}>
-                  <textarea className="af-input" style={{ minHeight: 72, resize: "vertical" }} placeholder="Full collection address" value={fields.pickup_address} name="pickup_address" onChange={e => set("pickup_address", e.target.value)} aria-invalid={Boolean(fieldErrors.pickup_address)} />
-                  <GoodsTags goods={goods} place="pickup" />
-                </Field>
-                <Field label="Collection arrival (UK date & time)" hint="When the truck reaches pickup/loading. Uses UK local time." required error={fieldErrors.planned_departure}>
-                  <input className="af-input" type="datetime-local" value={fields.planned_departure} name="planned_departure" onChange={e => { handleArrivalChange(e.target.value); formErrors.clear("planned_departure"); }} />
-                </Field>
-                <Field label="Collection departure (UK time)" hint="Same date as collection arrival. Used for ETA and estimated cost." required error={fieldErrors.loading_done_time}>
-                  <input className="af-input" type="datetime-local" value={fields.loading_done_time} name="loading_done_time" onChange={e => set("loading_done_time", e.target.value)} />
-                </Field>
-                <Field label={<>Delivery address <span style={{ fontWeight: 700, fontSize: "var(--fs-12)", color: "#0F6CBD", background: "#F0FBFF", border: "1px solid #A8D2F4", borderRadius: 20, padding: "1px 8px", marginLeft: 6, verticalAlign: "middle" }}>Stop 1</span></>} required error={fieldErrors.drop_address}>
-                  {dropOptions.length > 0 && (
-                    <select className="af-select" style={{ marginBottom: 8 }} value="" onChange={e => e.target.value && set("drop_address", e.target.value)}>
-                      <option value="">Choose saved delivery address</option>
-                      {dropOptions.map((address, index) => <option key={`${address}-${index}`} value={address}>{address}</option>)}
-                    </select>
-                  )}
-                  <textarea className="af-input" style={{ minHeight: 72, resize: "vertical" }} placeholder="Full delivery address" value={fields.drop_address} name="drop_address" onChange={e => set("drop_address", e.target.value)} aria-invalid={Boolean(fieldErrors.drop_address)} />
-                  <GoodsTags goods={goods} place="drop-1" always={stops.length > 0} />
-                </Field>
-                <Field label="Delivery arrival (UK date & time)" hint="When the truck reaches the delivery point. Auto-calculated if left blank." error={fieldErrors.delivery_arrival_time}>
-                  <input className="af-input" type="datetime-local" value={fields.delivery_arrival_time} name="delivery_arrival_time" onChange={e => set("delivery_arrival_time", e.target.value)} />
-                </Field>
-                <Field label="Delivery departure (UK time)" hint="Same date as delivery arrival. Auto-calculated if left blank." error={fieldErrors.delivery_departure_time}>
-                  <input className="af-input" type="datetime-local" value={fields.delivery_departure_time} name="delivery_departure_time" onChange={e => set("delivery_departure_time", e.target.value)} />
-                </Field>
-              </div>
-
-              <div style={{ marginTop: 16, borderTop: "1px solid #E9EBED", paddingTop: 16 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-                  <p className="af-section-title" style={{ margin: 0 }}>
-                    Intermediate stops
-                    {validStops.length > 0 && (
-                      <span style={{ marginLeft: 8, fontSize: "var(--fs-12)", fontWeight: 600, color: "#0F6CBD", background: "#F0FBFF", borderRadius: 20, padding: "2px 8px" }}>
-                        {validStops.length} stop{validStops.length > 1 ? "s" : ""} · calculate route for exact miles
-                      </span>
-                    )}
-                  </p>
-                  <div className="job-stop-tools">
-                    <label className="job-yard-tick">
-                      <input type="checkbox" checked={backToYard} onChange={toggleYard} /> Come back to our yard
-                    </label>
-                    <button type="button" className="header-action-button" onClick={addStop}>+ Add stop</button>
-                  </div>
+              <div className="job-form-head">
+                <p className="af-section-title">Route <small>UK times. Blank delivery times are worked out for you.</small></p>
+                <div className="job-stop-tools">
+                  <label className="job-yard-tick">
+                    <input type="checkbox" checked={backToYard} onChange={toggleYard} /> Come back to our yard
+                  </label>
+                  <button type="button" className="header-action-button" onClick={addStop}>+ Add stop</button>
                 </div>
-                {stops.length === 0 && (
-                  <p style={{ color: "var(--subtle)", fontSize: "var(--fs-12)", margin: 0 }}>
-                    No intermediate stops. Click "Add stop" to include waypoints, additional pickups, or delivery stops.
-                  </p>
-                )}
-                {fieldErrors.stops && <p className="af-field-error">{fieldErrors.stops}</p>}
-                {stops.map((stop, i) => (
-                  <div key={stop.uid} style={{ border: "1px solid #E9EBED", borderRadius: 10, padding: "14px 16px", marginBottom: 10, background: "#FAFAFA", position: "relative" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-                      <strong style={{ fontSize: "var(--fs-12)", color: "#0F141A" }}>{isReturn(stop) ? "Back to our yard" : `Stop ${i + 2}`}</strong>
-                      <button
-                        type="button"
-                        className="header-action-button danger"
-                        style={{ padding: "4px 10px", fontSize: "var(--fs-12)" }}
-                        onClick={() => removeStop(stop.uid)}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                    <div className="af-cols af-cols-3">
-                      <Field label={isReturn(stop) ? "Yard address" : "Delivery address"} required>
-                        <textarea className="af-input" style={{ minHeight: 60, resize: "vertical" }} placeholder="Full address for this stop" value={stop.address} onChange={e => updateStop(i, { address: e.target.value }, true)} />
-                        {!isReturn(stop) && <GoodsTags goods={goods} place={stop.uid} always />}
-                      </Field>
-                      <Field label="Arrival date & time" hint={!stop.planned_arrival ? (timedStop(stop)?.planned_arrival ? `If left blank: ${formatUkWall(timedStop(stop).planned_arrival)}` : "Auto-calculated if left blank.") : undefined}>
-                        <input className="af-input" type="datetime-local" value={stop.planned_arrival} onChange={e => updateStop(i, { planned_arrival: e.target.value })} />
-                      </Field>
-                      <Field label="Departure time">
-                        <input className="af-input" type="datetime-local" value={stop.planned_departure} onChange={e => updateStop(i, { planned_departure: e.target.value })} />
-                      </Field>
-                    </div>
-                  </div>
-                ))}
-                {validStops.length > 0 && (selectedRoute || routeEstimate) && (
-                  <div style={{ marginTop: 8, padding: "10px 14px", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, fontSize: "var(--fs-12)", color: "#1e40af" }}>
-                    <strong>Route with stops:</strong> {routeEstimate ? `${routeEstimate.distanceMiles} mi, ${fmtMins(routeEstimate.durationMins)} total driving` : "Calculate the route to avoid an assumed stop buffer."}
-                  </div>
-                )}
               </div>
+              <datalist id="job-pickup-addresses">{pickupOptions.map((address, index) => <option key={index} value={address} />)}</datalist>
+              <datalist id="job-drop-addresses">{dropOptions.map((address, index) => <option key={index} value={address} />)}</datalist>
+              <div className="job-route">
+                <div className="job-route-row head" aria-hidden="true"><span /><span>Address with postcode</span><span>Arrival</span><span>Departure</span><span /></div>
+                <RouteRow
+                  badge="C" name="Collection" address={fields.pickup_address} addressName="pickup_address" list="job-pickup-addresses" required
+                  arrival={fields.planned_departure} arrivalName="planned_departure" departure={fields.loading_done_time} departureName="loading_done_time"
+                  errors={[fieldErrors.pickup_address, fieldErrors.planned_departure, fieldErrors.loading_done_time]}
+                  onAddress={value => set("pickup_address", value)} onArrival={handleArrivalChange} onDeparture={handleDepartureChange}
+                  tags={<GoodsTags goods={goods} place="pickup" />}
+                />
+                <RouteRow
+                  badge="1" name="Delivery" address={fields.drop_address} addressName="drop_address" list="job-drop-addresses" required
+                  arrival={fields.delivery_arrival_time} arrivalName="delivery_arrival_time" departure={fields.delivery_departure_time} departureName="delivery_departure_time"
+                  autoArrival={etaPreview} autoDeparture={deliveryDepartureAuto}
+                  errors={[fieldErrors.drop_address, fieldErrors.delivery_arrival_time, fieldErrors.delivery_departure_time]}
+                  onAddress={value => set("drop_address", value)} onArrival={value => set("delivery_arrival_time", value)} onDeparture={value => set("delivery_departure_time", value)}
+                  tags={<GoodsTags goods={goods} place="drop-1" always={stops.length > 0} />}
+                />
+                {stops.map((stop, i) => (
+                  <RouteRow
+                    key={stop.uid} badge={isReturn(stop) ? "R" : i + 2} name={isReturn(stop) ? "Our yard" : `Stop ${i + 2}`} address={stop.address} list={isReturn(stop) ? undefined : "job-drop-addresses"} required
+                    arrival={stop.planned_arrival} departure={stop.planned_departure} autoArrival={timedStop(stop)?.planned_arrival} autoDeparture={timedStop(stop)?.planned_departure}
+                    onAddress={value => updateStop(i, { address: value }, true)} onArrival={value => updateStop(i, { planned_arrival: value })} onDeparture={value => updateStop(i, { planned_departure: value })}
+                    onRemove={() => removeStop(stop.uid)}
+                    tags={isReturn(stop) ? null : <GoodsTags goods={goods} place={stop.uid} always />}
+                  />
+                ))}
+              </div>
+              {fieldErrors.stops && <p className="af-field-error" role="alert">{fieldErrors.stops}</p>}
+
+              <div className="job-form-distance">
+                <span>Distance <strong>{distanceMiles ? `${Math.round(distanceMiles * 10) / 10} mi` : estimateBusy ? "Working out…" : "—"}</strong></span>
+                <span>ETA <strong>{estimatedTravelMins ? `${fmtMins(estimatedTravelMins)} travel${routeEstimate?.breakMins ? ` (incl. ${routeEstimate.breakMins} min driver break)` : ""}` : "—"}</strong></span>
+                <span>Suggested delivery <strong>{etaPreview ? formatUkWall(etaPreview) : "—"}</strong></span>
+                {routeEstimate?.pickupPostcode && <span className="job-form-postcodes">{[routeEstimate.pickupPostcode, routeEstimate.dropPostcode, ...(routeEstimate.stopPostcodes || [])].filter(Boolean).join(" → ")}</span>}
+                <span className="job-form-distance-actions">
+                  {routeEstimate && etaPreview && typedTimes && fields.delivery_arrival_time !== etaPreview && (
+                    <button className="header-action-button" type="button" onClick={suggestTimes}>Use suggested times</button>
+                  )}
+                  <button className="header-action-button" type="button" disabled={estimateBusy} onClick={calculateRouteEstimate}>{estimateBusy ? "Calculating…" : validStops.length > 0 ? "Calculate with stops" : "Calculate"}</button>
+                </span>
+              </div>
+              {estimateErr && <p className="af-field-error" role="alert">{estimateErr}</p>}
+              {routeEstimate?.overDailyDrivingLimit && <p className="af-field-error" role="alert">More than 9 hours of driving: plan a second driver or an overnight rest.</p>}
 
               <GoodsEditor goods={goods} places={places} customers={formData.customers} jobClient={fields.client_name} error={fieldErrors.goods} onChange={next => { setGoods(next); setFieldErrors(prev => ({ ...prev, goods: "" })); }} />
               {goodsClients.size > 1 && (
@@ -778,134 +829,6 @@ export function JobFormPage() {
                   {goods.some(line => line.price === "") ? "These goods belong to more than one client: enter a price on every line, so each client gets the right invoice." : "Each client gets their own invoice."}
                 </p>
               )}
-
-              <div style={{ marginTop: 16, padding: 16, border: "1px solid #dbeafe", background: "#eff6ff", borderRadius: 8 }}>
-                <div className="af-cols af-cols-3 tight">
-                  <div>
-                    <span className="card-label">Distance</span>
-                    <strong style={{ display: "block", color: "#1e3a8a" }}>
-                      {routeEstimate?.distanceMiles
-                        ? `${routeEstimate.distanceMiles} mi`
-                        : selectedRoute?.distance_km
-                          ? `${Math.round(selectedRoute.distance_km * 0.621371)} mi`
-                          : "Not calculated"}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="card-label">ETA</span>
-                    <strong style={{ display: "block", color: "#1e3a8a" }}>
-                      {routeEstimate?.durationMins
-                        ? `${fmtMins(routeEstimate.durationMins)} travel${routeEstimate.breakMins ? ` (incl. ${routeEstimate.breakMins} min driver break)` : ""}`
-                        : selectedRoute?.standard_eta_hours
-                          ? `${selectedRoute.standard_eta_hours}h travel${validStops.length ? " + stop buffer until calculated" : ""}`
-                          : "Calculate from postcode"}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="card-label">Suggested delivery</span>
-                    <strong style={{ display: "block", color: "#1e3a8a" }}>{displayDateTime(etaPreview)}</strong>
-                  </div>
-                </div>
-                {(!selectedRoute || validStops.length > 0) && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
-                    <button className="header-action-button" type="button" disabled={estimateBusy} onClick={calculateRouteEstimate}>
-                      {estimateBusy ? "Calculating..." : validStops.length > 0 ? "Calculate with stops" : "Calculate distance"}
-                    </button>
-                    {routeEstimate && (
-                      <span style={{ color: "#1e40af", fontSize: "var(--fs-12)", fontWeight: 700 }}>
-                        {[routeEstimate.pickupPostcode, routeEstimate.dropPostcode, ...(routeEstimate.stopPostcodes || [])].filter(Boolean).join(" → ")}
-                      </span>
-                    )}
-                    {routeEstimate && etaPreview && typedTimes && fields.delivery_arrival_time !== etaPreview && (
-                      <button className="header-action-button" type="button" onClick={suggestTimes}>Use suggested times</button>
-                    )}
-                    {estimateErr && <span style={{ color: "#C62828", fontSize: "var(--fs-12)", fontWeight: 700 }}>{estimateErr}</span>}
-                    {routeEstimate?.overDailyDrivingLimit && (
-                      <span style={{ color: "#C62828", fontSize: "var(--fs-12)", fontWeight: 700 }}>
-                        More than 9 hours of driving: plan a second driver or an overnight rest.
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-
-            </div>
-
-            {/* ── Time Calculation Section ── */}
-            <div className="af-section">
-              <p className="af-section-title">Time & cost calculation</p>
-              <div className="af-grid-2">
-                <Field label="Loading duration (minutes)" hint="Default: 90 min. Included in driver cost." error={fieldErrors.loading_duration_mins}>
-                  <input
-                    className="af-input"
-                    type="number"
-                    min="15"
-                    max="720"
-                    step="15"
-                    placeholder="90"
-                    value={fields.loading_duration_mins}
-                    name="loading_duration_mins" onChange={e => set("loading_duration_mins", e.target.value)}
-                  />
-                </Field>
-                <Field label="Unloading duration (minutes)" hint="Default: 90 min. Included in driver cost." error={fieldErrors.unloading_duration_mins}>
-                  <input
-                    className="af-input"
-                    type="number"
-                    min="15"
-                    max="720"
-                    step="15"
-                    placeholder="90"
-                    value={fields.unloading_duration_mins}
-                    name="unloading_duration_mins" onChange={e => set("unloading_duration_mins", e.target.value)}
-                  />
-                </Field>
-              </div>
-
-              {/* Auto-calculated time preview */}
-              {fields.loading_done_time && distanceMiles ? (
-                <div className="job-timing-calc-card">
-                  <div className="job-timing-row">
-                    <div className="job-timing-item">
-                      <span className="job-timing-label">Distance</span>
-                      <strong>{distanceMiles.toFixed(1)} mi</strong>
-                    </div>
-                    <div className="job-timing-sep">→</div>
-                    <div className="job-timing-item">
-                      <span className="job-timing-label">Travel time</span>
-                      {/* When a delivery arrival is typed (or saved), travel time is worked out from it so it always
-                          matches the arrival shown next to it; the route estimate is shown when they differ. */}
-                      <strong>{fmtMins(fields.delivery_arrival_time && manualTravelMins != null ? manualTravelMins : timingCalc?.travelMins)}</strong>
-                      <small>
-                        {fields.delivery_arrival_time && manualTravelMins != null
-                          ? (timingCalc?.travelMins != null && Math.abs(manualTravelMins - timingCalc.travelMins) > 15
-                              ? `From the times entered · route estimate ${fmtMins(timingCalc.travelMins)} (${formatUkWall(ukNow(timingCalc.arrival))})`
-                              : "From the times entered")
-                          : routeEstimate ? "Road-route estimate" : "Saved route duration"}
-                      </small>
-                    </div>
-                    <div className="job-timing-sep">→</div>
-                    <div className="job-timing-item">
-                      <span className="job-timing-label">Arrive at drop</span>
-                      <strong>{fields.delivery_arrival_time ? formatUkWall(fields.delivery_arrival_time) : timingCalc ? formatUkWall(ukNow(timingCalc.arrival)) : "—"}</strong>
-                    </div>
-                    <div className="job-timing-sep">→</div>
-                    <div className="job-timing-item">
-                      <span className="job-timing-label">Depart drop</span>
-                      <strong>{deliveryDepartureAuto ? formatUkWall(deliveryDepartureAuto) : "—"}</strong>
-                    </div>
-                    <div className="job-timing-total">
-                      <span className="job-timing-label">Total job time</span>
-                      <strong>{fmtMins(estimatedTotalMins)}</strong>
-                      <small>Collection arrival through final scheduled departure</small>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <p style={{ color: "var(--subtle)", fontSize: "var(--fs-12)", marginTop: 12 }}>
-                  Select a route or calculate distance from postcodes, then enter loading done time to auto-calculate travel time and arrival.
-                </p>
-              )}
-
               {lateDeliveryWarning && (
                 <div className="state-card error" role="alert" style={{ marginTop: 12 }}>
                   <span className="state-dot error" />
@@ -913,10 +836,15 @@ export function JobFormPage() {
                 </div>
               )}
 
-              {/* Cost preview */}
               {costCalc && (
-                <div className="job-economics-card" style={{ marginTop: 16 }}>
-                  <div className="job-economics-title">Job cost estimate</div>
+                <details className="job-form-cost">
+                  <summary>
+                    <span>Total time <strong>{fmtMins(estimatedTotalMins ?? fallbackTotalMins)}</strong></span>
+                    <span>Cost <strong>{fmtGBP(costCalc.totalCost)}</strong></span>
+                    <span>Suggested price <strong>{fmtGBP(costCalc.suggestedPrice)}</strong></span>
+                    {freightText !== "" && <span className={profitLoss >= 0 ? "good" : "bad"}>{profitLoss >= 0 ? "Profit" : "Loss"} <strong>{fmtGBP(Math.abs(profitLoss))}</strong></span>}
+                    <em>Show the calculation</em>
+                  </summary>
                   <div className="job-economics-grid">
                     <div className="job-economics-row">
                       <span>Fuel ({costCalc.distanceMiles} mi × {fmtGBP(costCalc.fuelCostPerMile)}/mi)</span>
@@ -966,7 +894,7 @@ export function JobFormPage() {
                   <p className="job-economics-hint">
                     Estimate uses: fuel £{sysSettings?.fuel_price_per_litre}/L · {costCalc.mpgUsed} MPG{selectedVehicleMpg ? " (this truck)" : ""} · driver £{sysSettings?.driver_rate_per_hour}/hr · fleet {fmtGBP(sysSettings?.fleet_cost_per_hour)}/hr{costCalc.emptyMiles > 0 ? ` · ${costCalc.emptyMiles} empty return miles` : ""}. Tolls and charges are only included when entered above{selectedRoute?.toll_estimate_gbp > 0 ? ` (route toll estimate ${fmtGBP(selectedRoute.toll_estimate_gbp)})` : ""}. Same rules as the saved job.
                   </p>
-                </div>
+                </details>
               )}
             </div>
 
