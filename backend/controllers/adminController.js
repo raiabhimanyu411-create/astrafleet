@@ -1600,7 +1600,7 @@ exports.getTracking = async (req, res) => {
         eta_basis: next?.basis || "",
         eta_miles: next?.miles ?? null,
         eta_planned: next?.planned || null,
-        eta_late_mins: next?.basis === "gps" ? next.lateMins : null,
+        eta_late_mins: next?.lateMins > 0 ? next.lateMins : null,
         ping_minutes: truck.mins,
         stale_ping: truck.stale,
         eta_risk: etaRisk,
@@ -1719,7 +1719,7 @@ exports.getTracking = async (req, res) => {
           .filter(r => r.eta_risk)
           .map(r => ({
             title: `${r.registration_number} is late${r.eta_label ? ` for ${r.eta_label}` : ""}`,
-            description: `${r.eta_late_mins != null ? `Planned ${fmtDayTime(r.eta_planned)}, by GPS it arrives ${fmtDayTime(r.eta)}` : `Was due ${fmtDayTime(r.eta)}`} · ${r.driver_name || "No driver"}`,
+            description: `${r.eta_late_mins != null ? `Planned ${fmtDayTime(r.eta_planned)}, ${r.eta_basis === "gps" ? "by GPS it arrives" : "the driver says"} ${fmtDayTime(r.eta)}` : `Was due ${fmtDayTime(r.eta)}`} · ${r.driver_name || "No driver"}`,
             tone: "danger",
             vehicleId: r.id
           })),
@@ -1813,7 +1813,7 @@ exports.getTrackingVehicleById = async (req, res) => {
         etaLabel: next?.label || "",
         etaBasis: next?.basis || "",
         etaMiles: next?.miles ?? null,
-        etaLate: Boolean(next?.basis === "gps" && next.passed),
+        etaLate: Boolean(next?.lateMins != null && next.passed),
         dockWindow: vehicle.dock_window || "—"
       } : null,
       driver: vehicle.driver_name ? {

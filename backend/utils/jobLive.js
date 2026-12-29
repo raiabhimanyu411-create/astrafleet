@@ -7,7 +7,7 @@ const { buildDriverTimeline, describeStops, loadDropOutcomesByTrip } = require("
 const { handoverTimeline, jobHasStarted } = require("./jobHandover");
 const { handoversByTrip } = require("./jobGoods");
 const { assessPunctuality, buildJobPoints } = require("./jobPunctuality");
-const { GPS_LABEL, gpsArrival, within } = require("./gpsRoad");
+const { GPS_LABEL, driverKnowsBetter, gpsArrival, within } = require("./gpsRoad");
 const { describeTruck } = require("./liveTracking");
 const { coordinatesForPostcodes, extractUkPostcode } = require("./postcodeGeo");
 
@@ -29,7 +29,7 @@ function expectedTimes(points, now, gps = null) {
   for (const point of points) {
     if (done(point)) { shift = Math.max(0, wallMinutesBetween(point.plannedDeparture, point.actualDeparture) ?? shift); continue; }
     const plan = point.plannedArrival ? addWallMinutes(point.plannedArrival, shift) : null;
-    const byGps = gps?.key === point.key && !point.actualArrival && !(point.driverEta >= gps.arrive);
+    const byGps = gps?.key === point.key && !point.actualArrival && !driverKnowsBetter(point.driverEta, gps);
     const arrive = point.actualArrival || (byGps && gps.arrive) || point.driverEta || (point.status === "arrived" ? null : plan);
     const stay = point.plannedArrival && point.plannedDeparture ? Math.max(0, wallMinutesBetween(point.plannedArrival, point.plannedDeparture)) : null;
     // Nothing can still be expected in the past: from here on the clock is the earliest possible time.
@@ -93,7 +93,7 @@ async function lastGps(trip, live) {
     const code = extractUkPostcode(live.to.address);
     try { const place = (await coordinatesForPostcodes([code])).get(code); if (place) miles = Math.round(milesBetween(here, place)); } catch { /* the distance is only extra */ }
   }
-  return { ...here, at: withSeconds(truck.last_ping_at), ageMins: Math.max(0, Number(truck.age) || 0), fresh: Number(truck.age) <= GPS_FRESH_MINS, miles: road ? road.miles : miles, byRoad: Boolean(road), arrive: road?.arrive || null, place: GPS_LABEL.test(truck.current_location || "") ? "" : truck.current_location || "", speedMph: Math.round(Number(truck.speed_kph || 0) * 0.621371) };
+  return { ...here, at: withSeconds(truck.last_ping_at), ageMins: Math.max(0, Number(truck.age) || 0), fresh: Number(truck.age) <= GPS_FRESH_MINS, miles: road ? road.miles : miles, byRoad: Boolean(road), arrive: road?.arrive || null, mins: road?.mins ?? null, place: GPS_LABEL.test(truck.current_location || "") ? "" : truck.current_location || "", speedMph: Math.round(Number(truck.speed_kph || 0) * 0.621371) };
 }
 
 // What was saved before the full history existed: driver steps and handovers, to the minute.
@@ -150,7 +150,7 @@ async function jobHistory(tripId) {
   const older = complete ? [] : [await createdEntry(trip), ...await olderEntries(snapshot, firstSaved)];
   let live = describeLive(snapshot, reasons);
   const gps = live && await lastGps(trip, live);
-  if (gps?.arrive) live = describeLive(snapshot, reasons, undefined, { key: live.to.key, arrive: gps.arrive });
+  if (gps?.arrive) live = describeLive(snapshot, reasons, undefined, { key: live.to.key, arrive: gps.arrive, mins: gps.mins });
   if (live) live.gps = gps;
   return { live, complete, history: [...older, ...history], lateReasons: reasons.map(row => reasonOf(row, snapshot.points)), stops: stops.length };
 }

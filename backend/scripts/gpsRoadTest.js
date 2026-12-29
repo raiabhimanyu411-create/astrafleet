@@ -139,6 +139,13 @@ test("a later time from the driver wins, an earlier one does not", async () => {
     const shown = await truck(1), job = await live(id);
     same([shown.etaBasis, job.basis], [basis, basis]);
     about(fromNow(job.arrive), expected, `driver says ${mins}`);
+    same(shown.etaRisk, basis === "driver", "30 minutes behind the plan is late, whoever says so");
+    if (basis !== "driver") continue;
+    const note = (await board()).exceptions.find(item => item.vehicleId === 101 && /is late/.test(item.title));
+    assert.match(note.description, /^Planned .*, the driver says /);
+    await ping(1, 52.5231, -1.7001);
+    same([(await truck(1)).etaBasis, (await live(id)).basis], ["gps", "gps"], "at the gate the old estimate no longer counts");
+    await ping(1, ...NORTH);
   }
 });
 
