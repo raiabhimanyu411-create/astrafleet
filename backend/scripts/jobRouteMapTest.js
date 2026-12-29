@@ -3,15 +3,15 @@ const dbPath = require.resolve("../db/connection");
 let missing = false;
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
   query: async sql => {
-    if (sql.includes("SELECT t.pickup_address")) return [missing ? [] : [{ pickup_address: "London SW1A 1AA", drop_address: "Manchester M2 4AA" }]];
-    if (sql.includes("SELECT id, address, stop_type")) return [[{ id: 1, address: "Liverpool L2 2DH", stop_type: "delivery" }, { id: 2, address: "Unknown address", stop_type: "waypoint" }]];
+    if (sql.includes("SELECT t.*, r.origin_hub")) return [missing ? [] : [{ pickup_address: "London SW1A 1AA", drop_address: "Manchester M2 4AA" }]];
+    if (sql.includes("SELECT * FROM job_stops")) return [[{ id: 1, address: "Liverpool L2 2DH", stop_type: "delivery" }, { id: 2, address: "Unknown address", stop_type: "waypoint" }]];
     if (sql.startsWith("SHOW COLUMNS")) return [[{ Field: "existing" }]];
     return [[]];
   }
 } };
 let routingFails = false;
 global.fetch = async url => {
-  if (url.includes("postcodes.io")) return { ok: true, json: async () => ({ status: 200, result: { postcode: "TEST", latitude: 52, longitude: -1 } }) };
+  if (url.includes("postcodes.io")) return { ok: true, json: async () => ({ status: 200, result: { postcode: "TEST", latitude: routingFails ? 53 : 52, longitude: -1 } }) };
   if (routingFails) throw new Error("Routing unavailable");
   return { ok: true, json: async () => ({ routes: [{ distance: 16093.44, duration: 1800, geometry: { coordinates: [[-1, 52], [-2, 53]] } }] }) };
 };
@@ -32,7 +32,7 @@ async function request() {
   assert.equal(result.body.points[3].resolved, false);
   assert.equal(result.body.legs[2].source, "unavailable");
   assert.deepEqual(result.body.legs[2].coordinates, []);
-  routingFails = true;
+  routingFails = true;   // places not asked for before: known legs are remembered
   const fallback = await request();
   assert.equal(fallback.body.legs[0].source, "straight-line");
   assert.equal(fallback.body.legs[0].distanceMiles, null);

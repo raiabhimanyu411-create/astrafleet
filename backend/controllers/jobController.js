@@ -1513,37 +1513,54 @@ exports.getJobDropPod = async (req, res) => {
   }
 };
 
+// Each driven leg is asked from the free road service once; the last 500 are kept.
+const roadLegs = new Map();
+async function roadLeg(from, to) {
+  const coords = `${from.longitude},${from.latitude};${to.longitude},${to.latitude}`;
+  if (roadLegs.has(coords)) return roadLegs.get(coords);
+  const data = await fetchJson(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`, 10000);
+  const route = data.routes?.[0];
+  if (!route?.geometry?.coordinates?.length) return null;
+  const leg = { coordinates: route.geometry.coordinates, distanceMiles: Math.round(route.distance / 1609.344 * 10) / 10, durationMins: Math.round(route.duration / 60), source: "road" };
+  if (roadLegs.size >= 500) roadLegs.delete(roadLegs.keys().next().value);
+  roadLegs.set(coords, leg);
+  return leg;
+}
+
+// Points (with what is already done there) and road legs of a job, or null when there is no such job.
+async function routeMapFor(jobId) {
+  await ensureDriverOpsSchema();
+  await ensureSoftDeleteSchema();
+  const [[job]] = await db.query(
+    `SELECT t.*, r.origin_hub, r.destination_hub FROM trips t LEFT JOIN routes r ON r.id=t.route_id WHERE t.id=? AND t.deleted_at IS NULL`, [jobId]
+  );
+  if (!job) return null;
+  const [stops] = await db.query(`SELECT * FROM job_stops WHERE trip_id=? ORDER BY stop_order, id`, [jobId]);
+  const progress = buildJobPoints(job, stops);
+  const locations = describeRoute(job, stops).map(({ address, label, kind }, index) => ({ address, label, kind, status: progress[index].status }));
+  const lookups = new Map();
+  const points = await Promise.all(locations.map(async (location, index) => {
+    const postcode = extractUkPostcode(location.address);
+    if (postcode && !lookups.has(postcode)) lookups.set(postcode, lookupPostcode(postcode).catch(() => null));
+    const point = postcode ? await lookups.get(postcode) : null;
+    return { ...location, index, ...(point || {}), resolved: Boolean(point) };
+  }));
+  const legs = await Promise.all(points.slice(1).map(async (to, index) => {
+    const from = points[index];
+    const base = { from: index, to: index + 1, coordinates: [], distanceMiles: null, durationMins: null, source: "unavailable" };
+    if (!from.resolved || !to.resolved) return base;
+    const road = await roadLeg(from, to).catch(() => null);   // the sequence stays when the routing service is unavailable
+    return road ? { ...base, ...road } : { ...base, coordinates: [[from.longitude, from.latitude], [to.longitude, to.latitude]], source: "straight-line" };
+  }));
+  return { points, legs };
+}
+exports.routeMapFor = routeMapFor;
+
 exports.getRouteMap = async (req, res) => {
   try {
-    await ensureDriverOpsSchema();
-    await ensureSoftDeleteSchema();
-    const [[job]] = await db.query(
-      `SELECT t.pickup_address, t.drop_address, t.primary_drop_type, r.origin_hub, r.destination_hub
-       FROM trips t LEFT JOIN routes r ON r.id=t.route_id WHERE t.id=? AND t.deleted_at IS NULL`, [req.params.id]
-    );
-    if (!job) return res.status(404).json({ message: "Job not found." });
-    const [stops] = await db.query(`SELECT id, address, stop_type FROM job_stops WHERE trip_id=? ORDER BY stop_order, id`, [req.params.id]);
-    const locations = describeRoute(job, stops).map(({ address, label }) => ({ address, label }));
-    const lookups = new Map();
-    const points = await Promise.all(locations.map(async (location, index) => {
-      const postcode = extractUkPostcode(location.address);
-      if (postcode && !lookups.has(postcode)) lookups.set(postcode, lookupPostcode(postcode).catch(() => null));
-      const point = postcode ? await lookups.get(postcode) : null;
-      return { ...location, index, ...(point || {}), resolved: Boolean(point) };
-    }));
-    const legs = await Promise.all(points.slice(1).map(async (to, index) => {
-      const from = points[index];
-      const base = { from: index, to: index + 1, coordinates: [], distanceMiles: null, durationMins: null, source: "unavailable" };
-      if (!from.resolved || !to.resolved) return base;
-      try {
-        const coords = `${from.longitude},${from.latitude};${to.longitude},${to.latitude}`;
-        const data = await fetchJson(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`, 10000);
-        const route = data.routes?.[0];
-        if (route?.geometry?.coordinates?.length) return { ...base, coordinates: route.geometry.coordinates, distanceMiles: Math.round(route.distance / 1609.344 * 10) / 10, durationMins: Math.round(route.duration / 60), source: "road" };
-      } catch { /* Preserve the sequence when the routing service is unavailable. */ }
-      return { ...base, coordinates: [[from.longitude, from.latitude], [to.longitude, to.latitude]], source: "straight-line" };
-    }));
-    res.json({ points, legs });
+    const route = await routeMapFor(req.params.id);
+    if (!route) return res.status(404).json({ message: "Job not found." });
+    res.json(route);
   } catch (err) {
     res.status(500).json({ message: "Could not load route map. Please retry." });
   }

@@ -40,6 +40,7 @@ router.post("/billing/:id/payments", requireModuleAccess("billing"), billing, ad
 router.delete("/billing/:id", requireModuleAccess("billing"), adminController.deleteInvoice);
 router.get("/tracking", requireModuleAccess("tracking"), adminController.getTracking);
 router.get("/tracking/vehicles/:id", requireModuleAccess("tracking"), adminController.getTrackingVehicleById);
+router.get("/tracking/vehicles/:id/route", requireModuleAccess("tracking"), adminController.getTrackingVehicleRoute);
 router.patch("/tracking/vehicles/:id", requireModuleAccess("tracking"), adminController.updateTrackingVehicle);
 router.get("/alerts", requireModuleAccess("alerts"), adminController.getAlerts);
 router.patch("/alerts/:id/status", requireModuleAccess("alerts"), adminController.updateAlertStatus);

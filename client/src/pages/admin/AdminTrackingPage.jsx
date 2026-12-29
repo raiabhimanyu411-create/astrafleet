@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { updateTrackingVehicle } from "../../api/adminApi";
+import { getTrackingVehicleRoute, updateTrackingVehicle } from "../../api/adminApi";
 import { getRealtimeSocket } from "../../api/realtime";
 import { StateNotice } from "../../components/StateNotice";
 import { usePanelData } from "../../hooks/usePanelData";
@@ -58,6 +58,11 @@ function exportCsv(name, rows) {
   URL.revokeObjectURL(url);
 }
 
+// A place typed by the office. Bare coordinates say nothing to a reader: the map shows them.
+function placeText(truck) {
+  return /^(GPS -?\d|Location unknown)/.test(truck.location || "") ? "" : truck.location;
+}
+
 // Backend sends "Stopped On Duty"; show sentence case, keep the original as the colour key.
 function stateLabel(state = "") {
   return state.charAt(0) + state.slice(1).toLowerCase();
@@ -80,6 +85,8 @@ export function AdminTrackingPage() {
   const [savingId, setSavingId] = useState(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
+  const [route, setRoute] = useState(null);
+  const [picked, setPicked] = useState(false);   // chosen by a person, so the map may move to it
   const autoRefreshRef = useRef(autoRefresh);
   autoRefreshRef.current = autoRefresh;
   const mapRef = useRef(null);
@@ -99,7 +106,7 @@ export function AdminTrackingPage() {
       if (summaryFilter === "unauthorised" && truck.movementState !== "Moving Without Duty") return false;
       if (summaryFilter === "stopped" && truck.movementState !== "Stopped On Duty") return false;
       if (summaryFilter === "assigned" && truck.movementState !== "Assigned") return false;
-      if (summaryFilter === "available" && (truck.rawStatus !== "available" || truck.tripId)) return false;
+      if (summaryFilter === "available" && !truck.free) return false;
       if (summaryFilter === "offroad" && !["maintenance", "stopped"].includes(truck.rawStatus)) return false;
       if (summaryFilter === "offline" && truck.movementState !== "Tracking Offline") return false;
       if (riskFilter === "eta" && !truck.etaRisk) return false;
@@ -113,6 +120,8 @@ export function AdminTrackingPage() {
   }, [allTrucks, riskFilter, search, summaryFilter]);
 
   const selectedTruck = allTrucks.find(truck => truck.id === selectedTruckId) || null;
+  // Loaded again when the truck gets another job or goes on to its next stop.
+  const routeKey = selectedTruck?.tripId ? `${selectedTruck.id}:${selectedTruck.tripId}:${selectedTruck.etaLabel}:${selectedTruck.driverJobStatus}` : "";
   const hasFilters = Boolean(search || riskFilter || summaryFilter !== "all");
   const freshCount = allTrucks.filter(truck => truck.hasGps && !truck.stale).length;
   const exceptions = data?.exceptions || [];
@@ -120,6 +129,17 @@ export function AdminTrackingPage() {
   useEffect(() => {
     if (data) setLastUpdatedAt(new Date());
   }, [data]);
+
+  useEffect(() => {
+    if (!routeKey) { setRoute(null); return undefined; }
+    const abort = new AbortController();
+    const truckId = Number(routeKey.split(":")[0]);
+    setRoute(current => (current?.truckId === truckId ? current : null));
+    getTrackingVehicleRoute(truckId, abort.signal)
+      .then(res => setRoute({ ...res.data, truckId }))
+      .catch(() => {});   // the stops are extra: the truck itself is on the map either way
+    return () => abort.abort();
+  }, [routeKey]);
 
   // Pick the first truck with a position once data arrives.
   useEffect(() => {
@@ -134,10 +154,13 @@ export function AdminTrackingPage() {
     function handleLocationUpdate() {
       if (autoRefreshRef.current) refetch(false);
     }
+    const join = () => socket.emit("admin-tracking:join");
     socket.connect();
-    socket.emit("admin-tracking:join");
+    join();
+    socket.on("connect", join);   // a new connection is in no room yet
     socket.on("driver-location:updated", handleLocationUpdate);
     return () => {
+      socket.off("connect", join);
       socket.off("driver-location:updated", handleLocationUpdate);
       socket.emit("admin-tracking:leave");
     };
@@ -155,8 +178,13 @@ export function AdminTrackingPage() {
     setRiskFilter("");
   }
 
-  function selectOnMap(id) {
+  function select(id) {
+    setPicked(true);
     setSelectedTruckId(id);
+  }
+
+  function selectOnMap(id) {
+    select(id);
     mapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
@@ -177,10 +205,10 @@ export function AdminTrackingPage() {
 
   function exportTracking() {
     exportCsv("live-tracking-register.csv", [
-      ["Vehicle", "Fleet code", "Driver", "Status", "Movement", "Location", "Latitude", "Longitude", "Speed km/h", "Last ping minutes", "Job", "ETA", "Risk"],
+      ["Vehicle", "Fleet code", "Driver", "Status", "Movement", "Location", "Latitude", "Longitude", "Speed mph", "Last ping minutes", "Job", "ETA", "Risk"],
       ...trucks.map(truck => [
         truck.truck, truck.fleetCode, truck.driver, truck.status, truck.movementState, truck.location,
-        truck.latitude, truck.longitude, truck.speedValue, truck.lastPingMinutes, truck.tripCode, truck.etaRaw,
+        truck.latitude, truck.longitude, truck.speedMph, truck.lastPingMinutes, truck.tripCode, truck.etaRaw,
         [truck.stale ? "Location out of date" : "", truck.etaRisk ? "May arrive late" : "", truck.overspeed ? "Speed risk" : ""].filter(Boolean).join("; ")
       ])
     ]);
@@ -239,7 +267,7 @@ export function AdminTrackingPage() {
 
       <section className="tk-main" ref={mapRef}>
         <div className="tk-card tk-map-card">
-          <TrackingMap trucks={trucks} selectedId={selectedTruckId} onSelect={setSelectedTruckId} />
+          <TrackingMap trucks={trucks} selectedId={selectedTruckId} onSelect={select} route={route} follow={picked} />
           <div className="tk-legend" aria-label="Map legend">
             {["Moving", "Stopped On Duty", "Assigned", "Parked", "Off Road", "Tracking Offline"].map(state => (
               <span key={state}><i style={{ background: MOVEMENT_META[state].color }} />{stateLabel(state)}</span>
@@ -260,12 +288,12 @@ export function AdminTrackingPage() {
                 <div><dt>Speed</dt><dd className={selectedTruck.overspeed ? "danger" : ""}>{selectedTruck.speed}</dd></div>
                 <div><dt>Last ping</dt><dd className={selectedTruck.stale ? "warning" : ""}>{pingText(selectedTruck.lastPingMinutes)}</dd></div>
                 <div><dt>Accuracy</dt><dd>{selectedTruck.hasGps ? selectedTruck.accuracyLabel : "—"}</dd></div>
-                <div className="wide"><dt>Location</dt><dd>{selectedTruck.location}</dd></div>
+                {placeText(selectedTruck) && <div className="wide"><dt>Location</dt><dd>{placeText(selectedTruck)}</dd></div>}
                 <div className="wide">
                   <dt>Job</dt>
                   <dd>
                     {selectedTruck.tripCode
-                      ? <>{selectedTruck.tripCode} · ETA {selectedTruck.eta}{selectedTruck.etaLabel && ` at ${selectedTruck.etaLabel}`}{selectedTruck.etaRisk && <span className="tk-flag danger">ETA passed</span>}</>
+                      ? <>{selectedTruck.tripCode} · ETA {selectedTruck.eta}{selectedTruck.etaLabel && ` at ${selectedTruck.etaLabel}`}{selectedTruck.etaRisk && <span className="tk-flag danger">Late</span>}</>
                       : "No job"}
                   </dd>
                 </div>
@@ -304,7 +332,7 @@ export function AdminTrackingPage() {
                   <button
                     className={truck.id === selectedTruckId ? "active" : ""}
                     type="button"
-                    onClick={() => setSelectedTruckId(truck.id)}
+                    onClick={() => select(truck.id)}
                   >
                     <i style={{ background: meta.color }} aria-hidden="true" />
                     <span className="tk-side-main">
@@ -333,8 +361,8 @@ export function AdminTrackingPage() {
             </label>
             <select className="tk-input tk-select" aria-label="Risk" value={riskFilter} onChange={e => setRiskFilter(e.target.value)}>
               <option value="">All trucks</option>
-              <option value="eta">ETA passed</option>
-              <option value="speed">Over 90 km/h</option>
+              <option value="eta">Late</option>
+              <option value="speed">Over 56 mph</option>
               <option value="nogps">No GPS</option>
               <option value="driver">No driver</option>
             </select>
@@ -374,13 +402,13 @@ export function AdminTrackingPage() {
                     <td className={`num${truck.overspeed ? " danger" : ""}`}>{truck.speed}</td>
                     <td>
                       <span className={truck.stale ? "tk-warn" : ""}>{truck.hasGps ? pingText(truck.lastPingMinutes) : "No GPS"}</span>
-                      <small className="tk-cell-sub" title={truck.location}>{truck.location}</small>
+                      {placeText(truck) && <small className="tk-cell-sub" title={truck.location}>{placeText(truck)}</small>}
                     </td>
                     <td>
                       {truck.tripCode ? (
                         <>
                           <span className="tk-job">{truck.tripCode}</span>
-                          <small className={`tk-cell-sub${truck.etaRisk ? " danger" : ""}`}>ETA {truck.eta}{truck.etaLabel ? ` at ${truck.etaLabel}` : ""}{truck.etaRisk ? " · passed" : ""}</small>
+                          <small className={`tk-cell-sub${truck.etaRisk ? " danger" : ""}`}>ETA {truck.eta}{truck.etaLabel ? ` at ${truck.etaLabel}` : ""}{truck.etaRisk ? " · late" : ""}</small>
                         </>
                       ) : <span className="tk-muted">No job</span>}
                     </td>

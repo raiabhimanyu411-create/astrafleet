@@ -18,6 +18,7 @@ const { jobEventTime, tapTimeKey } = require("../utils/driverEventTime");
 const { normalizePhone, normalizePersonName } = require("../utils/ukContact");
 const { buildJobPoints } = require("../utils/jobPunctuality");
 const { describeRoute, isReturnStop } = require("../utils/jobRoute");
+const { MAX_ACCURACY_M, truckOfDriver } = require("../utils/liveTracking");
 const { ensureJobGoodsSchema, goodsByTrip, goodsForDriver, handoversByTrip } = require("../utils/jobGoods");
 const { settleJob } = require("../utils/jobSettle");
 const { settingNumber } = require("./settingsController");
@@ -1765,8 +1766,6 @@ for (const name of ['updateMyJobStatus', 'submitMyProofOfDelivery', 'updateJobEt
 // POST /api/drivers/me/location
 // No HGV does more than this; a higher reading is a GPS glitch (UK HGV limiters are set at 90 km/h).
 const MAX_PLAUSIBLE_SPEED_KPH = 200;
-// The truck a driver's GPS moves: the job they are on now, else their next job (earliest first),
-// never a later job's truck.
 exports.updateMyLocation = async (req, res) => {
   try {
     await ensureDriverOpsSchema();
@@ -1787,35 +1786,14 @@ exports.updateMyLocation = async (req, res) => {
     if (!(speedKph >= 0 && speedKph <= MAX_PLAUSIBLE_SPEED_KPH)) speedKph = null;
     if (!(accuracy >= 0 && accuracy <= 100000)) accuracy = null;
 
-    const [[trackingJob]] = await db.query(
-      `SELECT id, vehicle_id FROM trips
-       WHERE driver_id=? AND vehicle_id IS NOT NULL AND deleted_at IS NULL
-         AND COALESCE(dispatch_status, 'planned') IN ('planned','loading','active')
-         AND COALESCE(driver_job_status, 'accepted') IN ('accepted','arrived_pickup','loaded','in_transit','arrived_drop')
-       ORDER BY
-         -- Today's work first: a job running today (or a multi-day job still inside its timings) beats an
-         -- old job a driver never closed, even if that one is stuck "in transit" on another truck.
-         CASE
-           WHEN DATE(COALESCE(planned_departure, created_at)) = CURDATE() THEN 0
-           WHEN COALESCE(planned_departure, created_at) < NOW()
-             AND COALESCE(calculated_unload_end, calculated_arrival) >= NOW() - INTERVAL 12 HOUR THEN 0
-           ELSE 1
-         END,
-         CASE COALESCE(driver_job_status, 'accepted')
-           WHEN 'in_transit' THEN 1
-           WHEN 'loaded' THEN 2
-           WHEN 'arrived_pickup' THEN 3
-           WHEN 'arrived_drop' THEN 4
-           WHEN 'accepted' THEN 5
-           ELSE 6
-         END,
-         ABS(TIMESTAMPDIFF(MINUTE, COALESCE(planned_departure, created_at), NOW())) ASC
-       LIMIT 1`,
-      [driver.id]
-    );
+    // 0,0 is a phone without a fix, and a position that can be miles out would only mislead the office.
+    if ((latitude === 0 && longitude === 0) || accuracy > MAX_ACCURACY_M) {
+      return res.json({ message: "GPS received, but it is not exact enough to use.", tracked: false });
+    }
 
-    if (!trackingJob?.vehicle_id) {
-      return res.json({ message: "GPS received, but no vehicle is assigned to this driver yet.", tracked: false });
+    const truck = await truckOfDriver(db, driver.id);
+    if (!truck) {
+      return res.json({ message: "GPS received, but this driver is not in a truck on a current job.", tracked: false });
     }
 
     const locationLabel = `GPS ${latitude.toFixed(5)}, ${longitude.toFixed(5)}${Number.isFinite(accuracy) ? ` · ±${Math.round(accuracy)}m` : ""}`;
@@ -1834,15 +1812,15 @@ exports.updateMyLocation = async (req, res) => {
         latitude,
         longitude,
         Number.isFinite(accuracy) ? accuracy : null,
-        trackingJob.vehicle_id
+        truck.vehicleId
       ]
     );
 
     emitDriverLocationUpdate({
       driverId: driver.id,
       driverName: driver.full_name,
-      tripId: trackingJob.id,
-      vehicleId: trackingJob.vehicle_id,
+      tripId: truck.jobId,
+      vehicleId: truck.vehicleId,
       latitude,
       longitude,
       accuracy: Number.isFinite(accuracy) ? accuracy : null,
@@ -1850,7 +1828,7 @@ exports.updateMyLocation = async (req, res) => {
       location: locationLabel
     });
 
-    res.json({ message: "Driver GPS ping updated.", tracked: true, tripId: trackingJob.id, vehicleId: trackingJob.vehicle_id });
+    res.json({ message: "Driver GPS ping updated.", tracked: true, tripId: truck.jobId, vehicleId: truck.vehicleId });
   } catch (err) {
     res.status(500).json({ message: "Driver GPS update error", error: err.message });
   }

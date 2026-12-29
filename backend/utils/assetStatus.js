@@ -116,16 +116,14 @@ async function returnTrailerToRoad(conn, trailerId) {
 
 // A truck / trailer was put on a job. With forward planning it may already be on another job (even on
 // the road right now), so a planned job only turns a free asset into "planned"; it never overwrites
-// in transit / in use, maintenance or stopped. Free assets also drop their old GPS position, as before.
+// in transit / in use, maintenance or stopped. The last known GPS position stays, with its age.
 async function bookVehicle(conn, vehicleId, dispatchStatus, tripId) {
   if (!vehicleId) return;
   if (dispatchStatus === "active") {
     await conn.query("UPDATE vehicles SET status='in_transit' WHERE id=? AND status NOT IN ('maintenance','stopped')", [vehicleId]);
   } else if (["planned", "loading"].includes(dispatchStatus)) {
     await conn.query(
-      `UPDATE vehicles SET status='planned', current_location=NULL, speed_kph=0,
-              gps_latitude=NULL, gps_longitude=NULL, gps_accuracy_m=NULL, last_ping_at=NULL
-       WHERE id=? AND status='available'`,
+      "UPDATE vehicles SET status='planned' WHERE id=? AND status='available'",
       [vehicleId]
     );
   } else {

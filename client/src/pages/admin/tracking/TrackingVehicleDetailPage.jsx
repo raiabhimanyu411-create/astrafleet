@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useNavigate, useParams } from "react-router-dom";
 import { getTrackingVehicleById, updateTrackingVehicle } from "../../../api/adminApi";
+import { getRealtimeSocket } from "../../../api/realtime";
 import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { addBaseTiles } from "../../../utils/mapTiles";
@@ -22,12 +23,13 @@ function VehiclePositionMap({ latitude, longitude, label }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
+  const placedRef = useRef(false);
 
   useEffect(() => {
     const map = L.map(elRef.current, { scrollWheelZoom: false });
     addBaseTiles(map);
     mapRef.current = map;
-    return () => { map.remove(); mapRef.current = null; markerRef.current = null; };
+    return () => { map.remove(); mapRef.current = null; markerRef.current = null; placedRef.current = false; };
   }, []);
 
   useEffect(() => {
@@ -38,7 +40,9 @@ function VehiclePositionMap({ latitude, longitude, label }) {
     markerRef.current = L.circleMarker(point, { radius: 9, color: "#ffffff", weight: 2, fillColor: "#0F6CBD", fillOpacity: 1 })
       .bindTooltip(label || "Vehicle")
       .addTo(map);
-    map.setView(point, 15);
+    if (placedRef.current) map.panTo(point);   // keep the zoom somebody chose
+    else map.setView(point, 15);
+    placedRef.current = true;
   }, [latitude, longitude, label]);
 
   return <div ref={elRef} className="tracking-map-canvas" role="img" aria-label={`Map showing ${label || "the vehicle"}`} />;
@@ -49,61 +53,70 @@ function openVehicleMapUrl(vehicle) {
   return `https://www.google.com/maps/search/?api=1&query=${vehicle.latitude},${vehicle.longitude}`;
 }
 
+const REFRESH_MS = 30000;
+const MPH_PER_KPH = 0.621371;
+
+function ageText(minutes) {
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} h ago`;
+  return `${Math.floor(minutes / 1440)} days ago`;
+}
+
 export function TrackingVehicleDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [vehicle, setVehicle] = useState(null);
-  const [fields, setFields] = useState({
-    current_location: "",
-    speed_kph: 0,
-    status: "available",
-    gps_latitude: "",
-    gps_longitude: "",
-    gps_accuracy_m: ""
-  });
+  const [edits, setEdits] = useState({});   // only what was typed here; everything else follows the live data
+  const fields = { ...(vehicle?.form || {}), speed_mph: Math.round(Number(vehicle?.form?.speed_kph || 0) * MPH_PER_KPH), ...edits };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
-  function load() {
-    setLoading(true);
-    getTrackingVehicleById(id)
-      .then(r => {
-        setVehicle(r.data);
-        setFields(r.data.form);
-      })
-      .catch(() => setError("Tracking details could not be loaded."))
-      .finally(() => setLoading(false));
-  }
+  const load = useCallback(() => getTrackingVehicleById(id)
+    .then(r => { setVehicle(r.data); setError(""); })
+    .catch(() => setError("Tracking details could not be loaded. Trying again shortly."))
+    .finally(() => setLoading(false)), [id]);
 
   useEffect(() => {
+    setLoading(true);
+    setVehicle(null);
+    setEdits({});
     load();
-  }, [id]);
+    const timer = window.setInterval(load, REFRESH_MS);
+    const socket = getRealtimeSocket();
+    const onLocation = event => { if (Number(event?.vehicleId) === Number(id)) load(); };
+    const join = () => socket.emit("admin-tracking:join");
+    socket.connect();
+    join();
+    socket.on("connect", join);
+    socket.on("driver-location:updated", onLocation);
+    return () => {
+      window.clearInterval(timer);
+      socket.off("connect", join);
+      socket.off("driver-location:updated", onLocation);
+      socket.emit("admin-tracking:leave");
+    };
+  }, [id, load]);
 
   function set(key, value) {
-    setFields(prev => ({ ...prev, [key]: value }));
+    setEdits(prev => ({ ...prev, [key]: value }));
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setSubmitError("");
     setSaving(true);
-    // Only a changed position counts as a new ping; a status or speed edit must not make the truck look live.
-    const original = vehicle?.form || {};
-    const positionChanged = ["current_location", "gps_latitude", "gps_longitude"]
-      .some(key => String(fields[key] ?? "") !== String(original[key] ?? ""));
+    // Only what was typed is sent, so a newer position from the driver's phone is never put back.
+    const { speed_mph: speedMph, ...changes } = edits;
+    if (speedMph !== undefined) changes.speed_kph = Math.round(Number(speedMph) / MPH_PER_KPH * 10) / 10;
+    const moved = "gps_latitude" in changes || "gps_longitude" in changes;
+    if (moved) Object.assign(changes, { gps_latitude: fields.gps_latitude, gps_longitude: fields.gps_longitude, mark_ping_now: true });
     try {
-      await updateTrackingVehicle(id, {
-        current_location: fields.current_location,
-        speed_kph: Number(fields.speed_kph),
-        status: fields.status,
-        gps_latitude: fields.gps_latitude,
-        gps_longitude: fields.gps_longitude,
-        gps_accuracy_m: fields.gps_accuracy_m,
-        mark_ping_now: positionChanged
-      });
-      load();
+      await updateTrackingVehicle(id, changes);
+      await load();
+      setEdits({});
     } catch (err) {
       setSubmitError(apiErrorMessage(err, "Tracking update could not be saved."));
     } finally {
@@ -173,10 +186,10 @@ export function TrackingVehicleDetailPage() {
                   <DetailBlock label="Fleet code" value={vehicle.fleetCode} />
                   <DetailBlock label="Model" value={vehicle.modelName} />
                   <DetailBlock label="Type" value={vehicle.truckType} />
-                  <DetailBlock label="Speed" value={`${vehicle.speedKph || 0} km/h`} />
+                  <DetailBlock label="Speed" value={vehicle.speed} />
                   <DetailBlock label="GPS Accuracy" value={vehicle.accuracyLabel} />
                   <div className="detail-wide"><DetailBlock label="Current location" value={vehicle.currentLocation || "Location unknown"} /></div>
-                  <div className="detail-wide"><DetailBlock label="Last ping" value={vehicle.lastPingMinutes != null ? `${vehicle.lastPingMinutes} min ago · ${vehicle.lastPingAt}` : "No ping data"} /></div>
+                  <div className="detail-wide"><DetailBlock label="Last ping" value={vehicle.lastPingMinutes != null ? `${ageText(vehicle.lastPingMinutes)} · ${vehicle.lastPingAt}` : "No ping data"} /></div>
                 </div>
               </article>
 
@@ -194,7 +207,7 @@ export function TrackingVehicleDetailPage() {
                   <DetailBlock label="Trip status" value={vehicle.trip?.status} />
                   <div className="detail-wide"><DetailBlock label="Lane" value={vehicle.trip?.lane} /></div>
                   <DetailBlock label="Departure" value={vehicle.trip?.departure} />
-                  <DetailBlock label="ETA" value={vehicle.trip?.eta} />
+                  <DetailBlock label="ETA" value={vehicle.trip && `${vehicle.trip.eta}${vehicle.trip.etaLabel ? ` at ${vehicle.trip.etaLabel}` : ""}`} />
                 </div>
               </article>
             </div>
@@ -217,7 +230,7 @@ export function TrackingVehicleDetailPage() {
                     <div className="tracking-map-overlay">
                       <strong>{vehicle.registrationNumber}</strong>
                       <span>{vehicle.currentLocation || "Location unknown"}</span>
-                      <span>{vehicle.speedKph || 0} km/h · {vehicle.accuracyLabel} · {vehicle.lastPingMinutes != null ? `${vehicle.lastPingMinutes} min ago` : "No ping age"}</span>
+                      <span>{vehicle.speed !== "—" && `${vehicle.speed} · `}{vehicle.accuracyLabel} · {vehicle.lastPingMinutes != null ? ageText(vehicle.lastPingMinutes) : "No GPS yet"}</span>
                     </div>
                   </div>
                   <div className="tracking-map-actions">
@@ -237,7 +250,7 @@ export function TrackingVehicleDetailPage() {
                   <span className="card-label">Manual GPS update</span>
                   <h2>Update location by hand</h2>
                 </div>
-                <StatusPill tone="neutral">Saves as the latest location</StatusPill>
+                <StatusPill tone="neutral">Changes only what you type</StatusPill>
               </div>
 
               <form className="af-form" onSubmit={handleSubmit}>
@@ -247,8 +260,8 @@ export function TrackingVehicleDetailPage() {
                     <input className="af-input" value={fields.current_location || ""} onChange={e => set("current_location", e.target.value)} placeholder="e.g. M6 Northbound, Stoke-on-Trent" />
                   </label>
                   <label className="af-field">
-                    <span className="af-label">Speed (km/h)</span>
-                    <input className="af-input" type="number" min="0" step="0.1" value={fields.speed_kph} onChange={e => set("speed_kph", e.target.value)} />
+                    <span className="af-label">Speed (mph)</span>
+                    <input className="af-input" type="number" min="0" max="120" step="1" value={fields.speed_mph} onChange={e => set("speed_mph", e.target.value)} />
                   </label>
                   <label className="af-field">
                     <span className="af-label">Vehicle status</span>
@@ -262,15 +275,15 @@ export function TrackingVehicleDetailPage() {
                   </label>
                   <label className="af-field">
                     <span className="af-label">Latitude</span>
-                    <input className="af-input" type="number" step="0.000001" value={fields.gps_latitude} onChange={e => set("gps_latitude", e.target.value)} placeholder="e.g. 51.507351" />
+                    <input className="af-input" type="number" step="any" value={fields.gps_latitude} onChange={e => set("gps_latitude", e.target.value)} placeholder="e.g. 51.507351" />
                   </label>
                   <label className="af-field">
                     <span className="af-label">Longitude</span>
-                    <input className="af-input" type="number" step="0.000001" value={fields.gps_longitude} onChange={e => set("gps_longitude", e.target.value)} placeholder="e.g. -0.127758" />
+                    <input className="af-input" type="number" step="any" value={fields.gps_longitude} onChange={e => set("gps_longitude", e.target.value)} placeholder="e.g. -0.127758" />
                   </label>
                   <label className="af-field">
                     <span className="af-label">GPS Accuracy (M)</span>
-                    <input className="af-input" type="number" min="0" step="1" value={fields.gps_accuracy_m} onChange={e => set("gps_accuracy_m", e.target.value)} placeholder="e.g. 15" />
+                    <input className="af-input" type="number" min="0" step="any" value={fields.gps_accuracy_m} onChange={e => set("gps_accuracy_m", e.target.value)} placeholder="e.g. 15" />
                   </label>
                 </div>
 
@@ -282,8 +295,8 @@ export function TrackingVehicleDetailPage() {
                 )}
 
                 <div className="af-actions">
-                  <button className="af-submit-btn" type="submit" disabled={saving}>
-                    {saving ? "Saving..." : "Save GPS ping →"}
+                  <button className="af-submit-btn" type="submit" disabled={saving || !Object.keys(edits).length}>
+                    {saving ? "Saving..." : "Save"}
                   </button>
                   {vehicle.trip?.id && (
                     <button className="header-action-button" type="button" onClick={() => navigate(`/admin/trips/${vehicle.trip.id}`)}>

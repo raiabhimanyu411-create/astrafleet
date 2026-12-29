@@ -10,6 +10,7 @@ const { jobHasStarted } = require("../utils/jobHandover");
 const { checkScheduleClashes } = require("../utils/scheduleConflicts");
 const { addWallMinutes, dateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = require("../utils/jobDateTimes");
 const { fleetCounts } = require("../utils/fleetCounts");
+const { JOB_OF_TRUCK_SQL, describeTruck, toMph } = require("../utils/liveTracking");
 const { ukDateKey } = require("../utils/maintenanceDates");
 const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, canOverride, checkAssetsDispatchable, driverBlockers, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const { ensureEmployeeAuthSchema, employeeModules, parseAccessModules } = require("./authController");
@@ -52,6 +53,13 @@ function rawDateTime(d) {
 function fmtTime(d) {
   if (!d) return "—";
   return new Date(d).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+
+// The time alone for today, with its day for any other day: "18:04" or "30 Dec, 18:04".
+function fmtDayTime(d) {
+  if (!d) return "—";
+  const today = dateTimeKey(d).slice(0, 10) === ukNowDateTimeKey().slice(0, 10);
+  return today ? fmtTime(d) : `${new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}, ${fmtTime(d)}`;
 }
 
 function fmtAmount(n) {
@@ -1549,18 +1557,11 @@ exports.getTracking = async (req, res) => {
               v.gps_latitude, v.gps_longitude, v.gps_accuracy_m,
               t.id AS trip_id, t.trip_code, t.eta, t.planned_departure, t.dispatch_status, t.driver_job_status, t.failed_delivery_reason,
               d.full_name as driver_name,
-              tr.trailer_code, tr.registration_number AS trailer_reg
+              tr.trailer_code, tr.registration_number AS trailer_reg,
+              EXISTS (SELECT 1 FROM trips f INNER JOIN driver_job_status_events e ON e.trip_id = f.id AND e.status = 'delivered'
+                      WHERE f.vehicle_id = v.id AND f.dispatch_status = 'completed' AND e.created_at >= NOW() - INTERVAL 12 HOUR) AS just_finished
        FROM vehicles v
-       LEFT JOIN trips t ON t.id = (
-         SELECT active_trip.id
-         FROM trips active_trip
-         WHERE active_trip.vehicle_id=v.id
-           AND active_trip.deleted_at IS NULL
-           AND active_trip.dispatch_status IN ('active','loading','blocked','planned')
-         ORDER BY FIELD(active_trip.dispatch_status, 'active','loading','blocked','planned'),
-                  active_trip.planned_departure ASC, active_trip.id DESC
-         LIMIT 1
-       )
+       LEFT JOIN trips t ON t.id = ${JOB_OF_TRUCK_SQL}
        LEFT JOIN drivers d ON t.driver_id = d.id
        LEFT JOIN trailers tr ON t.trailer_id = tr.id
        ORDER BY FIELD(v.status, 'in_transit','planned','available','stopped','maintenance'),
@@ -1576,32 +1577,22 @@ exports.getTracking = async (req, res) => {
     const arrivals = await require("./jobController").nextArrivals(truckRows.map(r => r.trip_id));
     const trackingRows = truckRows.map(r => {
       const next = arrivals.get(Number(r.trip_id));
-      const mins = r.last_ping_at
-        ? Math.round((Date.now() - new Date(r.last_ping_at)) / 60000)
-        : null;
       const etaRisk = Boolean(next?.passed && ["active", "loading"].includes(r.dispatch_status));
-      const hasGps = r.gps_latitude != null && r.gps_longitude != null;
-      const speed = Number(r.speed_kph || 0);
-      const onDuty = Boolean(r.trip_id && ["active", "loading", "blocked"].includes(r.dispatch_status));
-      let movement_state = "Parked";
-      if (["maintenance", "stopped"].includes(r.status)) movement_state = "Off Road";
-      else if (!hasGps || mins == null || mins > 15) movement_state = "Tracking Offline";
-      else if (onDuty && speed >= 5) movement_state = "Moving";
-      else if (onDuty) movement_state = "Stopped On Duty";
-      else if (r.dispatch_status === "planned") movement_state = "Assigned";
-      else if (speed >= 5) movement_state = "Moving Without Duty";
-
+      const truck = describeTruck(r);
       return {
         ...r,
         eta: next ? next.eta : r.eta,
         eta_label: next?.label || "",
-        ping_minutes: mins,
-        stale_ping: mins == null || mins > 15,
+        ping_minutes: truck.mins,
+        stale_ping: truck.stale,
         eta_risk: etaRisk,
-        has_gps: hasGps,
-        overspeed: speed > 90,
-        on_duty: onDuty,
-        movement_state
+        has_gps: truck.hasGps,
+        speed_now: truck.speed,
+        overspeed: truck.overspeed,
+        on_duty: truck.onDuty,
+        // Its position matters now: on a job, or the collection time of today's job has come.
+        gps_needed: truck.onDuty || (truck.dueToday && r.planned_departure && new Date(r.planned_departure) <= new Date()),
+        movement_state: truck.state
       };
     });
     const trackingFleet = await fleetCounts(db);
@@ -1632,7 +1623,7 @@ exports.getTracking = async (req, res) => {
       operationalSummary: [
         { key: "all", label: "Total Fleet", value: counts.total, detail: "Registered Trucks", tone: "neutral" },
         { key: "duty", label: "On Duty", value: counts.on_duty, detail: "Active Or Loading", tone: "primary" },
-        { key: "moving", label: "Moving", value: counts.moving, detail: "Fresh GPS Above 5 Km/H", tone: "success" },
+        { key: "moving", label: "Moving", value: counts.moving, detail: "Fresh GPS, Driving", tone: "success" },
         { key: "unauthorised", label: "Moving Without Duty", value: counts.moving_without_duty, detail: "Movement Without Active Job", tone: "danger" },
         { key: "stopped", label: "Stopped On Duty", value: counts.stopped_on_duty, detail: "Active Duty At Low Speed", tone: "warning" },
         { key: "assigned", label: "Assigned", value: counts.assigned, detail: "Planned Duty", tone: "neutral" },
@@ -1644,7 +1635,7 @@ exports.getTracking = async (req, res) => {
         { label: "GPS Online", value: trackingRows.filter(r => r.has_gps && !r.stale_ping).length, description: "Fresh Location Markers.", change: "15 Min Window", tone: "success" },
         { label: "Stale Pings", value: trackingRows.filter(r => r.stale_ping).length, description: "No Fresh Driver Update.", change: "Needs Check", tone: "warning" },
         { label: "No GPS Marker", value: trackingRows.filter(r => !r.has_gps).length, description: "Location Permission Or Device Missing.", change: "GPS Gap", tone: "danger" },
-        { label: "ETA / Speed Risk", value: trackingRows.filter(r => r.eta_risk || r.overspeed).length, description: "Late ETA Or Speed Above 90 Km/H.", change: "Ops Review", tone: "danger" }
+        { label: "ETA / Speed Risk", value: trackingRows.filter(r => r.eta_risk || r.overspeed).length, description: "Late ETA Or Speed Above 56 mph.", change: "Ops Review", tone: "danger" }
       ],
       trucks: trackingRows.map(r => {
         return {
@@ -1660,8 +1651,9 @@ exports.getTracking = async (req, res) => {
           longitude: r.gps_longitude != null ? Number(r.gps_longitude) : null,
           accuracy: r.gps_accuracy_m != null ? Number(r.gps_accuracy_m) : null,
           accuracyLabel: r.gps_accuracy_m != null ? `±${Math.round(Number(r.gps_accuracy_m))} m` : "Accuracy unknown",
-          speedValue: Number(r.speed_kph || 0),
-          speed: r.speed_kph != null ? `${r.speed_kph} km/h` : "—",
+          speedMph: r.speed_now == null ? null : toMph(r.speed_now),
+          speed: r.speed_now == null ? "—" : `${toMph(r.speed_now)} mph`,
+          free: trackingFleet.freeIds.has(Number(r.id)),
           note: r.ping_minutes != null ? `Last ping ${r.ping_minutes} min ago` : "No ping data",
           lastPingMinutes: r.ping_minutes,
           stale: r.stale_ping,
@@ -1669,7 +1661,7 @@ exports.getTracking = async (req, res) => {
           overspeed: r.overspeed,
           tripId: r.trip_id,
           tripCode: r.trip_code,
-          eta: r.eta ? fmtTime(r.eta) : "—",
+          eta: fmtDayTime(r.eta),
           etaRaw: rawDateTime(r.eta),
           etaLabel: r.eta_label,
           plannedDeparture: r.planned_departure ? fmtDateTime(r.planned_departure) : "—",
@@ -1687,51 +1679,44 @@ exports.getTracking = async (req, res) => {
         ...trackingRows
           .filter(r => r.movement_state === "Moving Without Duty")
           .map(r => ({
-            title: `${r.registration_number} moving without duty`,
-            description: `Fresh GPS shows ${Number(r.speed_kph || 0).toFixed(1)} km/h, but no active or loading trip is linked. Confirm repositioning, fuel, workshop, or unauthorised movement.`,
+            title: `${r.registration_number} is moving without a job`,
+            description: `${toMph(r.speed_now)} mph now, but it is on no job. Check who is driving it.`,
             tone: "danger",
             vehicleId: r.id
           })),
         ...trackingRows
           .filter(r => r.driver_job_status === "failed_delivery" || r.driver_job_status === "declined")
-          .slice(0, 4)
           .map(r => ({
             title: r.driver_job_status === "declined"
-              ? `${r.trip_code || r.registration_number} declined by driver`
-              : `${r.trip_code || r.registration_number} failed delivery`,
-            description: r.failed_delivery_reason || (r.driver_job_status === "declined"
-              ? "Driver declined the assigned job from the driver panel."
-              : "Driver marked the delivery as failed from the driver panel."),
+              ? `${r.registration_number}: driver declined the job`
+              : `${r.registration_number}: delivery failed`,
+            description: [r.trip_code, r.failed_delivery_reason || "No reason given"].filter(Boolean).join(" · "),
             tone: "danger",
             vehicleId: r.id
           })),
         // Late and speeding are separate alerts: a late truck that is also speeding shows both.
         ...trackingRows
           .filter(r => r.eta_risk)
-          .slice(0, 4)
           .map(r => ({
-            title: `${r.trip_code || r.registration_number} ETA risk`,
-            description: `ETA has passed for an active trip. Current vehicle status is ${r.status.replace("_", " ")}.`,
+            title: `${r.registration_number} is late${r.eta_label ? ` for ${r.eta_label}` : ""}`,
+            description: `Was due ${fmtDayTime(r.eta)} · ${r.driver_name || "No driver"}`,
             tone: "danger",
             vehicleId: r.id
           })),
         ...trackingRows
           .filter(r => r.overspeed)
-          .slice(0, 4)
           .map(r => ({
-            title: `${r.registration_number} speed risk`,
-            description: `Current speed is ${r.speed_kph || 0} km/h, above the 90 km/h review threshold.`,
+            title: `${r.registration_number} is over 56 mph`,
+            description: `${toMph(r.speed_now)} mph now · ${r.driver_name || "No driver"}`,
             tone: "danger",
             vehicleId: r.id
           })),
+        // Only trucks whose position matters now; a parked truck without GPS is not a problem.
         ...trackingRows
-          .filter(r => r.stale_ping)
-          .slice(0, 4)
+          .filter(r => r.stale_ping && r.gps_needed)
           .map(r => ({
-            title: `${r.registration_number} stale ping`,
-            description: r.last_ping_at
-              ? `Last GPS ping was ${humanMinutesAgo(r.ping_minutes)}.`
-              : "No GPS ping has been recorded for this vehicle.",
+            title: `${r.registration_number}: no live GPS`,
+            description: `${r.last_ping_at ? `Last position ${humanMinutesAgo(r.ping_minutes)}` : "No position yet"} · ${r.driver_name || "No driver"}`,
             tone: "warning",
             vehicleId: r.id
           })),
@@ -1754,25 +1739,23 @@ exports.getTrackingVehicleById = async (req, res) => {
     const { id } = req.params;
     const [[vehicle]] = await db.query(
       `SELECT v.*,
-              t.id AS trip_id, t.trip_code, t.dispatch_status, t.planned_departure, t.eta, t.dock_window,
+              t.id AS trip_id, t.trip_code, t.dispatch_status, t.planned_departure, t.eta, t.dock_window, t.pickup_address, t.drop_address,
               r.origin_hub, r.destination_hub,
               d.full_name AS driver_name, d.phone AS driver_phone
        FROM vehicles v
-       LEFT JOIN trips t ON t.vehicle_id = v.id AND t.deleted_at IS NULL
-         AND t.dispatch_status IN ('loading','active','blocked','planned')
+       LEFT JOIN trips t ON t.id = ${JOB_OF_TRUCK_SQL}
        LEFT JOIN routes r ON r.id = t.route_id
        LEFT JOIN drivers d ON d.id = t.driver_id
-       WHERE v.id = ?
-       ORDER BY FIELD(t.dispatch_status, 'active', 'loading', 'blocked', 'planned'), t.planned_departure ASC
-       LIMIT 1`,
+       WHERE v.id = ?`,
       [id]
     );
 
     if (!vehicle) return res.status(404).json({ message: "Vehicle not found." });
 
-    const mins = vehicle.last_ping_at
-      ? Math.round((Date.now() - new Date(vehicle.last_ping_at)) / 60000)
-      : null;
+    const truck = describeTruck(vehicle);
+    const mins = truck.mins;
+    const next = (await require("./jobController").nextArrivals([vehicle.trip_id])).get(Number(vehicle.trip_id));
+    const from = vehicle.pickup_address || vehicle.origin_hub, to = vehicle.drop_address || vehicle.destination_hub;
     const tone = { available: "success", planned: "neutral", in_transit: "success", maintenance: "danger", stopped: "danger" };
 
     res.json({
@@ -1789,18 +1772,19 @@ exports.getTrackingVehicleById = async (req, res) => {
       longitude: vehicle.gps_longitude != null ? Number(vehicle.gps_longitude) : null,
       accuracy: vehicle.gps_accuracy_m != null ? Number(vehicle.gps_accuracy_m) : null,
       accuracyLabel: vehicle.gps_accuracy_m != null ? `±${Math.round(Number(vehicle.gps_accuracy_m))} m` : "Accuracy unknown",
-      speedKph: vehicle.speed_kph,
+      speed: truck.speed == null ? "—" : `${toMph(truck.speed)} mph`,
       lastPingAt: vehicle.last_ping_at ? fmtDateTime(vehicle.last_ping_at) : "Never",
       lastPingAtRaw: rawDateTime(vehicle.last_ping_at),
       lastPingMinutes: mins,
-      stale: mins == null || mins > 15,
+      stale: truck.stale,
       trip: vehicle.trip_id ? {
         id: vehicle.trip_id,
         code: vehicle.trip_code,
         status: vehicle.dispatch_status,
-        lane: vehicle.origin_hub && vehicle.destination_hub ? `${vehicle.origin_hub} → ${vehicle.destination_hub}` : "Route TBD",
-        departure: fmtDate(vehicle.planned_departure),
-        eta: fmtTime(vehicle.eta),
+        lane: from && to ? `${from} → ${to}` : "No addresses yet",
+        departure: fmtDateTime(vehicle.planned_departure),
+        eta: fmtDayTime(next ? next.eta : vehicle.eta),
+        etaLabel: next?.label || "",
         dockWindow: vehicle.dock_window || "—"
       } : null,
       driver: vehicle.driver_name ? {
@@ -1821,9 +1805,21 @@ exports.getTrackingVehicleById = async (req, res) => {
   }
 };
 
+// GET /api/admin/tracking/vehicles/:id/route: the stops of the job this truck is on, for the map.
+exports.getTrackingVehicleRoute = async (req, res) => {
+  try {
+    const [[truck]] = await db.query(`SELECT v.id, ${JOB_OF_TRUCK_SQL} AS trip_id FROM vehicles v WHERE v.id = ?`, [req.params.id]);
+    if (!truck) return res.status(404).json({ message: "Vehicle not found." });
+    const route = truck.trip_id ? await require("./jobController").routeMapFor(truck.trip_id) : null;
+    res.json({ jobId: truck.trip_id || null, points: route?.points || [], legs: route?.legs || [] });
+  } catch {
+    res.status(500).json({ message: "The stops could not be loaded." });
+  }
+};
+
 // Partial update: only fields present in the body change. Quick status buttons used to resend the page's
 // cached location/speed/GPS, overwriting a fresher driver ping that arrived after the page loaded.
-// last_ping_at moves only when a position is actually supplied with mark_ping_now, so a status change can
+// last_ping_at moves only when a new position (not only a place name) is supplied with mark_ping_now, so a status change can
 // no longer make a stale truck look live.
 exports.updateTrackingVehicle = async (req, res) => {
   try {
@@ -1875,7 +1871,8 @@ exports.updateTrackingVehicle = async (req, res) => {
       next.gps_longitude = longitude;
     }
     if (has("gps_accuracy_m")) next.gps_accuracy_m = accuracy;
-    const positionSupplied = has("current_location") || has("gps_latitude") || has("gps_longitude");
+    const positionSupplied = next.gps_latitude != null
+      && (Number(next.gps_latitude) !== Number(vehicle.gps_latitude ?? NaN) || Number(next.gps_longitude) !== Number(vehicle.gps_longitude ?? NaN));
     const markPing = Boolean(body.mark_ping_now) && positionSupplied;
 
     await db.query(
@@ -3397,7 +3394,7 @@ exports.getOverview = async (req, res) => {
               d.full_name AS driver_name,
               t.eta
        FROM vehicles v
-       LEFT JOIN trips t ON t.vehicle_id = v.id AND t.dispatch_status IN ('planned','loading','active')
+       LEFT JOIN trips t ON t.id = ${JOB_OF_TRUCK_SQL}
        LEFT JOIN drivers d ON d.id = t.driver_id
        ORDER BY v.status IN ('in_transit','planned') DESC, v.last_ping_at DESC
        LIMIT 12`
@@ -3572,7 +3569,7 @@ exports.getOverview = async (req, res) => {
           lng: Number(v.gps_longitude),
           status: v.status,
           driver: v.driver_name || "Unassigned",
-          speed: v.speed_kph != null ? Number(v.speed_kph) : null,
+          speed: describeTruck(v).speed == null ? null : toMph(describeTruck(v).speed),
           lastPing: v.last_ping_at ? fmtDateTime(v.last_ping_at) : null
         })),
       // A truck marked "available" that fails the legal check (expired MOT, insurance, tax, VOR…) is shown
@@ -3585,8 +3582,8 @@ exports.getOverview = async (req, res) => {
           driver: v.driver_name || "Unassigned",
           location: v.current_location || "No ping",
           status: notLegal ? "not road-legal" : v.status.replace("_", " "),
-          note: notLegal ? problem.all.join(", ") : v.speed_kph != null ? `${Number(v.speed_kph)} kph` : "Speed unavailable",
-          eta: v.eta ? fmtTime(v.eta) : "—",
+          note: notLegal ? problem.all.join(", ") : describeTruck(v).speed == null ? "No live GPS" : `${toMph(describeTruck(v).speed)} mph`,
+          eta: fmtDayTime(v.eta),
           tone: notLegal ? "danger" : problem ? "warning" : vehicleTone[v.status] || "neutral"
         };
       }),

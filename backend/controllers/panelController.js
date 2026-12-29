@@ -167,7 +167,7 @@ const adminPanel = {
       location: "Nashik bypass, KM 184",
       eta: "07:15 AM",
       status: "Running on plan",
-      note: "58 km/h · last ping 2 min ago",
+      note: "36 mph · last ping 2 min ago",
       tone: "success"
     },
     {

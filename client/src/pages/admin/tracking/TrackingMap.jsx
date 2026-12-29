@@ -19,10 +19,15 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
-export function TrackingMap({ trucks, selectedId, onSelect }) {
+const STOP_DONE = ["completed", "skipped", "failed"];
+const stopText = { completed: "done", arrived: "truck is here", skipped: "skipped", failed: "not delivered" };
+
+// route: { points, legs } of the selected truck's job. follow: a person chose the truck, so show its whole trip.
+export function TrackingMap({ trucks, selectedId, onSelect, route, follow }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
   const layerRef = useRef(null);
+  const routeRef = useRef(null);
   const fittedRef = useRef("");
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -35,6 +40,7 @@ export function TrackingMap({ trucks, selectedId, onSelect }) {
     const map = L.map(elRef.current, { scrollWheelZoom: true }).setView([54, -2], 6);
     addBaseTiles(map);
     mapRef.current = map;
+    routeRef.current = L.layerGroup().addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
     return () => { map.remove(); mapRef.current = null; };
   }, []);
@@ -78,6 +84,47 @@ export function TrackingMap({ trucks, selectedId, onSelect }) {
     const target = points.find(p => p.id === selectedId);
     if (map && target) map.panTo([target.latitude, target.longitude], { animate: true });
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The stops of its job: done ones grey, the rest in the order they come.
+  useEffect(() => {
+    const map = mapRef.current, layer = routeRef.current;
+    if (!map || !layer) return;
+    layer.clearLayers();
+    const stops = (route?.points || []).filter(point => point.resolved);
+    if (!stops.length) return;
+    (route.legs || []).forEach(leg => {
+      if (!leg.coordinates.length) return;
+      const done = STOP_DONE.includes(route.points[leg.to].status);
+      L.polyline(leg.coordinates.map(([lng, lat]) => [lat, lng]), {
+        color: done ? "#9E9E9E" : "#0F6CBD", weight: 4, opacity: 0.7, dashArray: leg.source === "road" ? null : "6 8", interactive: false
+      }).addTo(layer);
+    });
+    // The yard can be first and last: one pin then carries both marks.
+    const places = new Map();
+    stops.forEach(point => {
+      const at = `${point.latitude},${point.longitude}`;
+      places.set(at, [...(places.get(at) || []), point]);
+    });
+    places.forEach(points => {
+      const mark = points.map(point => (point.kind === "pickup" ? "C" : point.kind === "return" ? "R" : point.index)).join(" · ");
+      const done = points.every(point => STOP_DONE.includes(point.status));
+      L.marker([points[0].latitude, points[0].longitude], {
+        icon: L.divIcon({ className: `tk-stop-pin${done ? " done" : ""}`, html: `<span>${escapeHtml(mark)}</span>`, iconSize: null }), zIndexOffset: -500
+      })
+        .bindTooltip(points.map(point => `<strong>${escapeHtml(point.label)}</strong>${stopText[point.status] ? ` · ${stopText[point.status]}` : ""}<br/>${escapeHtml(point.address)}`).join("<br/>"), { direction: "top", offset: [0, -14] })
+        .addTo(layer);
+    });
+  }, [route]);
+
+  // Once per chosen truck, so live refreshes do not keep moving the map.
+  const routeOf = route?.points?.length ? route.truckId : null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !follow || !routeOf || routeOf !== selectedId) return;
+    const truck = points.find(p => p.id === selectedId);
+    const all = [...route.points.filter(p => p.resolved), ...(truck ? [truck] : [])].map(p => [p.latitude, p.longitude]);
+    if (all.length > 1) map.fitBounds(L.latLngBounds(all), { padding: [48, 48], maxZoom: 14 });
+  }, [routeOf, selectedId, follow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="tk-map-wrap">
