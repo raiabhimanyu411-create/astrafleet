@@ -1652,7 +1652,8 @@ exports.getJobById = async (req, res) => {
         dropAddress: j.drop_address,
         distanceKm: j.distance_km,
         distanceMiles: j.distance_km ? Math.round(j.distance_km * 0.621371 * 10) / 10 : null,
-        etaHours: j.standard_eta_hours
+        etaHours: j.standard_eta_hours,
+        legs: readLegs(j.estimated_legs_json, 1 + stops.length)
       },
 
       schedule: {
@@ -2758,7 +2759,13 @@ exports.addJobStop = async (req, res) => {
     if (!["planned", "loading", "active"].includes(job.dispatch_status)) return res.status(409).json({ message: `This job is ${job.dispatch_status}, so a stop cannot be added.` });
 
     const [[fullJob]] = await db.query(`SELECT planned_departure, loading_done_time, calculated_arrival, calculated_unload_end FROM trips WHERE id=?`, [id]);
-    const [existingStops] = await db.query(`SELECT planned_arrival, planned_departure FROM job_stops WHERE trip_id=? ORDER BY stop_order ASC`, [id]);
+    const [allStops] = await db.query(`SELECT * FROM job_stops WHERE trip_id=? ORDER BY stop_order ASC`, [id]);
+    // A new stop goes before the way back to the yard, whose times then move with it.
+    const [[tripRow]] = await db.query(`SELECT pickup_address, drop_address, primary_drop_type FROM trips WHERE id=?`, [id]);
+    const lastPoint = describeRoute(tripRow, allStops).pop();
+    const yard = stop_type !== "return" && lastPoint.kind === "return" ? lastPoint.stop : null;
+    if (yard && yard.status !== "pending") return res.status(409).json({ message: "The driver is already back at the yard, so a stop cannot be added." });
+    const existingStops = allStops.filter(stop => stop !== yard);
     const scheduleError = validateSchedule({
       ...fullJob,
       stops: [...existingStops, { planned_arrival, planned_departure }].map(stop => ({
@@ -2779,9 +2786,11 @@ exports.addJobStop = async (req, res) => {
       [id, maxOrder + 1, stop_type || "delivery", address.trim(), contact_name || null, contact_phone || null, planned_arrival || null, planned_departure || null, notes || null]
     );
 
+    if (yard) await db.query("UPDATE job_stops SET stop_order=?, stop_type='return' WHERE id=?", [maxOrder + 2, yard.id]);
+
     // Route changed: work the road distance, drive time and total job time out again from the postcodes,
     // so the job keeps a cost estimate. (Cleared only if the new route cannot be estimated.)
-    await refreshJobRouteEstimate(db, id);
+    await refreshJobRouteEstimate(db, id, { push: Boolean(yard) });
 
     // Notify driver via chat + socket
     if (job.driver_id) {

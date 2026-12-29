@@ -1,0 +1,84 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { decideJobGoods } from "../../../api/jobApi";
+import { formDialog, toast } from "../../../components/AppDialog";
+import { apiErrorMessage } from "../../../utils/apiError";
+import { isDone } from "./jobPoints";
+import { fmtDelay } from "./punctuality";
+
+// "Driver Amarjeet Singh: DVLA check" × 7 → { who: "Driver Amarjeet Singh", items: [...] }
+function groupIssues(issues) {
+  const groups = [];
+  for (const issue of issues) {
+    const [who, ...rest] = issue.split(": ");
+    const found = groups.find(group => group.who === who);
+    if (found) found.items.push(rest.join(": ")); else groups.push({ who, items: [rest.join(": ")] });
+  }
+  return groups;
+}
+
+// Everything that needs the office on one job, in one box: worst first, details on click.
+export function JobAlerts({ job, busy, podPending, onReset, onReportDelay, onChanged }) {
+  const navigate = useNavigate();
+  const [saving, setSaving] = useState(false);
+  const issues = groupIssues(job.complianceIssues || []);
+  const worst = job.punctuality?.summary?.worstPoint;
+  const refused = (job.goods || []).filter(line => line.state === "refused");
+  const blocked = job.status === "blocked";
+  const open = ["planned", "loading", "active"].includes(job.status);
+
+  async function decide(line, body) {
+    setSaving(true);
+    try {
+      const { data } = await decideJobGoods(job.id, line.id, body);
+      toast(data.message, "success");
+      await onChanged?.();
+    } catch (error) { toast(apiErrorMessage(error, "Could not save this."), "danger"); }
+    finally { setSaving(false); }
+  }
+
+  async function redeliver(line) {
+    if (!open) { navigate(`/admin/jobs/new?redeliver=${job.id}&goods=${line.id}`); return; }
+    const points = job.punctuality.points;
+    const later = points.slice(points.findIndex(point => point.key === line.unloadPoint) + 1).filter(point => point.kind === "drop" && !isDone(point));
+    const answer = await formDialog({
+      title: `Deliver "${line.description}" again`,
+      message: "The driver still has it on the truck. Where should it go on this trip?",
+      fields: [
+        { name: "stop", label: "Deliver at", type: "select", required: true, defaultValue: later[0]?.key || "new", options: [...later.map(point => ({ value: point.key, label: point.label })), { value: "new", label: "New address (last stop before the yard)" }] },
+        { name: "address", label: "New address with postcode", type: "text", placeholder: "e.g. Unit 4, Derby DE74 2TZ", validate: (value, values) => values.stop === "new" && !value ? "Enter the address, or choose a stop." : "" }
+      ],
+      confirmLabel: "Deliver again"
+    });
+    if (answer) await decide(line, { decision: "redeliver", unload_at: answer.stop === "new" ? { address: answer.address } : answer.stop });
+  }
+
+  const rows = [
+    blocked && { key: "blocked", tone: "danger", text: <><strong>Blocked</strong> {job.cancellationReason || "No reason recorded"}</>, action: <button className="header-action-button" type="button" disabled={busy} onClick={onReset}>Reset to planned</button> },
+    job.missed && !blocked && { key: "missed", tone: "danger", text: <><strong>Missed</strong> Collection was {job.departure} and nothing was recorded. Choose a new date, or cancel the job.</>, action: <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${job.id}/edit`)}>Choose new date</button> },
+    ...refused.map(line => ({
+      key: `goods-${line.id}`, tone: "danger", text: <><strong>Refused at {line.unloadLabel}</strong> {line.description}. What happens to it?</>,
+      action: <><button className="header-action-button" type="button" disabled={saving} onClick={() => decide(line, { decision: "yard" })}>Back to yard</button><button className="header-action-button" type="button" disabled={saving} onClick={() => redeliver(line)}>Deliver again</button></>
+    })),
+    ...issues.map(group => ({
+      key: group.who, tone: "danger", text: group.items.length === 1
+        ? <><strong>Do not dispatch</strong> {group.who}: {group.items[0]}</>
+        : <details><summary><strong>Do not dispatch</strong> {group.who}: {group.items.length} things to fix</summary><ul>{group.items.map(item => <li key={item}>{item}</li>)}</ul></details>
+    })),
+    job.etaRisk && !blocked && !job.missed && {
+      key: "late", tone: "warning", text: worst ? <><strong>{worst.expected ? "Will be late" : "Running late"}</strong> {worst.label}: {fmtDelay(worst.mins)} {worst.expected ? "behind plan by the driver's own arrival time" : "past the planned time, nothing recorded yet"}</> : <><strong>Running late</strong> The planned time has passed</>,
+      action: !job.delayReason && <button className="header-action-button" type="button" onClick={onReportDelay}>Report delay</button>
+    },
+    job.delayReason && !blocked && open && { key: "delay", tone: "warning", text: <><strong>Delay reported</strong> {job.delayReason}</> },
+    job.handoverWaiting && { key: "handover", tone: "warning", text: <><strong>Handed over</strong> Waiting for {job.driver} to tap Take over in the app</> },
+    podPending && { key: "pod", tone: "warning", text: <><strong>POD pending</strong> No proof of delivery yet</>, action: <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${job.id}`)}>View job</button> },
+    job.hasDriverEtaUpdate && open && { key: "eta", tone: "info", text: <><strong>Driver's arrival time</strong> {job.eta}</> }
+  ].filter(Boolean);
+
+  if (!rows.length) return null;
+  return (
+    <div className={`job-alerts ${rows[0].tone}`} role="status">
+      {rows.map(row => <div className={`job-alert-row ${row.tone}`} key={row.key}><span className="job-alert-dot" aria-hidden="true" /><div className="job-alert-text">{row.text}</div>{row.action && <div className="job-alert-actions">{row.action}</div>}</div>)}
+    </div>
+  );
+}

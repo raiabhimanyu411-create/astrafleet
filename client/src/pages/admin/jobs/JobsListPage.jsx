@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { DelayTag, PointWarnings, PunctualityPill, delayTone, punctualityPoint } from "./punctuality";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PunctualityPill } from "./punctuality";
+import { JobAlerts } from "./JobAlerts";
+import { QuickDispatch } from "./QuickDispatch";
+import { AddGoodsModal } from "./AddGoodsModal";
+import { pointBadge } from "./jobPoints";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getDriverChats } from "../../../api/adminApi";
 import { getRealtimeSocket, joinAdminChatRoom, leaveAdminChatRoom, subscribeJobUpdates } from "../../../api/realtime";
-import { addJobNote, deleteJob, getJobNotes, getJobs, replaceJobVehicle, updateJobAssignment, updateJobStatus } from "../../../api/jobApi";
+import { addJobNote, deleteJob, getJobNotes, getJobs, replaceJobVehicle, updateJobStatus } from "../../../api/jobApi";
 import { DeleteReasonModal } from "../../../components/DeleteReasonModal";
 import { JobDeleteModal } from "./JobDeleteModal";
 import { StateNotice } from "../../../components/StateNotice";
@@ -11,14 +15,14 @@ import { StatusPill } from "../../../components/StatusPill";
 import { DriverChatWidget } from "../DriverChatWidget";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { getAuthSession } from "../../../utils/authSession";
-import { assetStateText, dispatchBlockLabel, withComplianceOverride } from "../../../utils/complianceOverride";
+import { dispatchBlockLabel, withComplianceOverride } from "../../../utils/complianceOverride";
+import { saveAssignment } from "../../../utils/assignment";
 import { formatUkWall, ukMinutes, ukNow } from "../../../utils/ukJobTime";
 import JobRouteMapModal from "./JobRouteMapModal";
 import "./JobsListPage.css";
 import { ImportJobsModal } from "./ImportJobsModal";
 import { JobStopsEditor } from "./JobStopsEditor";
-import { confirmDialog, promptDialog } from "../../../components/AppDialog";
-import { clashFor, describeBooking } from "../../../utils/schedule";
+import { confirmDialog, promptDialog, toast } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
 
 const STATUS_OPTIONS = [
@@ -59,13 +63,6 @@ const DRIVER_STATUS_TONE = {
   offered: "warning", accepted: "neutral", arrived_pickup: "warning",
   loaded: "warning", in_transit: "success", arrived_drop: "warning",
   delivered: "success", failed_delivery: "danger", declined: "danger"
-};
-
-const STOP_STATUS_TONE = {
-  pending: "warning",
-  arrived: "warning",
-  completed: "success",
-  skipped: "neutral"
 };
 
 const JOB_TABS = [
@@ -488,8 +485,8 @@ export function JobsListPage() {
   // Phone only: the filter row is folded behind one button so the first job is on screen.
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState(new Set());
-  const [expandedInstructions, setExpandedInstructions] = useState(new Set());
-  const [expandedStopInstr, setExpandedStopInstr] = useState(new Set());
+  const [goodsTarget, setGoodsTarget] = useState(null);
+  const closeGoods = useCallback(() => setGoodsTarget(null), []);
   const [busyId, setBusyId] = useState(null);
   const [blockTarget, setBlockTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -499,6 +496,7 @@ export function JobsListPage() {
   const [replaceVehicleId, setReplaceVehicleId] = useState("");
   const [replaceReason, setReplaceReason] = useState("");
   const [replaceErr, setReplaceErr] = useState("");
+  const [replacePlace, setReplacePlace] = useState("");
   const [notesModalJob, setNotesModalJob] = useState(null);
   const [routeMapJob, setRouteMapJob] = useState(null);
   const [chatModalJob, setChatModalJob] = useState(null);
@@ -548,22 +546,6 @@ export function JobsListPage() {
     setExpandedIds(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleInstructions(id) {
-    setExpandedInstructions(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleStopInstr(key) {
-    setExpandedStopInstr(prev => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
       return next;
     });
   }
@@ -647,7 +629,10 @@ export function JobsListPage() {
     critical:    searchFilteredJobs.filter(j => j.priority === "critical" && ["planned", "loading", "active"].includes(j.status)).length
   }), [searchFilteredJobs]);
 
-  async function updatePlannerField(job, payload, busyKey, fallbackMessage = "Job could not be updated.") {
+  async function assign(job, payload, busyKey, problem = "") {
+    if (problem && !(await confirmDialog({
+      title: "The goods do not fit this trailer", message: `This trailer is ${problem}. Use it anyway?`, confirmLabel: "Use it anyway", cancelLabel: "Choose another"
+    }))) return;
     const collectionPassed = job.departureRaw && job.departureRaw < ukNow();
     if (payload.driver_id && ["planned", "loading"].includes(job.status) && collectionPassed &&
       !(await confirmDialog({
@@ -658,10 +643,11 @@ export function JobsListPage() {
     setError("");
     setBusyId(`${busyKey}-${job.id}`);
     try {
-      await withComplianceOverride(extra => updateJobAssignment(job.id, { ...payload, ...extra }));
+      const message = await saveAssignment(job, payload);
+      if (message && job.started) toast(message, "success");
       await load();
     } catch (err) {
-      setError(apiErrorMessage(err, fallbackMessage));
+      setError(apiErrorMessage(err, "Job could not be updated."));
     } finally {
       setBusyId(null);
     }
@@ -690,7 +676,8 @@ export function JobsListPage() {
     }
     setBusyId(job.id);
     try {
-      await withComplianceOverride(extra => updateJobStatus(job.id, { status, reason, ...extra }));
+      const { data: saved } = await withComplianceOverride(extra => updateJobStatus(job.id, { status, reason, ...extra }));
+      if (saved?.takenOff?.length) toast(saved.message, "warning");
       await load();
     } catch (err) {
       setError(apiErrorMessage(err, "Job status could not be updated."));
@@ -752,7 +739,7 @@ export function JobsListPage() {
     setReplaceErr("");
     setBusyId(replaceTarget.id);
     try {
-      await withComplianceOverride(extra => replaceJobVehicle(replaceTarget.id, { vehicle_id: Number(replaceVehicleId), reason: replaceReason.trim(), ...extra }));
+      await withComplianceOverride(extra => replaceJobVehicle(replaceTarget.id, { vehicle_id: Number(replaceVehicleId), reason: replaceReason.trim(), meeting_place: replacePlace.trim() || undefined, ...extra }));
       setReplaceTarget(null);
       setReplaceVehicleId("");
       setReplaceReason("");
@@ -966,7 +953,6 @@ export function JobsListPage() {
 
           {jobs.map(job => {
             const isExpanded = expandedIds.has(job.id);
-            const isShowingInstructions = expandedInstructions.has(job.id);
             const isBlocked = job.status === "blocked";
             const isCompleted = job.status === "completed";
             const isActive = job.status === "active";
@@ -989,7 +975,7 @@ export function JobsListPage() {
               const address = point.key === "pickup" ? job.pickupAddress : point.key === "drop-1" ? job.dropAddress : stop?.address;
               return {
                 key: point.key,
-                index: point.kind === "pickup" ? "C" : point.kind === "return" ? "R" : point.kind === "waypoint" ? "W" : point.label.replace("Drop ", ""),
+                index: pointBadge(point),
                 name: extractUkPostcode(address),
                 title: `${point.label} · ${address || ""}`,
                 arrival: stamp(point.actualArrival, point.plannedArrival),
@@ -1012,14 +998,20 @@ export function JobsListPage() {
               : null;
             const driverStatusToneVal = DRIVER_STATUS_TONE[job.driverJobStatus] || "neutral";
 
-            const pickupPoint = punctualityPoint(job, "pickup");
-            const drop1Point = punctualityPoint(job, "drop-1");
-            const graceMins = job.punctuality?.graceMins;
-            const toneClass = mins => (delayTone(mins, graceMins) ? `relay-time-${delayTone(mins, graceMins)}` : "");
-            const depTimeTone = toneClass(pickupPoint?.departureDelayMins);
-            const arrTimeTone = toneClass(drop1Point?.arrivalDelayMins);
+            // Every stop with its time: leaving the collection, then each arrival, and how long the truck stands there.
+            const travelSteps = (job.punctuality?.points || []).map((point, index) => {
+              const atStart = index === 0;
+              const time = atStart ? point.actualDeparture || point.plannedDeparture : point.actualArrival || point.driverEta || point.plannedArrival;
+              const actual = atStart ? point.actualDeparture : point.actualArrival;
+              const stay = !atStart && point.plannedArrival && point.plannedDeparture ? ukMinutes(point.plannedArrival, point.plannedDeparture) : null;
+              return {
+                key: point.key, label: atStart ? "Leave collection" : point.kind === "return" ? "Back to yard" : point.label,
+                time: fmtTimeFull(time), done: Boolean(actual),
+                address: routeTimelinePoints[index]?.title,
+                note: [actual ? "Actual" : !atStart && point.driverEta ? "Driver's time" : "Plan", stay > 0 ? `${fmtMins(stay)} there` : ""].filter(Boolean).join(" · ")
+              };
+            });
             const dropCount = Math.max(1, (job.punctuality?.points || []).filter(point => point.kind === "drop").length);
-            const dispatchLocked = ["completed", "cancelled", "failed"].includes(job.status);
 
             return (
               <div
@@ -1104,7 +1096,7 @@ export function JobsListPage() {
                       {podPending && <span className="jb-flag warning">POD pending</span>}
                       {job.hasDriverEtaUpdate && <span className="jb-flag info">Driver ETA {job.etaTime}</span>}
                     </span>
-                    <PunctualityPill summary={job.punctuality?.summary} />
+                    {!job.missed && <PunctualityPill summary={job.punctuality?.summary} />}
                   </div>
 
                   <div className="jb-cell jb-money">
@@ -1154,80 +1146,7 @@ export function JobsListPage() {
                 {isExpanded && (
                   <div className="relay-job-body">
 
-                    {/* Blocked banner */}
-                    {isBlocked && (
-                      <div className="relay-status-banner danger">
-                        <span>🚫 Blocked · {job.cancellationReason || "No reason recorded"}</span>
-                        <button
-                          className="header-action-button"
-                          type="button"
-                          disabled={busyId === job.id}
-                          onClick={() => setStatus(job, "planned")}
-                        >
-                          Reset To Planned
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Missed collection: still planned after its collection day */}
-                    {job.missed && !isBlocked && (
-                      <div className="relay-status-banner danger">
-                        <span>Missed · collection day {job.departure} has passed and nothing was recorded. Reschedule or cancel this job.</span>
-                      </div>
-                    )}
-
-                    {/* Truck / trailer / driver no longer legal for this job (same rules as dispatch) */}
-                    {job.complianceIssues?.length > 0 && (
-                      <div className="relay-status-banner danger">
-                        <span>Do not dispatch · {job.complianceIssues.join(" · ")}</span>
-                      </div>
-                    )}
-
-                    {/* ETA risk banner */}
-                    {job.etaRisk && !isBlocked && (
-                      <div className="relay-status-banner warning">
-                        <span>⚠️ {job.punctuality?.summary?.worstPoint
-                          ? `Overdue at ${job.punctuality.summary.worstPoint.label} · planned time passed and nothing recorded yet`
-                          : "Planned time has passed and job is still open"}</span>
-                        <button
-                          className="header-action-button"
-                          type="button"
-                          onClick={() => setDelayTarget(job)}
-                        >
-                          Report Delay
-                        </button>
-                      </div>
-                    )}
-
-                    {job.hasDriverEtaUpdate && (
-                      <div className="relay-status-banner info">
-                        <span>Driver ETA updated · Expected arrival {job.etaTime}</span>
-                        <button
-                          className="header-action-button"
-                          type="button"
-                          onClick={() => navigate(`/admin/jobs/${job.id}`)}
-                        >
-                          Open Job
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Delay reason banner */}
-                    {job.delayReason && !isBlocked && (
-                      <div className="relay-status-banner warning">
-                        <span>⏱ Delay reported · {job.delayReason}</span>
-                      </div>
-                    )}
-
-                    {/* POD pending banner */}
-                    {podPending && (
-                      <div className="relay-status-banner warning">
-                        <span>📋 POD pending · Proof of delivery has not been uploaded or verified</span>
-                        <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${job.id}`)}>
-                          View Job
-                        </button>
-                      </div>
-                    )}
+                    <JobAlerts job={job} busy={busyId === job.id} podPending={podPending} onReset={() => setStatus(job, "planned")} onReportDelay={() => setDelayTarget(job)} onChanged={load} />
 
                     <div className="relay-driver-progress">
                       <div className="relay-driver-progress-head">
@@ -1255,286 +1174,23 @@ export function JobsListPage() {
 
                     <JobStopsEditor
                       job={job}
-                      drivers={data?.drivers || []}
-                      vehicles={data?.vehicles || []}
-                      trailers={data?.trailers || []}
+                      onAddGoods={() => setGoodsTarget(job)}
                       onSaved={load}
                     />
-
-                    {/* Legacy detail markup retained for operational reference data. */}
-                    <div className="relay-stop-table relay-stop-table-legacy" aria-hidden="true">
-                      <div className="relay-stop-table-head">
-                        <span>Stop</span>
-                        <span>Equipment</span>
-                        <span>Arrival</span>
-                        <span>Departure</span>
-                      </div>
-
-                      {/* Pickup — Collection */}
-                      <div className="relay-stop-block">
-                        <div className="relay-stop-row">
-                          <div className="relay-stop-location">
-                            <span className="relay-stop-bubble" style={{ background: "#5F6B7A", fontSize: "var(--fs-12)" }}>C</span>
-                            <div>
-                              <strong>{abbrevAddr(job.pickupAddress)}</strong>
-                              <small>{job.pickupAddress !== "—" ? job.pickupAddress : "Address not set"}</small>
-                              {job.dockWindow !== "—" && <small className="relay-dock-label">Dock: {job.dockWindow}</small>}
-                            </div>
-                          </div>
-                          <div className="relay-stop-equipment">
-                            <span>Tractor ID <strong>{job.vehicleAssigned ? job.vehicle : "—"}</strong></span>
-                            <span className="relay-drop-trailer">
-                              <span className={`relay-dot${job.trailerAssigned ? " filled" : ""}`} />
-                              {job.trailerAssigned ? job.trailer : "No trailer"}
-                            </span>
-                            {job.loadWeightKg && <span>| {job.loadWeightKg} kg</span>}
-                            <span>Trailer Id <strong>{job.trailerAssigned ? job.trailer : "—"}</strong></span>
-                            {(isActive || isLoading || isCompleted) && (
-                              <span className={`relay-live-badge${isCompleted ? " success" : ""}`}>
-                                {isActive ? "Live" : isLoading ? "Live · loading" : "departed"}
-                              </span>
-                            )}
-                          </div>
-                          <div className="relay-stop-time">
-                            <strong className={toneClass(pickupPoint?.arrivalDelayMins)}>{job.collectionArrivedAt !== "—" ? job.collectionArrivedAt : job.departure !== "—" ? job.departure : "TBD"}</strong>
-                            {job.collectionArrivedAt !== "—" && job.departure !== "—" && <small className="relay-sch-time">Sch. {job.departure}</small>}
-                            {job.collectionArrivedAt === "—" && job.departure !== "—" && <small className="relay-sch-time">Scheduled</small>}
-                            <DelayTag mins={pickupPoint?.arrivalDelayMins} overdue={pickupPoint?.overdue?.type === "arrival" ? pickupPoint.overdue : null} graceMins={graceMins} />
-                          </div>
-                          <div className="relay-stop-time">
-                            <strong className={depTimeTone}>
-                              {job.actualDeparture && job.actualDeparture !== "—"
-                                ? job.actualDeparture
-                                : job.loadingDoneTime ? fmtTimeFull(job.loadingDoneTime) : "TBD"}
-                            </strong>
-                            {job.loadingDoneTime && (
-                              <small className="relay-sch-time">Sch. {fmtTimeFull(job.loadingDoneTime)}</small>
-                            )}
-                            <DelayTag mins={pickupPoint?.departureDelayMins} overdue={pickupPoint?.overdue?.type === "departure" ? pickupPoint.overdue : null} graceMins={graceMins} />
-                            {(isActive || isLoading) && (
-                              <button className="relay-report-delay-btn" type="button"
-                                onClick={e => { e.stopPropagation(); setDelayTarget(job); }}>
-                                Report delay
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        {/* Pickup instructions */}
-                        <div className="relay-stop-instr-wrap">
-                          <button className="relay-stop-instr-toggle" type="button"
-                            onClick={() => toggleStopInstr(`${job.id}-pickup`)}>
-                            {expandedStopInstr.has(`${job.id}-pickup`) ? "▲" : "▼"} Pick-up instructions
-                          </button>
-                          {expandedStopInstr.has(`${job.id}-pickup`) && (
-                            <div className="relay-stop-instr-body">
-                              <div className="relay-stop-instr-head-row">
-                                <span>CONTACT</span>
-                                <span>REFERENCE #&apos;s</span>
-                                <span>INSTRUCTIONS</span>
-                              </div>
-                              <div className="relay-stop-instr-row">
-                                <div>
-                                  {job.customerContact !== "—" ? job.customerContact : "—"}
-                                  {job.customerPhone && <div className="relay-footer-sub">{job.customerPhone}</div>}
-                                </div>
-                                <div>
-                                  <div><strong>Job #</strong> {job.code}</div>
-                                  {job.reference && <div><strong>Ref</strong> {job.reference}</div>}
-                                  {job.loadId && <div><strong>Load ID</strong> {job.loadId}</div>}
-                                  {job.routeCode && job.routeCode !== "—" && <div><strong>Route</strong> {job.routeCode}</div>}
-                                  {job.lane && job.lane !== "—" && <div><strong>Lane</strong> {job.lane}</div>}
-                                </div>
-                                <div>{job.specialInstructions !== "—" ? job.specialInstructions : "—"}</div>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Final Drop — Stop 1 */}
-                      <div className="relay-stop-block">
-                        <div className="relay-stop-row">
-                          <div className="relay-stop-location">
-                            <span className="relay-stop-bubble">1</span>
-                            <div>
-                              <strong>{abbrevAddr(job.dropAddress)}</strong>
-                              <small>{job.dropAddress !== "—" ? job.dropAddress : "Address not set"}</small>
-                              {job.deadline !== "—" && <small className="relay-dock-label">Deadline: {job.deadline}</small>}
-                              {job.planAfterDeadline && <small className="relay-dock-label" style={{ color: "#C62828", fontWeight: 700 }}>Plan arrives after the deadline</small>}
-                            </div>
-                          </div>
-                          <div className="relay-stop-equipment">
-                            <span>Tractor ID <strong>{job.vehicleAssigned ? job.vehicle : "—"}</strong></span>
-                            <span className="relay-drop-trailer">
-                              <span className={`relay-dot${job.trailerAssigned ? " filled" : ""}`} />
-                              {job.trailerAssigned ? job.trailer : "No trailer"}
-                            </span>
-                            {job.loadWeightKg && <span>| {job.loadWeightKg} kg</span>}
-                            <span>Trailer Id <strong>{job.trailerAssigned ? job.trailer : "—"}</strong></span>
-                            {isCompleted && <span className="relay-live-badge success">Delivered</span>}
-                            <span className="relay-pod-status">POD: <strong>{job.podStatus}</strong></span>
-                            {driverStatusLabel && (
-                              <span className={`relay-driver-stop-status ${driverStatusToneVal}`}>{driverStatusLabel}</span>
-                            )}
-                            <span className={`relay-driver-stop-status ${STOP_STATUS_TONE[job.primaryDropStatus] || "neutral"}`}>
-                              Drop 1: {job.primaryDropStatusLabel || job.primaryDropStatus || "Pending"}
-                            </span>
-                          </div>
-                          <div className="relay-stop-time">
-                            <strong className={arrTimeTone}>
-                              {job.primaryDropArrivedAt && job.primaryDropArrivedAt !== "—"
-                                ? job.primaryDropArrivedAt
-                                : job.calculatedArrival ? fmtTimeFull(job.calculatedArrival) : "TBD"}
-                            </strong>
-                            {job.calculatedArrival && (
-                              <small className="relay-sch-time">{job.primaryDropArrivedAt && job.primaryDropArrivedAt !== "—" ? `Sch. ${fmtTimeFull(job.calculatedArrival)}` : "Scheduled"}</small>
-                            )}
-                            <DelayTag mins={drop1Point?.arrivalDelayMins} overdue={drop1Point?.overdue?.type === "arrival" ? drop1Point.overdue : null} graceMins={graceMins} />
-                            <PointWarnings point={drop1Point} />
-                            {isActive && (
-                              <button className="relay-report-delay-btn" type="button"
-                                onClick={e => { e.stopPropagation(); setDelayTarget(job); }}>
-                                Report delay
-                              </button>
-                            )}
-                          </div>
-                          <div className="relay-stop-time">
-                            {job.primaryDropDepartedAt && job.primaryDropDepartedAt !== "—"
-                              ? <strong className={toneClass(drop1Point?.departureDelayMins)}>{job.primaryDropDepartedAt}</strong>
-                              : job.calculatedUnloadEnd
-                              ? <strong>{fmtTimeFull(job.calculatedUnloadEnd)}</strong>
-                              : <span className="relay-time-dash">—</span>}
-                            {job.calculatedUnloadEnd && (
-                              <small className="relay-sch-time">{job.primaryDropDepartedAt && job.primaryDropDepartedAt !== "—" ? `Sch. ${fmtTimeFull(job.calculatedUnloadEnd)}` : "Scheduled"}</small>
-                            )}
-                            <DelayTag mins={drop1Point?.departureDelayMins} overdue={drop1Point?.overdue?.type === "departure" ? drop1Point.overdue : null} graceMins={graceMins} />
-                          </div>
-                        </div>
-                        {/* Drop instructions */}
-                        <div className="relay-stop-instr-wrap">
-                          <button className="relay-stop-instr-toggle" type="button"
-                            onClick={() => toggleStopInstr(`${job.id}-drop`)}>
-                            {expandedStopInstr.has(`${job.id}-drop`) ? "▲" : "▼"} Pick-up/drop-off instructions
-                          </button>
-                          {expandedStopInstr.has(`${job.id}-drop`) && (
-                            <div className="relay-stop-instr-body">
-                              <div className="relay-stop-instr-head-row">
-                                <span>CONTACT</span>
-                                <span>REFERENCE #&apos;s</span>
-                                <span>INSTRUCTIONS</span>
-                              </div>
-                              <div className="relay-stop-instr-row">
-                                <div>
-                                  {job.customerContact !== "—" ? job.customerContact : "—"}
-                                  {job.customerPhone && <div className="relay-footer-sub">{job.customerPhone}</div>}
-                                </div>
-                                <div>
-                                  <div><strong>Job #</strong> {job.code}</div>
-                                  {job.reference && <div><strong>Ref</strong> {job.reference}</div>}
-                                  {job.loadId && <div><strong>Load ID</strong> {job.loadId}</div>}
-                                  {job.routeCode && job.routeCode !== "—" && <div><strong>Route</strong> {job.routeCode}</div>}
-                                  {job.lane && job.lane !== "—" && <div><strong>Lane</strong> {job.lane}</div>}
-                                </div>
-                                <div>{job.dispatcherNotes !== "—" ? job.dispatcherNotes : job.specialInstructions !== "—" ? job.specialInstructions : "—"}</div>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Intermediate stops */}
-                      {routeStops.map((stop, index) => {
-                        const stopTone = STOP_STATUS_TONE[stop.status] || "neutral";
-                        const stopPoint = punctualityPoint(job, stop.id);
-                        return (
-                        <div className="relay-stop-block" key={stop.id || `${job.id}-stop-${index}`}>
-                          <div className="relay-stop-row">
-                            <div className="relay-stop-location">
-                              <span className={`relay-stop-bubble${stop.isReturnPoint ? " return" : ""}`}>{stop.isReturnPoint ? "R" : stopPoint?.kind === "waypoint" ? "W" : (stopPoint?.label || "").replace("Drop ", "") || index + 2}</span>
-                              <div>
-                                <strong>{abbrevAddr(stop.address)}</strong>
-                                <small>{stop.address !== "—" ? stop.address : "Address not set"}</small>
-                                <small className="relay-dock-label">
-                                  {stop.label || (stop.isReturnPoint ? "Return point" : "Stop")}
-                                </small>
-                                <span className={`relay-driver-stop-status ${stopTone}`}>{stop.statusLabel || stop.status || "Pending"}</span>
-                              </div>
-                            </div>
-                            <div className="relay-stop-equipment">
-                              <span>Stop type <strong>{stop.isReturnPoint ? "return" : stop.type || "—"}</strong></span>
-                              <span>Contact <strong>{stop.contactName !== "—" ? stop.contactName : "—"}</strong></span>
-                              {stop.contactPhone !== "—" && <span>Phone <strong>{stop.contactPhone}</strong></span>}
-                              {stop.notes !== "—" && <span>Notes <strong>{stop.notes}</strong></span>}
-                            </div>
-                            <div className="relay-stop-time">
-                              <strong className={toneClass(stopPoint?.arrivalDelayMins)}>{stop.actualArrival !== "—" ? stop.actualArrival : stop.plannedArrival !== "—" ? stop.plannedArrival : "TBD"}</strong>
-                              {stop.plannedArrival !== "—" && (
-                                <small className="relay-sch-time">{stop.actualArrival !== "—" ? `Sch. ${stop.plannedArrival}` : "Scheduled"}</small>
-                              )}
-                              <DelayTag mins={stopPoint?.arrivalDelayMins} overdue={stopPoint?.overdue?.type === "arrival" ? stopPoint.overdue : null} graceMins={graceMins} />
-                              <PointWarnings point={stopPoint} />
-                            </div>
-                            <div className="relay-stop-time">
-                              {stop.status === "skipped"
-                                ? <strong>Skipped</strong>
-                                : <strong className={toneClass(stopPoint?.departureDelayMins)}>{stop.actualDeparture !== "—" ? stop.actualDeparture : stop.plannedDeparture !== "—" ? stop.plannedDeparture : "—"}</strong>}
-                              {stop.plannedDeparture !== "—" && (
-                                <small className="relay-sch-time">{stop.actualDeparture !== "—" ? `Sch. ${stop.plannedDeparture}` : "Scheduled"}</small>
-                              )}
-                              <DelayTag mins={stopPoint?.departureDelayMins} overdue={stopPoint?.overdue?.type === "departure" ? stopPoint.overdue : null} graceMins={graceMins} />
-                            </div>
-                          </div>
-                          <div className="relay-stop-instr-wrap">
-                            <button className="relay-stop-instr-toggle" type="button"
-                              onClick={() => toggleStopInstr(`${job.id}-stop-${stop.id}`)}>
-                              {expandedStopInstr.has(`${job.id}-stop-${stop.id}`) ? "▲" : "▼"} Stop instructions
-                            </button>
-                            {expandedStopInstr.has(`${job.id}-stop-${stop.id}`) && (
-                              <div className="relay-stop-instr-body">
-                                <div className="relay-stop-instr-head-row">
-                                  <span>CONTACT</span>
-                                  <span>REFERENCE #&apos;s</span>
-                                  <span>INSTRUCTIONS</span>
-                                </div>
-                                <div className="relay-stop-instr-row">
-                                  <div>
-                                    {stop.contactName !== "—" ? stop.contactName : "—"}
-                                    {stop.contactPhone !== "—" && <div className="relay-footer-sub">{stop.contactPhone}</div>}
-                                  </div>
-                                  <div><div><strong>Job #</strong> {job.code}</div></div>
-                                  <div>{stop.notes !== "—" ? stop.notes : "—"}</div>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                      })}
-                    </div>
 
                     {/* ── Time Calculation ── */}
                     {(job.loadingDoneTime || job.calculatedArrival) && (
                       <div className="relay-time-calc-strip">
-                        <div className="relay-time-calc-item">
-                          <span className="relay-time-calc-label">Loading Done</span>
-                          <strong>{fmtTimeFull(job.loadingDoneTime)}</strong>
-                        </div>
-                        <div className="relay-time-calc-arrow">→</div>
-                        <div className="relay-time-calc-item">
-                          <span className="relay-time-calc-label">Travel</span>
-                          <strong>{fmtMins(ukMinutes(job.loadingDoneTime, job.calculatedArrival))}</strong>
-                          <small>Collection → Drop 1</small>
-                        </div>
-                        <div className="relay-time-calc-arrow">→</div>
-                        <div className="relay-time-calc-item">
-                          <span className="relay-time-calc-label">Arrive At Drop</span>
-                          <strong>{fmtTimeFull(job.calculatedArrival)}</strong>
-                        </div>
-                        <div className="relay-time-calc-arrow">→</div>
-                        <div className="relay-time-calc-item">
-                          <span className="relay-time-calc-label">Unloading ({fmtMins(job.unloadingDurationMins)})</span>
-                          <strong>{fmtTimeFull(job.calculatedUnloadEnd)}</strong>
-                        </div>
+                        {travelSteps.map((step, index) => (
+                          <Fragment key={step.key}>
+                            {index > 0 && <div className="relay-time-calc-arrow">→</div>}
+                            <div className={`relay-time-calc-item${step.done ? " done" : ""}`} title={step.address}>
+                              <span className="relay-time-calc-label">{step.label}</span>
+                              <strong>{step.time}</strong>
+                              <small>{step.note}</small>
+                            </div>
+                          </Fragment>
+                        ))}
                         <div className="relay-time-calc-total">
                           <span className="relay-time-calc-label">Total Job</span>
                           <strong>{fmtMins(job.totalJobDurationMins)}</strong>
@@ -1555,7 +1211,7 @@ export function JobsListPage() {
                         <div className="relay-economics-col">
                           <span className="relay-economics-label">Fuel Cost</span>
                           <strong>{fmtGBP(job.economics.fuelCost)}</strong>
-                          <small>{job.economics.fuelSource === "receipts" ? "Driver fuel receipts" : `${fmtGBP(job.economics.fuelCostPerMile)}/mi estimate`}</small>
+                          <small>{job.economics.fuelSource === "receipts" ? "Driver fuel receipts" : `${fmtGBP(job.economics.fuelCostPerMile)}/mi estimate${job.economics.fuelReceipts > 0 ? `. Receipts £${job.economics.fuelReceipts.toFixed(2)} do not match these miles` : ""}`}</small>
                         </div>
                         <div className="relay-economics-col">
                           <span className="relay-economics-label">Driver Cost</span>
@@ -1600,82 +1256,12 @@ export function JobsListPage() {
                       </div>
                     )}
 
-                    {/* ── Quick dispatch controls ── */}
-                    <div className="relay-dispatch-controls">
-                      <div className="relay-dispatch-label">Quick Dispatch{dispatchLocked && <small> · locked, job is {job.status}</small>}</div>
-                      <div className="relay-dispatch-selects">
-                        <div className="relay-dispatch-field">
-                          <label>Driver</label>
-                          <select
-                            className={`jobs-planner-select ${driverToneVal}`}
-                            disabled={dispatchLocked || busyId === `driver-${job.id}`}
-                            value={job.driverId || ""}
-                            onChange={e => updatePlannerField(job, { driver_id: e.target.value ? Number(e.target.value) : null }, "driver", "Driver could not be assigned.")}
-                          >
-                            <option value="">Assign Driver</option>
-                            {(data?.drivers || []).map(driver => {
-                              const busyElsewhere = clashFor(driver, job);
-                              return (
-                                <option key={driver.id} value={driver.id} disabled={busyElsewhere}>
-                                  {driver.full_name} · {assetStateText(driver, busyElsewhere, driver.shift_status)}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        </div>
-                        <div className="relay-dispatch-field">
-                          <label>Truck</label>
-                          <select
-                            className={`jobs-planner-select ${vehicleToneVal}`}
-                            disabled={dispatchLocked || busyId === `vehicle-${job.id}`}
-                            value={job.vehicleId || ""}
-                            onChange={e => updatePlannerField(job, { vehicle_id: e.target.value ? Number(e.target.value) : null }, "vehicle", "Truck could not be assigned.")}
-                          >
-                            <option value="">Assign Truck</option>
-                            {(data?.vehicles || []).map(vehicle => {
-                              const busyElsewhere = clashFor(vehicle, job);
-                              return (
-                                <option key={vehicle.id} value={vehicle.id} disabled={busyElsewhere}>
-                                  {vehicle.registration_number} · {vehicle.truck_type || vehicle.model_name || "Truck"} · {assetStateText(vehicle, busyElsewhere, vehicle.status)}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        </div>
-                        <div className="relay-dispatch-field">
-                          <label>Trailer</label>
-                          <select
-                            className={`jobs-planner-select ${trolleyToneVal}`}
-                            disabled={dispatchLocked || busyId === `trailer-${job.id}`}
-                            value={job.trailerId || ""}
-                            onChange={e => updatePlannerField(job, { trailer_id: e.target.value ? Number(e.target.value) : null }, "trailer", "Trailer could not be assigned.")}
-                          >
-                            <option value="">Assign Trailer</option>
-                            {(data?.trailers || []).map(trailer => {
-                              const busyElsewhere = clashFor(trailer, job);
-                              return (
-                                <option key={trailer.id} value={trailer.id} disabled={busyElsewhere}>
-                                  {trailer.trailer_code || trailer.registration_number} · {trailer.trailer_type || "Trailer"} · {assetStateText(trailer, busyElsewhere, trailer.status)}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        </div>
-                        <div className="relay-dispatch-field">
-                          <label>Status</label>
-                          <select
-                            className="jobs-planner-select compact"
-                            disabled={job.status === "completed" || busyId === job.id}
-                            value={job.status}
-                            onChange={e => setStatus(job, e.target.value)}
-                          >
-                            {STATUS_OPTIONS.filter(opt => opt.value).map(opt => (
-                              <option key={opt.value} value={opt.value}>{opt.value}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                    </div>
+                    <QuickDispatch
+                      job={job} drivers={data?.drivers || []} vehicles={data?.vehicles || []} trailers={data?.trailers || []} busyId={busyId}
+                      tones={{ driver: driverToneVal, vehicle: vehicleToneVal, trailer: trolleyToneVal }}
+                      onAssign={(payload, kind, problem) => assign(job, payload, kind, problem)}
+                      onStatus={status => setStatus(job, status)}
+                    />
 
                     {/* ── Relay-style bottom bar ── */}
                     <div className="relay-bottom-bar">
@@ -1707,7 +1293,7 @@ export function JobsListPage() {
                         {/* 🔧 breakdown / replace vehicle icon */}
                         {job.vehicleAssigned && ["planned", "loading", "active"].includes(job.status) && (
                           <button className="relay-bottom-icon-btn" type="button" title="Report breakdown & replace vehicle"
-                            onClick={() => { setReplaceTarget(job); setReplaceVehicleId(""); setReplaceReason(""); setReplaceErr(""); }}>
+                            onClick={() => { setReplaceTarget(job); setReplaceVehicleId(""); setReplaceReason(""); setReplacePlace(""); setReplaceErr(""); }}>
                             <svg viewBox="0 0 20 20" fill="none" width="18" height="18">
                               <path d="M14.7 3.3a3.5 3.5 0 0 0-4.6 4.2L4 13.6a1.5 1.5 0 0 0 2.1 2.1l6.1-6.1a3.5 3.5 0 0 0 4.2-4.6l-2.2 2.2-1.6-.5-.5-1.6 2.2-2.2z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
                             </svg>
@@ -1719,10 +1305,12 @@ export function JobsListPage() {
                         </button>
                       </div>
                       <div className="relay-bottom-right">
-                        <button className="relay-bottom-edit-btn" type="button"
-                          onClick={() => navigate(`/admin/jobs/${job.id}/edit`)}>
-                          Edit Job
-                        </button>
+                        {!["completed", "cancelled", "failed"].includes(job.status) && (
+                          <button className="relay-bottom-edit-btn" type="button"
+                            onClick={() => navigate(`/admin/jobs/${job.id}/edit`)}>
+                            Edit Job
+                          </button>
+                        )}
                         {(isActive || isLoading) && (
                           <button className="relay-bottom-delay-btn" type="button"
                             onClick={() => setDelayTarget(job)}>
@@ -1835,6 +1423,8 @@ export function JobsListPage() {
         </div>
       )}
 
+      {goodsTarget && <AddGoodsModal job={goodsTarget} onClose={closeGoods} onSaved={load} />}
+
       {/* Replace vehicle (breakdown) modal */}
       {replaceTarget && (
         <div className="relay-modal-overlay" onClick={() => setReplaceTarget(null)}>
@@ -1872,6 +1462,11 @@ export function JobsListPage() {
                 onChange={e => setReplaceReason(e.target.value)}
                 style={{ resize: "vertical" }}
               />
+              {replaceTarget.started && <>
+                <label className="relay-modal-label" style={{ marginTop: 12 }} htmlFor="replace-place">Meeting place</label>
+                <input id="replace-place" className="af-input" placeholder="e.g. Keele services, M6 northbound" value={replacePlace} onChange={e => setReplacePlace(e.target.value)} />
+                <p className="af-hint">Sent to the driver. The job carries on from the next stop.</p>
+              </>}
               {replaceErr && <p className="lp-error">{replaceErr}</p>}
             </div>
             <div className="relay-modal-footer">

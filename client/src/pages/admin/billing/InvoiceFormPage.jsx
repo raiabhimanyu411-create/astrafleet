@@ -150,13 +150,18 @@ export function InvoiceFormPage() {
   useEffect(() => {
     if (isEdit || !tripParam || tripPrefilled.current || loading) return;
     tripPrefilled.current = true;
-    if (formData.trips.some(trip => String(trip.id) === tripParam)) handleTripChange(tripParam);
+    const trip = formData.trips.find(item => String(item.id) === tripParam && !item.invoiced) || formData.trips.find(item => String(item.id) === tripParam);
+    if (trip) handleTripChange(trip.key);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEdit, tripParam, loading, formData.trips]);
 
   const selectedTrip = useMemo(
-    () => formData.trips.find(trip => String(trip.id) === String(fields.trip_id)),
-    [fields.trip_id, formData.trips]
+    // A job with goods of several clients is listed once per client.
+    () => {
+      const parts = formData.trips.filter(trip => String(trip.id) === String(fields.trip_id));
+      return parts.length > 1 ? parts.find(trip => trip.clientName.trim().toLowerCase() === (fields.client_name || "").trim().toLowerCase()) || parts[0] : parts[0];
+    },
+    [fields.trip_id, fields.client_name, formData.trips]
   );
 
   function set(key, value) {
@@ -171,7 +176,7 @@ export function InvoiceFormPage() {
   }
 
   function handleTripChange(value) {
-    const trip = formData.trips.find(item => String(item.id) === value);
+    const trip = formData.trips.find(item => item.key === value);
     const tripTerms = Number(trip?.paymentTermsDays || defaultTermsDays);
     if (trip) {
       termsDays.current = tripTerms;
@@ -179,12 +184,12 @@ export function InvoiceFormPage() {
     }
     setFields(prev => ({
       ...prev,
-      trip_id: value,
+      trip_id: trip?.id || (value ? prev.trip_id : ""),
       client_name: trip?.clientName || prev.client_name,
       customer_address: trip?.billingAddress || prev.customer_address,
       customer_vat_number: trip?.vatNumber || prev.customer_vat_number,
       net_amount_gbp: trip?.freightAmountGbp || prev.net_amount_gbp,
-      service_description: trip ? `Road freight transport · ${trip.tripCode} · ${trip.lane}` : prev.service_description,
+      service_description: trip ? `Road freight transport · ${trip.tripCode} · ${trip.clientsOnJob > 1 && trip.goods ? trip.goods : trip.lane}` : prev.service_description,
       due_date: trip ? addDays(prev.issued_at, tripTerms) : prev.due_date,
       payment_terms: trip ? `Net ${tripTerms} days` : prev.payment_terms,
       pod_verified: trip?.podStatus === "verified" ? true : prev.pod_verified
@@ -199,7 +204,7 @@ export function InvoiceFormPage() {
   const grossAmount = roundMoney(netAmount + vatAmount);
   // Only completed jobs are offered; one that already has an invoice is marked. The job already on
   // this invoice stays selectable when editing.
-  const tripOptions = formData.trips.filter(trip => !trip.invoiced || String(trip.id) === String(fields.trip_id));
+  const tripOptions = formData.trips.filter(trip => !trip.invoiced || trip.key === selectedTrip?.key);
   const currentTripMissing = fields.trip_id && !formData.trips.some(trip => String(trip.id) === String(fields.trip_id));
 
   async function handleSubmit(e) {
@@ -270,12 +275,12 @@ export function InvoiceFormPage() {
                 <Field label="Invoice number" error={errors.invoice_no}>
                   <input className="af-input" value={fields.invoice_no} name="invoice_no" onChange={e => set("invoice_no", e.target.value.toUpperCase())} placeholder="e.g. INV-5001" required />
                 </Field>
-                <Field label="Linked job" error={errors.trip_id} hint={selectedTrip ? `${selectedTrip.lane} · POD ${selectedTrip.podStatus}` : "Completed jobs that are not invoiced yet"}>
-                  <select className="af-select" value={fields.trip_id || ""} name="trip_id" onChange={e => { handleTripChange(e.target.value); formErrors.clear("trip_id"); }}>
+                <Field label="Linked job" error={errors.trip_id} hint={selectedTrip ? [selectedTrip.lane, `POD ${selectedTrip.podStatus}`, selectedTrip.clientsOnJob > 1 && `${selectedTrip.clientsOnJob} clients on this job, one invoice each`, selectedTrip.notDelivered && `not billed because it was not delivered: ${selectedTrip.notDelivered}`].filter(Boolean).join(" · ") : "Completed jobs that are not invoiced yet"}>
+                  <select className="af-select" value={selectedTrip?.key || fields.trip_id || ""} name="trip_id" onChange={e => { handleTripChange(e.target.value); formErrors.clear("trip_id"); }}>
                     <option value="">No linked job</option>
                     {currentTripMissing && <option value={fields.trip_id}>{fields.trip_code || `Job #${fields.trip_id}`} (current)</option>}
                     {tripOptions.map(trip => (
-                      <option key={trip.id} value={trip.id}>
+                      <option key={trip.key} value={trip.key}>
                         {trip.tripCode} · {trip.clientName || "Internal dispatch"}
                       </option>
                     ))}

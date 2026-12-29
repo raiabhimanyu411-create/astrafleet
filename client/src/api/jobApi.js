@@ -18,3 +18,5 @@ export const getJobNotes     = (id)       => api.get(`/api/jobs/${id}/notes`);
 export const addJobNote      = (id, data) => api.post(`/api/jobs/${id}/notes`, data);
 export const addJobStop      = (id, data) => api.post(`/api/jobs/${id}/stops`, data);
 export const deleteJobStop   = (id, stopId) => api.delete(`/api/jobs/${id}/stops/${stopId}`);
+export const addJobGoods     = (id, data) => api.post(`/api/jobs/${id}/goods`, data);
+export const decideJobGoods  = (id, goodsId, data) => api.post(`/api/jobs/${id}/goods/${goodsId}/decision`, data);

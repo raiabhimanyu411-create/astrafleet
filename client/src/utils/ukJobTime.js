@@ -23,3 +23,23 @@ export function formatUkWall(value) {
   const date = new Date(`${String(value).slice(0, 16)}:00Z`);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('en-GB', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
+
+// Same rules as backend/utils/jobPlanning.js: blank stop times come from the drive time of each leg
+// (legs[0] = collection to Drop 1), and a stop without times still takes its unloading time.
+const stopDwell = (stop, unloadingMins) => (["return", "waypoint"].includes(stop.stop_type) ? 0 : unloadingMins);
+
+export function fillStopTimes(stops, unloadEnd, legs, unloadingMins) {
+  let previous = unloadEnd || "";
+  return stops.map((stop, index) => {
+    const drive = legs?.[index + 1]?.mins;
+    const arrival = stop.planned_arrival || (!stop.planned_departure && previous && drive != null ? ukAddMinutes(previous, drive) : "");
+    const departure = stop.planned_departure || (arrival ? ukAddMinutes(arrival, stopDwell(stop, unloadingMins)) : "");
+    previous = departure;
+    return { ...stop, planned_arrival: arrival, planned_departure: departure };
+  });
+}
+
+export function plannedJobEnd(stops, unloadEnd, unloadingMins) {
+  return stops.reduce((end, stop) => stop.planned_departure
+    || (stop.planned_arrival ? ukAddMinutes(stop.planned_arrival, stopDwell(stop, unloadingMins)) : end ? ukAddMinutes(end, stopDwell(stop, unloadingMins)) : ""), unloadEnd || "");
+}

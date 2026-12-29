@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { getJobFormData, getJobs, updateJobAssignment } from "../../api/jobApi";
+import { getJobFormData, getJobs } from "../../api/jobApi";
 import { confirmDialog, formDialog, toast } from "../../components/AppDialog";
-import { withComplianceOverride } from "../../utils/complianceOverride";
+import { saveAssignment } from "../../utils/assignment";
 import { clashFor, describeBooking } from "../../utils/schedule";
 import { ukNow } from "../../utils/ukJobTime";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
@@ -259,7 +259,7 @@ export function PlanningBoardPage() {
     }))) return;
     setBusyId(job.id);
     try {
-      await withComplianceOverride((extra) => updateJobAssignment(job.id, { ...payload, ...extra }));
+      if (!(await saveAssignment(job, payload))) return;
       toast(`${label} assigned to ${job.code}.`, "success");
       await load();
     } catch (err) {

@@ -1,3 +1,4 @@
+import "./GoodsEditor.css";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { addJobStop, cancelJob, deleteJob, deleteJobStop, getJobById, updateJobStatus } from "../../../api/jobApi";
@@ -97,7 +98,7 @@ function RouteProgressCard({ points, events }) {
           <tbody>
             {points.map((point, index) => (
               <tr key={point.key}>
-                <td style={progressCell}><strong>{point.kind === "pickup" ? "C" : point.kind === "return" ? "R" : point.kind === "waypoint" ? "W" : point.label.replace("Drop ", "")}</strong></td>
+                <td style={progressCell}><strong>{point.kind === "pickup" ? "C" : point.kind === "return" ? "R" : point.kind === "waypoint" ? "W" : point.label.replace(/\D/g, "")}</strong></td>
                 <td style={{ ...progressCell, whiteSpace: "normal", minWidth: 200 }}>
                   <strong style={{ color: "#0F141A" }}>{point.label}</strong>
                   <div style={{ color: "#5F6B7A", fontSize: "var(--fs-12)", marginTop: 2 }}>{point.address}</div>
@@ -680,6 +681,19 @@ export function JobDetailPage() {
               </SectionCard>
             </div>
 
+            {data.goods?.length > 0 && (
+              <div className="content-card" style={{ marginTop: 14 }}>
+                <span className="card-label">Goods</span>
+                <h2 style={{ margin: "4px 0 10px", fontSize: "1rem" }}>What goes where</h2>
+                <div className="job-goods-table"><table>
+                  <thead><tr><th>Goods</th><th>Load at</th><th>Unload at</th><th>Client</th><th>Price</th><th>Now</th></tr></thead>
+                  <tbody>{data.goods.map(line => (
+                    <tr key={line.id}><td>{line.description}</td><td>{line.loadLabel}</td><td>{line.unloadLabel}</td><td>{line.client}</td><td>{line.priceValue == null ? "—" : `£${line.priceValue.toFixed(2)}`}</td><td><StatusPill tone={line.stateTone}>{line.stateLabel}</StatusPill></td></tr>
+                  ))}</tbody>
+                </table></div>
+              </div>
+            )}
+
             <RouteProgressCard points={data.routeProgress} events={data.geofenceEvents} />
 
             {/* Stops timeline */}
@@ -765,7 +779,7 @@ export function JobDetailPage() {
                       </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6, flexWrap: "wrap" }}>
-                          <strong>Stop {stop.order} — {stop.type.charAt(0).toUpperCase() + stop.type.slice(1)}</strong>
+                          <strong>{data.points?.find(point => point.key === String(stop.id))?.label || `Stop ${stop.order}`}</strong>
                           <StatusPill tone={stop.tone}>{stop.status}</StatusPill>
                           {stop.status === "pending" && !["completed", "blocked", "cancelled"].includes(data.status) && (
                             <button

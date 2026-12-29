@@ -265,7 +265,7 @@ function VehiclePanel({ vehicle: v, busy, onClose, onInline, onDelete, navigate 
 
 function TrailerPanel({ trailer: t, busy, isNew, onClose, onInline, onCreate, onDelete }) {
   usePanelKeys(onClose);
-  const [draft, setDraft] = useState({ registration_number: "", trailer_code: "", trailer_type: TRAILER_TYPES[0], capacity_tonnes: "", status: "available" });
+  const [draft, setDraft] = useState({ registration_number: "", trailer_code: "", trailer_type: TRAILER_TYPES[0], capacity_tonnes: "", pallet_spaces: "", status: "available" });
   const [error, setError] = useState("");
   const status = statusMeta(TRAILER_STATUS, t?.status);
   const save = field => value => onInline(t, field, value);
@@ -319,6 +319,10 @@ function TrailerPanel({ trailer: t, busy, isNew, onClose, onInline, onCreate, on
                   <input className="vh-input" type="number" min="0" step="0.01" value={draft.capacity_tonnes} onChange={e => setDraft(d => ({ ...d, capacity_tonnes: e.target.value }))} />
                 </label>
                 <label className="vh-field">
+                  <span>Pallet spaces</span>
+                  <input className="vh-input" type="number" min="1" max="60" step="1" placeholder="26 if left blank" value={draft.pallet_spaces} onChange={e => setDraft(d => ({ ...d, pallet_spaces: e.target.value }))} />
+                </label>
+                <label className="vh-field">
                   <span>Status</span>
                   <select className="vh-input" value={draft.status} onChange={e => setDraft(d => ({ ...d, status: e.target.value }))}>
                     {TRAILER_STATUS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
@@ -362,6 +366,7 @@ function TrailerPanel({ trailer: t, busy, isNew, onClose, onInline, onCreate, on
                     </select>
                   </label>
                   <TextField label="Capacity (tonnes)" type="number" value={t.capacityTonnes === "—" ? "" : t.capacityTonnes} onSave={save("capacityTonnes")} />
+                  <TextField label="Pallet spaces (26 if blank)" type="number" value={t.palletSpaces === "—" ? "" : t.palletSpaces} onSave={save("palletSpaces")} />
                   <TextField label="Current location" value={blank(t.currentLocation)} onSave={save("currentLocation")} />
                 </div>
               </section>

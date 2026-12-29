@@ -829,3 +829,48 @@
   body .panel-shell .panel-main .jb-actions .jb-btn svg { display: none; }
   .jb-history-note { font-size: 12px; padding: 6px 10px; }
 }
+
+/* ── Everything that needs the office on a job, in one box ── */
+.job-alerts { margin: 0 0 12px; border: 1px solid var(--mx-border); border-left: 3px solid var(--mx-danger); border-radius: 6px; background: #fff; }
+.job-alerts.warning { border-left-color: var(--mx-warning); }
+.job-alerts.info { border-left-color: var(--mx-brand); }
+.job-alert-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; font-size: 13px; color: var(--mx-text); }
+.job-alert-row + .job-alert-row { border-top: 1px solid var(--mx-border); }
+.job-alert-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mx-brand); }
+.job-alert-row.danger .job-alert-dot { background: var(--mx-danger); }
+.job-alert-row.warning .job-alert-dot { background: var(--mx-warning); }
+.job-alert-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.job-alert-text strong { margin-right: 6px; }
+.job-alert-row.danger .job-alert-text strong { color: var(--mx-danger); }
+.job-alert-row.warning .job-alert-text strong { color: var(--mx-warning); }
+.job-alert-text summary { cursor: pointer; }
+.job-alert-text ul { margin: 6px 0 4px; padding-left: 20px; }
+.job-alert-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ── Goods in the stops grid ── */
+.job-sheet-goods { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.job-sheet-goods > span { padding: 3px 8px; border-radius: 4px; overflow-wrap: anywhere; }
+.job-sheet-goods > span small { display: block; }
+.job-sheet-goods small.danger { color: #C62828; font-weight: 700; }
+.job-sheet-goods .unload { background: #FEF3E2; color: #6B3400; }
+.job-sheet-goods .load { background: #EAF3FC; color: #0B4A80; }
+
+/* ── Travel strip with every stop ── */
+.jobs-page-shell .relay-time-calc-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.jobs-page-shell .relay-time-calc-item { flex: 0 1 auto; }
+.jobs-page-shell .relay-time-calc-item.done strong { color: #17692F; }
+.jobs-page-shell .relay-time-calc-arrow { display: block; }
+.jobs-page-shell .relay-time-calc-total { margin-left: auto; }
+.jobs-page-shell .relay-time-calc-total .relay-time-calc-label { color: #fff; }
+
+.job-fit { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: #17692F; }
+.job-fit.bad { color: #C62828; }
+.job-add-goods .af-field { margin-bottom: 12px; }
+.job-add-place { padding: 10px 12px 0; margin: 0 0 12px; border-radius: 6px; background: #F5F8FB; }
+
+@media (max-width: 700px) {
+  .job-alert-row { flex-wrap: wrap; }
+  .job-alert-actions { width: 100%; padding-left: 18px; }
+  .jobs-page-shell .relay-time-calc-arrow { display: none; }
+  .jobs-page-shell .relay-time-calc-total { margin-left: 0; }
+}

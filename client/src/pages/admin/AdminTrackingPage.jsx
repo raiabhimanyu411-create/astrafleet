@@ -265,7 +265,7 @@ export function AdminTrackingPage() {
                   <dt>Job</dt>
                   <dd>
                     {selectedTruck.tripCode
-                      ? <>{selectedTruck.tripCode} · ETA {selectedTruck.eta}{selectedTruck.etaRisk && <span className="tk-flag danger">ETA passed</span>}</>
+                      ? <>{selectedTruck.tripCode} · ETA {selectedTruck.eta}{selectedTruck.etaLabel && ` at ${selectedTruck.etaLabel}`}{selectedTruck.etaRisk && <span className="tk-flag danger">ETA passed</span>}</>
                       : "No job"}
                   </dd>
                 </div>
@@ -380,7 +380,7 @@ export function AdminTrackingPage() {
                       {truck.tripCode ? (
                         <>
                           <span className="tk-job">{truck.tripCode}</span>
-                          <small className={`tk-cell-sub${truck.etaRisk ? " danger" : ""}`}>ETA {truck.eta}{truck.etaRisk ? " · passed" : ""}</small>
+                          <small className={`tk-cell-sub${truck.etaRisk ? " danger" : ""}`}>ETA {truck.eta}{truck.etaLabel ? ` at ${truck.etaLabel}` : ""}{truck.etaRisk ? " · passed" : ""}</small>
                         </>
                       ) : <span className="tk-muted">No job</span>}
                     </td>
