@@ -4,6 +4,7 @@ import { getAuthSession } from "../utils/authSession";
 let socket;
 let adminChatSubscribers = 0;
 let adminJobSubscribers = 0;
+let driverStatusSubscribers = 0;
 
 function getSocketUrl() {
   if (import.meta.env.VITE_API_BASE_URL) return import.meta.env.VITE_API_BASE_URL;
@@ -29,6 +30,7 @@ export function getRealtimeSocket() {
     socket.on("connect", () => {
       if (adminChatSubscribers > 0) socket.emit("admin-chat:join");
       if (adminJobSubscribers > 0) socket.emit("admin-jobs:join");
+      if (driverStatusSubscribers > 0) socket.emit("admin-drivers:join");
     });
   } else if (socketToken !== currentToken()) {
     // A different user signed in on this tab: reconnect so the server sees the new login.
@@ -62,5 +64,21 @@ export function subscribeJobUpdates(handler) {
     s.off('job:updated', handler); s.off('connect', resync);
     adminJobSubscribers = Math.max(0, adminJobSubscribers - 1);
     if (!adminJobSubscribers) s.emit('admin-jobs:leave');
+  };
+}
+
+// Calls handler when a driver's status may have changed (job or shift), and after a lost connection comes back.
+export function subscribeDriverStatus(handler) {
+  const s = getRealtimeSocket();
+  driverStatusSubscribers += 1;
+  if (driverStatusSubscribers === 1 && s.connected) s.emit("admin-drivers:join");
+  s.on("driver-status:changed", handler);
+  s.on("connect", handler);
+  s.connect();
+  return () => {
+    s.off("driver-status:changed", handler);
+    s.off("connect", handler);
+    driverStatusSubscribers = Math.max(0, driverStatusSubscribers - 1);
+    if (!driverStatusSubscribers) s.emit("admin-drivers:leave");
   };
 }

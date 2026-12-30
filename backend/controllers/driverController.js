@@ -5,7 +5,7 @@ const { addHistory, ensureHistorySchema, latePoint, lateReasons, lateToExplain, 
 const { releaseTrailer, releaseVehicle, setTrailerStatus, setVehicleStatus } = require("../utils/assetStatus");
 const { ukDaysUntil } = require("../utils/maintenanceDates");
 const { verifySessionToken } = require("./authController");
-const { emitDriverChatMessage, emitDriverLocationUpdate, emitJobUpdate } = require("../realtime");
+const { emitDriverChatMessage, emitDriverLocationUpdate, emitDriverStatusChanged, emitJobUpdate } = require("../realtime");
 const bcrypt = require("bcrypt");
 const { receiptIssue } = require("../utils/uploadCheck");
 const { canSeeBankDetails } = require("../utils/workspaceRoles");
@@ -1050,6 +1050,7 @@ exports.startMyShift = async (req, res) => {
       [driver.id, startedAt, req.body.note || null]
     );
     await db.query(`UPDATE drivers SET shift_status='ready' WHERE id=?`, [driver.id]);
+    emitDriverStatusChanged();
     res.status(201).json({ message: "Shift started.", id: result.insertId });
   } catch (err) {
     res.status(500).json({ message: "Shift start error", error: err.message });
@@ -1077,6 +1078,7 @@ exports.endMyShift = async (req, res) => {
       [shiftEnd, Math.round(shiftMins / 60 * 100) / 100, req.body.note || null, active.id, driver.id]
     );
     await db.query(`UPDATE drivers SET shift_status='rest' WHERE id=?`, [driver.id]);
+    emitDriverStatusChanged();
     res.json({ message: "Shift ended." });
   } catch (err) {
     res.status(500).json({ message: "Shift end error", error: err.message });

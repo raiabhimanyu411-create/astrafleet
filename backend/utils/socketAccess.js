@@ -9,6 +9,7 @@ const ROOM_MODULES = {
   "admin-tracking": ["tracking"],
   "admin-chat": ["drivers", "jobs"],
   "admin-jobs": ["jobs", "trips"],
+  "admin-drivers": ["drivers"],
   "admin-audit": null
 };
 

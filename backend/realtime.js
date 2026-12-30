@@ -54,9 +54,16 @@ function emitAdminAuditEvent(payload) {
   });
 }
 
+// Tells an open Drivers page to load its list again (a job moved on, a shift started or ended).
+// It carries no data: the page reads what this user may see from GET /api/drivers.
+function emitDriverStatusChanged() {
+  if (io) io.to("admin-drivers").emit("driver-status:changed", {});
+}
+
 function emitJobUpdate(payload) {
   safePush(driverPush.notifyJobEvent, payload);
   if (!io) return;
+  emitDriverStatusChanged();
   io.to("admin-jobs").emit("job:updated", {
     ...payload,
     emittedAt: new Date().toISOString()
@@ -78,6 +85,7 @@ module.exports = {
   emitDriverChatMessage,
   emitDriverJobAssigned,
   emitDriverLocationUpdate,
+  emitDriverStatusChanged,
   emitJobUpdate,
   getRealtimeServer,
   setRealtimeServer

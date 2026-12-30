@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { deleteDriver, getDrivers, setDriverArchived, updateDriverInline } from "../../../api/driverApi";
+import { subscribeDriverStatus } from "../../../api/realtime";
 import { StateNotice } from "../../../components/StateNotice";
 import { DriverChatWidget } from "../DriverChatWidget";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
@@ -167,17 +168,31 @@ export function DriversListPage() {
   const [busyId, setBusyId] = useState(null);
 
   // Only the first load shows the loading notice; edits refresh quietly.
+  // The newest request wins, so a slow older answer never puts an old status back.
+  const loadVersion = useRef(0);
   function load() {
+    const version = ++loadVersion.current;
     return getDrivers()
       .then(r => {
+        if (version !== loadVersion.current) return;
         setData(r.data);
         setError("");
       })
-      .catch(() => setError("Could not load drivers. Please refresh."))
-      .finally(() => setLoading(false));
+      .catch(() => { if (version === loadVersion.current) setError("Could not load drivers. Please refresh."); })
+      .finally(() => { if (version === loadVersion.current) setLoading(false); });
   }
 
   useEffect(() => { load(); }, []);
+
+  // The list follows the driver app by itself. Several taps close together make one reload.
+  useEffect(() => {
+    let timer;
+    const unsubscribe = subscribeDriverStatus(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(load, 300);
+    });
+    return () => { window.clearTimeout(timer); unsubscribe(); };
+  }, []);
 
   // Message notifications navigate here and ask for a driver's chat.
   useEffect(() => {
