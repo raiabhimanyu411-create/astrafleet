@@ -254,18 +254,15 @@ export function AdminPanel() {
   const firstName = personalFirstName(session?.name);
   const now = lastSync || new Date();
 
-  // "Needs attention" shows the same live problems as the bell (not road-legal trucks, drivers who cannot
-  // be dispatched, missed collections, defects, failed deliveries) plus control-room alerts, so it never
-  // says "All clear" while the bell has open problems. It reads the shared notifications poller.
+  // "Needs attention" is the Alerts page in short. It reads the shared notifications poller.
   const [liveProblems, setLiveProblems] = useState([]);
   useEffect(() => subscribeNotifications("/api/admin/notifications", undefined, ({ data: feed }) => {
     if (!feed) return;
     setLiveProblems((feed.notifications || [])
       .filter((item) => item.type === "danger" || item.type === "warning")
-      .map((item) => ({ title: item.title, description: item.body, tone: item.type, to: item.link || "/admin/alerts?tab=updates" })));
+      .map((item) => ({ title: item.title, description: item.body, tone: item.type, to: item.link || "/admin/alerts" })));
   }), []);
-  const controlRoomAlerts = (data?.alerts || []).map((alert) => ({ ...alert, to: "/admin/alerts" }));
-  const alerts = [...liveProblems, ...controlRoomAlerts.filter((alert) => !liveProblems.some((item) => item.title === alert.title))]
+  const alerts = [...liveProblems]
     .sort((a, b) => Number(b.tone === "danger") - Number(a.tone === "danger"));
   const tripPlans = data?.tripPlans || [];
   const trackingBoard = data?.trackingBoard || [];
@@ -376,7 +373,7 @@ export function AdminPanel() {
 
         <div className="ov-grid">
           <div className="ov-col">
-            <OvCard title="Needs attention" count={alerts.length} to="/admin/alerts?tab=updates">
+            <OvCard title="Needs attention" count={alerts.length} to="/admin/alerts">
               {firstLoad ? <CardSkeleton /> : alerts.length ? (
                 <>
                   <ul className="ov-attention-list">
@@ -392,7 +389,7 @@ export function AdminPanel() {
                     ))}
                   </ul>
                   {alerts.length > 5 && (
-                    <Link className="ov-more" to="/admin/alerts?tab=updates">+{alerts.length - 5} more</Link>
+                    <Link className="ov-more" to="/admin/alerts">+{alerts.length - 5} more</Link>
                   )}
                 </>
               ) : (

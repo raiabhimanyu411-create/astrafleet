@@ -10,7 +10,7 @@ const { jobEventTime } = require("../utils/driverEventTime");
 const { transactionalJobAction } = require("../utils/jobTransaction");
 const { isDone, settleJob } = require("../utils/jobSettle");
 
-const { createControlRoomAlert, ensureDriverOpsSchema, hasActiveShift, loadDrops } = dropHelpers;
+const { ensureDriverOpsSchema, hasActiveShift, loadDrops } = dropHelpers;
 
 async function closeDrop(req, res, outcome) {
   const conn = req.jobConnection;
@@ -77,14 +77,6 @@ async function closeDrop(req, res, outcome) {
       // The app asks whether the goods waiting at this stop were still loaded.
       if (needsProof && req.body?.goodsLoaded === true) await conn.query("UPDATE job_goods SET loaded_anyway=1 WHERE trip_id=? AND load_point=?", [job.id, drop.key]);
       await conn.query(`UPDATE trips SET failed_delivery_reason=? WHERE id=?`, [[job.failed_delivery_reason, `${drop.label}: ${reason}`].filter(Boolean).join(" | "), job.id]);
-      await createControlRoomAlert({
-        title: `${drop.label} ${needsProof ? "not delivered" : drop.kind === "load" ? "not collected" : "skipped"}`,
-        description: `${driver.full_name}: ${reason}`,
-        severity: "high",
-        driverId: driver.id,
-        tripId: job.id,
-        vehicleId: job.vehicle_id || null
-      }, conn);
     }
 
     const done = needsProof ? "delivered" : drop.kind === "load" ? "collected" : "passed";

@@ -475,8 +475,7 @@
 .panel-shell .finance-filter-card,
 .panel-shell .billing-filter-card,
 .panel-shell .activity-filter-card,
-.panel-shell .dispatch-filter-card,
-.panel-shell .alert-filter-card {
+.panel-shell .dispatch-filter-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -497,7 +496,6 @@
 .panel-shell .finance-command-bar { gap: 8px; margin-bottom: 14px; }
 
 /* List rows: white rows with dividers; a thin colour mark only where it means something */
-.panel-shell .alerts-register-item,
 .panel-shell .billing-register-item {
   border: 1px solid var(--fl-border);
   border-radius: 8px;
@@ -505,24 +503,15 @@
   box-shadow: none;
 }
 
-.panel-shell .alerts-register-item:hover,
 .panel-shell .billing-register-item:hover { border-color: var(--fl-border-strong); background: var(--fl-surface-2); }
 
-.panel-shell .alerts-register-item.active,
 .panel-shell .billing-register-item.active {
   border-color: var(--fl-brand);
   background: var(--fl-brand-tint);
   box-shadow: none;
 }
 
-.panel-shell .alerts-severity-marker { width: 3px; min-height: 0; border-radius: 3px; }
 
-.panel-shell .alert-meta-strip span {
-  border: 0;
-  background: var(--fl-surface-3);
-  color: var(--fl-text-2);
-  font-weight: 600;
-}
 
 .panel-shell .billing-register-head {
   color: var(--fl-text-3);

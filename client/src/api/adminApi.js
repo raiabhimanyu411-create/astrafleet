@@ -33,8 +33,8 @@ export const getTrackingVehicleById = (id) => api.get(`/api/admin/tracking/vehic
 export const getTrackingVehicleRoute = (id, signal) => api.get(`/api/admin/tracking/vehicles/${id}/route`, { signal });
 export const getTrackingVehiclePath = (id, signal) => api.get(`/api/admin/tracking/vehicles/${id}/path`, { signal });
 export const updateTrackingVehicle = (id, data) => api.patch(`/api/admin/tracking/vehicles/${id}`, data);
-export const updateAlertStatus = (id, data) => api.patch(`/api/admin/alerts/${id}/status`, data);
-export const acknowledgeLiveAlert = (notificationId) => api.post(`/api/admin/alerts/live/${encodeURIComponent(notificationId)}/ack`);
+export const handleAlert = (key, on = true) => api.post(`/api/admin/alerts/${encodeURIComponent(key)}/handle`, { on });
+export const closeAlert = (key) => api.post(`/api/admin/alerts/${encodeURIComponent(key)}/close`);
 export const getTripFormData = () => api.get("/api/admin/trips/form-data");
 export const getAdminTripById = (id) => api.get(`/api/admin/trips/${id}`);
 export const createAdminTrip = (data) => api.post("/api/admin/trips", data);

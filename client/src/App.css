@@ -6639,38 +6639,9 @@ button.relay-chevron:focus-visible { outline: 2px solid var(--primary); outline-
 .alert-card strong { display: block; font-size: 12px; font-weight: 600; margin-bottom: 3px; }
 .alert-card p      { font-size: 12px; color: var(--muted); margin: 0; }
 
-.alert-filter-card {
-  display: grid;
-  grid-template-columns: minmax(260px, 1fr) 160px 160px 160px auto;
-  gap: 10px;
-  margin-bottom: 16px;
-}
 
-.alert-filter-card .af-input,
-.alert-filter-card .af-select {
-  margin: 0;
-}
 
-.alert-meta-strip {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
 
-.alert-meta-strip span {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--subtle);
-  font-size: 12px;
-  font-weight: 700;
-}
 
 .alert-resolution-row {
   grid-template-columns: minmax(140px, 0.8fr) minmax(0, 1fr) auto;
@@ -6729,74 +6700,18 @@ button.relay-chevron:focus-visible { outline: 2px solid var(--primary); outline-
 .alerts-command-item strong { display: block; margin: 3px 0; color: var(--text); font-size: 16px; line-height: 1; }
 .alerts-command-item small { color: var(--muted); font-size: 12px; line-height: 1.3; }
 
-.alerts-workbench {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(340px, 0.75fr);
-  gap: 14px;
-  align-items: start;
-}
 
-.alerts-register-panel { min-width: 0; }
-.alerts-register-list { display: grid; gap: 6px; }
-.alerts-register-item {
-  display: grid;
-  grid-template-columns: 5px minmax(0, 1fr) 112px;
-  gap: 11px;
-  align-items: stretch;
-  width: 100%;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-soft);
-  text-align: left;
-  cursor: pointer;
-}
-.alerts-register-item:hover,
-.alerts-register-item.active { border-color: rgba(9, 114, 211, 0.4); background: var(--primary-soft); }
-.alerts-register-item.active { box-shadow: inset 0 0 0 1px rgba(9, 114, 211, 0.16); }
-.alerts-severity-marker { min-height: 88px; background: var(--subtle); }
-.alerts-severity-marker.danger { background: var(--danger); }
-.alerts-severity-marker.warning { background: var(--warning); }
-.alerts-severity-marker.success { background: var(--success); }
-.alerts-register-copy { min-width: 0; padding: 10px 0; }
-.alerts-register-copy > span:first-child { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.alerts-register-copy > span:first-child strong { overflow: hidden; color: var(--text); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.alerts-register-copy > small { display: -webkit-box; margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.alerts-register-state { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 6px; padding: 10px 11px 10px 0; }
-.alerts-register-state small { color: var(--muted); font-size: 12px; text-align: right; }
 
-.alerts-inspector { position: sticky; top: 12px; }
-.alerts-inspector-heading { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
-.alerts-inspector-heading h3 { margin: 0; color: var(--text); font-size: 13px; }
-.alerts-inspector-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
-.alerts-inspector-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 12px 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--border); }
-.alerts-inspector-facts > div { padding: 8px 10px; background: var(--surface-2); }
-.alerts-inspector-facts dt { color: var(--muted); font-size: 12px; font-weight: 700; }
-.alerts-inspector-facts dd { margin: 3px 0 0; overflow: hidden; color: var(--text); font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.alerts-context-button { width: 100%; margin-bottom: 12px; }
-.alerts-workflow-form { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
-.alerts-workflow-form label > span { display: block; margin-bottom: 5px; color: var(--text-soft); font-size: 12px; font-weight: 800; }
-.alerts-workflow-form .af-input { margin: 0; }
-.alerts-workflow-actions { display: flex; flex-wrap: wrap; gap: 7px; }
-.alerts-live-source-note { padding: 11px 12px; border: 1px solid var(--warning-ring); border-radius: var(--radius-sm); background: var(--warning-soft); }
-.alerts-live-source-note strong { color: var(--warning-text); font-size: 12px; }
-.alerts-live-source-note p { margin: 4px 0 0; color: var(--text-soft); font-size: 12px; line-height: 1.45; }
 
 @media (max-width: 1180px) {
   .alerts-command-strip { grid-template-columns: repeat(4, minmax(110px, 1fr)); }
   .alerts-command-item:nth-child(4n) { border-right: 0; }
-  .alerts-workbench { grid-template-columns: 1fr; }
-  .alerts-inspector { position: static; }
 }
 
 @media (max-width: 640px) {
   .alerts-command-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .alerts-command-item:nth-child(odd) { border-right: 1px solid var(--border); }
   .alerts-command-item:nth-child(even) { border-right: 0; }
-  .alerts-register-item { grid-template-columns: 5px minmax(0, 1fr); }
-  .alerts-register-state { grid-column: 2; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 10px 10px 0; }
 }
 
 /* ── Live Tracking Map ───────────────────────────────── */
@@ -8471,7 +8386,6 @@ button.relay-chevron:focus-visible { outline: 2px solid var(--primary); outline-
   .employee-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .maintenance-week-grid,
   .maintenance-mini-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .alert-filter-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .alert-resolution-row { grid-template-columns: minmax(0, 1fr); }
   .alert-row-main { grid-template-columns: minmax(0, 1fr); }
   .vehicle-row-main { grid-template-columns: minmax(0, 1fr); }
@@ -8609,42 +8523,41 @@ button.relay-chevron:focus-visible { outline: 2px solid var(--primary); outline-
   }
 
   .data-row,
-  .compact .data-row,
-  .employee-profile-row,
-  .finance-list .finance-row,
-  .finance-row-main,
-  .billing-workflow-grid,
-  .billing-row-main,
-  .tracking-command-card,
-  .tracking-row-main,
-  .jobs-filter-card,
-  .jobs-search-form,
-  .jobs-view-summary,
-  .jobs-row-main,
-  .customer-filter-card,
-  .customer-row-main,
-  .dispatch-quick-grid,
-  .dispatch-filter-card,
-  .activity-quick-grid,
-  .activity-filter-card,
-  .dispatch-row-main,
-  .driver-filter-card,
-  .driver-row-main,
-	  .vehicle-filter-card,
-	  .vehicle-workload-grid,
-  .employee-quick-grid,
-	  .maintenance-week-grid,
-	  .maintenance-mini-stats,
-	  .alert-filter-card,
-	  .alert-resolution-row,
-	  .alert-row-main,
-	  .vehicle-row-main,
-	  .maintenance-row-main,
-  .dispatch-board-grid,
-  .dispatch-mini-link,
-  .employee-filter-card,
-  .employee-coverage-grid,
-  .finance-filter-card { grid-template-columns: 1fr; }
+.compact .data-row,
+.employee-profile-row,
+.finance-list .finance-row,
+.finance-row-main,
+.billing-workflow-grid,
+.billing-row-main,
+.tracking-command-card,
+.tracking-row-main,
+.jobs-filter-card,
+.jobs-search-form,
+.jobs-view-summary,
+.jobs-row-main,
+.customer-filter-card,
+.customer-row-main,
+.dispatch-quick-grid,
+.dispatch-filter-card,
+.activity-quick-grid,
+.activity-filter-card,
+.dispatch-row-main,
+.driver-filter-card,
+.driver-row-main,
+.vehicle-filter-card,
+.vehicle-workload-grid,
+.employee-quick-grid,
+.maintenance-week-grid,
+.maintenance-mini-stats,
+.alert-resolution-row,
+.alert-row-main,
+.vehicle-row-main,
+.maintenance-row-main,
+.dispatch-board-grid,
+.dispatch-mini-link,
+.employee-filter-card,
+.employee-coverage-grid,
+.finance-filter-card { grid-template-columns: 1fr; }
 
   .finance-row-actions { justify-content: flex-start; }
 
@@ -10632,7 +10545,6 @@ button.relay-chevron:focus-visible { outline: 2px solid var(--primary); outline-
 }
 .alerts-page-tabs button.active { border-bottom-color: #0f6cbd; color: #0f6cbd; }
 .alerts-page-tabs button:focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; }
-.alerts-live-source-note .af-submit-btn { margin-top: 10px; }
 
 /* Role dashboard: admins get back to Overview (Role dashboards is no longer a menu item). */
 .rh-back-overview {
@@ -10712,6 +10624,32 @@ button.relay-chevron:focus-visible { outline: 2px solid var(--primary); outline-
   .ready-pod { grid-column: 2; grid-row: 2; }
   .invoice-line-row { grid-template-columns: minmax(0, 1fr) auto; }
   .invoice-line-row input:first-child { grid-column: 1 / -1; }
+}
+
+/* ── Alerts: one line per problem ── */
+.panel-shell .alerts-command-item { width: 100%; }
+.panel-shell .alerts-command-item.active { box-shadow: inset 0 -3px 0 #0f6cbd; }
+.alert-list-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.alert-list-bar .af-input { flex: 1 1 260px; margin: 0; }
+.alert-list-bar .af-select { flex: 0 0 160px; margin: 0; }
+.alert-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.alert-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--border); border-left: 4px solid var(--warning); border-radius: 8px; background: var(--surface); }
+.alert-row.danger { border-left-color: var(--danger); }
+.alert-row.closed { border-left-color: var(--border); }
+.alert-row-text { min-width: 0; overflow-wrap: anywhere; }
+.alert-row-text strong { color: var(--text); font-size: 14px; }
+.alert-row-text p { margin: 2px 0 4px; color: var(--text-soft); font-size: 13px; line-height: 1.45; }
+.alert-row-text small { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 12px; }
+.alert-row-urgent { color: var(--danger-text); font-weight: 700; }
+.alert-row-owner { color: #0f6cbd; font-weight: 700; }
+.alert-row-actions { display: flex; flex: 0 0 auto; gap: 8px; }
+.alert-row-actions a { text-decoration: none; white-space: nowrap; }
+.alert-more { margin-top: 12px; }
+@media (max-width: 900px) {
+  .alert-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .alert-row-actions { flex-wrap: wrap; }
+  .alert-row-actions > * { display: inline-flex; flex: 1 1 0; align-items: center; height: 42px; justify-content: center; text-align: center; }
+  .alert-list-bar .af-select { flex: 1 1 120px; }
 }
 
 /* ── Paper: invoice, credit note, statement (components/PrintSheet.jsx) ── */

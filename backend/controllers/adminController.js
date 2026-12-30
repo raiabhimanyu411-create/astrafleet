@@ -19,6 +19,7 @@ const { ukDateKey } = require("../utils/maintenanceDates");
 const { invoiceStatusWithMoney, payoutIssue, pounds, profitSoFar, yearsFrom } = require("../utils/financeMoney");
 const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, canOverride, checkAssetsDispatchable, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const { ensureEmployeeAuthSchema, employeeModules, parseAccessModules } = require("./authController");
+const { CLOSED_DAYS, alertsFor, closeAlert, closedFor, setHandled } = require("../utils/officeAlerts");
 const { isWorkspaceRole, WORKSPACE_ROLES, workspaceRoleList } = require("../utils/workspaceRoles");
 const { emitDriverChatMessage, emitDriverLocationUpdate } = require("../realtime");
 const { buildChangeSet, ensureActivitySchema, ensureSessionSchema, getActor, logActivity, requireDeleteReason, revokeUserSessions } = require("../utils/auditLogger");
@@ -152,23 +153,6 @@ function parseJsonValue(value) {
   } catch {
     return null;
   }
-}
-
-function cleanAlertCopy(text) {
-  if (!text) return "No description added.";
-  if (text.includes("Rest-rule breach") && text.includes("Leeds to London")) {
-    return "A new driver must be confirmed for the Leeds to London trip after a rest-rule breach.";
-  }
-  if (text.includes("LON-MAN lane") && text.includes("ETA review")) {
-    return "ETA review is required because of traffic load on the LON-MAN lane.";
-  }
-  if (text.includes("Driver CPC renewal")) {
-    return "Release approval is on hold because Driver CPC renewal is pending.";
-  }
-  if (text.includes("Billing release") && text.includes("POD scan")) {
-    return "Billing release is blocked because the POD scan is missing.";
-  }
-  return text;
 }
 
 function vehicleStatusForTrip(status) {
@@ -2142,171 +2126,41 @@ exports.updateTrackingVehicle = async (req, res) => {
   }
 };
 
+const alertRow = row => ({
+  key: row.key, type: row.type, tone: row.tone, title: row.title, body: row.body, since: isoDateTime(row.since), links: row.links, canClose: Boolean(row.canClose),
+  handledBy: row.handledBy, handledAt: isoDateTime(row.handledAt)
+});
+
+// GET /admin/alerts: what needs somebody now, for this person's pages, and what was closed in the last days.
 exports.getAlerts = async (req, res) => {
   try {
-    await ensureDriverOpsSchema();
-    await ensureAlertWorkflowSchema();
-
-    const [[counts]] = await db.query(
-      `SELECT COUNT(*) as total,
-        COALESCE(SUM(severity='critical'), 0) as critical,
-        COALESCE(SUM(severity='high'), 0) as high,
-        COALESCE(SUM(alert_status='open'), 0) as open,
-        COALESCE(SUM(alert_status='watch'), 0) as watch,
-        COALESCE(SUM(alert_status='resolved'), 0) as resolved
-       FROM control_room_alerts`
-    );
-    const [alertRows] = await db.query(
-      `SELECT id, alert_code, module_name, title, description, severity, alert_status,
-              owner_name, trip_id, driver_id, vehicle_id, resolution_note,
-              acknowledged_at, resolved_at, updated_at, created_at
-       FROM control_room_alerts
-       ORDER BY alert_status='resolved' ASC,
-                FIELD(severity,'critical','high','medium','low'),
-                created_at DESC
-       LIMIT 40`
-    );
-    const persistedAlerts = alertRows.map(r => ({
-      id: r.id,
-      code: r.alert_code,
-      module: r.module_name,
-      title: r.title,
-      description: cleanAlertCopy(r.description),
-      status: r.alert_status,
-      owner: r.owner_name || "Unassigned",
-      tone: severityTone(r.severity),
-      severity: r.severity,
-      tripId: r.trip_id,
-      driverId: r.driver_id,
-      vehicleId: r.vehicle_id,
-      created: fmtDateTime(r.created_at),
-      updated: fmtDateTime(r.updated_at || r.created_at),
-      acknowledgedAt: fmtDateTime(r.acknowledged_at),
-      resolvedAt: fmtDateTime(r.resolved_at),
-      resolutionNote: r.resolution_note || "",
-      source: "Control room"
-    }));
-    // Live alerts are the same red (and defect) items the notification banner counts: an item is
-    // open until someone acknowledges it in Notifications, then it shows as being handled.
-    const notifications = await notificationsForUser(req);
-    const moduleBySource = {
-      "Delivery exception": "trips", "Fleet defect": "vehicles", "Live tracking": "tracking",
-      Billing: "billing", "Employee access": "employees", "Audit log": "audit"
-    };
-    const liveAlerts = notifications
-      .filter(item => item.type === "danger" || item.source === "Fleet defect")
-      .map(item => ({
-        id: null,
-        notificationId: item.id,
-        code: String(item.id).toUpperCase(),
-        module: moduleBySource[item.source] || "compliance",
-        title: item.title,
-        description: item.body,
-        tone: item.type === "danger" ? "danger" : "warning",
-        severity: item.type === "danger" ? "critical" : "medium",
-        status: item.acknowledged ? "watch" : "open",
-        owner: item.acknowledged ? "Acknowledged" : "Unassigned",
-        link: item.link || "",
-        created: item.createdAt ? fmtDateTime(item.createdAt) : "Live",
-        source: item.source || "Live feed"
-      }));
-    const allAlerts = [...liveAlerts, ...persistedAlerts];
-    const openAlerts = allAlerts.filter(item => item.status === "open");
-    const resolutionRows = persistedAlerts.filter(item => item.status === "watch");
-    const resolvedRows = persistedAlerts.filter(item => item.status === "resolved").slice(0, 6);
-    const openCritical = openAlerts.filter(item => item.severity === "critical").length;
-
+    await ensureAlertTables();
+    const [rows, closed] = [await alertsFor(req.sessionUser), await closedFor(req.sessionUser)];
     res.json({
-      header: {
-        badge: "Control room alerts",
-        title: "Delay, breakdown and compliance escalations",
-        description: "Monitor live exceptions, assign ownership, and close the loop on operational escalations."
-      },
-      highlights: [
-        "Critical driver, vehicle, billing, finance, and tracking exceptions are prioritized automatically.",
-        "Watch items stay assigned to an owner until the desk marks them resolved.",
-        "Every alert keeps context links so admins can jump back to the affected job or vehicle."
-      ],
-      // Four plain boxes. "Critical" counts exactly what the red banner counts.
-      stats: [
-        { label: "Critical", value: openCritical, description: "Not acknowledged yet. Act now.", tone: openCritical ? "danger" : "success", filter: { severity: "critical", status: "open" } },
-        { label: "Open", value: openAlerts.length, description: "Nobody has picked these up.", tone: openAlerts.length ? "warning" : "success", filter: { status: "open" } },
-        { label: "Being handled", value: allAlerts.filter(item => item.status === "watch").length, description: "Someone owns these.", tone: "neutral", filter: { status: "watch" } },
-        { label: "Resolved", value: Number(counts.resolved), description: "Closed with a note.", tone: "success", filter: { status: "resolved" } }
-      ],
-      operations: [],
-      alerts: openAlerts.slice(0, 14),
-      resolutions: resolutionRows.map(r => ({
-        id: r.id,
-        reference: r.code,
-        owner: r.owner,
-        action: r.title,
-        note: r.description,
-        status: r.status,
-        module: r.module,
-        severity: r.severity,
-        tripId: r.tripId,
-        vehicleId: r.vehicleId,
-        tone: r.tone
-      })),
-      resolved: resolvedRows,
-      allAlerts
+      alerts: rows.map(alertRow), closedDays: CLOSED_DAYS,
+      closed: closed.map(row => ({ key: row.alert_key, type: row.type, tone: row.tone, title: row.title, body: row.body, closedAt: isoDateTime(row.closed_at), closedBy: row.closed_name || "", handledBy: row.handled_name || "" }))
     });
   } catch (error) {
     res.status(500).json({ message: "Alerts data error", error: error.message });
   }
 };
 
-exports.updateAlertStatus = async (req, res) => {
+const alertAction = (action, run) => async (req, res) => {
   try {
-    await ensureAlertWorkflowSchema();
-    const { id } = req.params;
-    const { alert_status, owner_name, resolution_note } = req.body;
-    const validStatuses = ["open", "watch", "resolved"];
-    if (!validStatuses.includes(alert_status)) {
-      return res.status(400).json({ message: "Invalid alert status." });
-    }
-
-    const [[before]] = await db.query("SELECT * FROM control_room_alerts WHERE id=?", [id]);
-    if (!before) return res.status(404).json({ message: "Alert not found." });
-    const nextOwner = String(owner_name ?? before.owner_name ?? "").trim() || null;
-    const nextResolutionNote = String(resolution_note ?? before.resolution_note ?? "").trim() || null;
-    if (alert_status === "watch" && !nextOwner) {
-      return res.status(400).json({ message: "Assign an owner before moving an alert to Watch." });
-    }
-    if (alert_status === "resolved" && (!nextResolutionNote || nextResolutionNote.length < 5)) {
-      return res.status(400).json({ message: "Add a resolution note of at least 5 characters before resolving the alert." });
-    }
-
-    const [result] = await db.query(
-      `UPDATE control_room_alerts
-       SET alert_status=?, owner_name=?, resolution_note=?,
-           acknowledged_at=CASE WHEN ?='watch' THEN COALESCE(acknowledged_at, NOW()) ELSE acknowledged_at END,
-           resolved_at=CASE WHEN ?='resolved' THEN NOW() ELSE NULL END,
-           updated_at=NOW()
-       WHERE id = ?`,
-      [alert_status, nextOwner, nextResolutionNote, alert_status, alert_status, id]
-    );
-    if (result.affectedRows === 0) return res.status(404).json({ message: "Alert not found." });
-
-    await logActivity(req, {
-      module: "alerts",
-      action: "status_update",
-      entityType: "control_room_alert",
-      entityId: id,
-      entityLabel: before.alert_code,
-      details: {
-        alert_status,
-        owner_name: nextOwner,
-        resolution_note: nextResolutionNote,
-        changes: buildChangeSet(before, { ...before, alert_status, owner_name: nextOwner, resolution_note: nextResolutionNote }, ["alert_status", "owner_name", "resolution_note"])
-      }
-    });
-    res.json({ message: "Alert workflow updated.", alert_status });
+    await ensureAlertTables();
+    const row = await run(req.sessionUser, String(req.params.key || ""), req.body || {});
+    if (!row) return res.status(404).json({ message: "This alert is already closed." });
+    if (row.refused) return res.status(409).json({ message: "This closes by itself once the problem is fixed. Open it to fix it." });
+    await logActivity(req, { module: "alerts", action, entityType: "alert", entityId: row.key, entityLabel: row.title });
+    res.json({ message: action === "close" ? "Closed." : "Saved." });
   } catch (error) {
     res.status(500).json({ message: "Alert update error", error: error.message });
   }
 };
+// POST /admin/alerts/:key/handle  { on: true | false }: everybody sees the name.
+exports.handleAlert = alertAction("status_update", (user, key, body) => setHandled(user, key, body.on !== false));
+// POST /admin/alerts/:key/close: only for the few that no record can close.
+exports.closeAlert = alertAction("close", closeAlert);
 
 exports.getTrips = async (req, res) => {
   try {
@@ -2994,235 +2848,96 @@ exports.getTripById = async (req, res) => {
   }
 };
 
-// The notification list for the logged-in user (with read / acknowledged state). Shared by the bell,
-// the Notifications page and the Alerts page, so the red banner and the Alerts count agree.
+async function ensureAlertTables() {
+  await ensureDriverOpsSchema();
+  await ensureDriverChatSchema();
+  await ensureVehicleGpsSchema();
+  await ensureTrailerSchema();
+  await ensureEmployeeAuthSchema();
+  await ensureSoftDeleteSchema();
+  await ensureInvoiceComplianceSchema();
+  await ensureAlertWorkflowSchema();
+}
+
+// The bell: everything on the Alerts page, then news that needs nobody (arrival times, expenses, deletions).
 async function notificationsForUser(req) {
-  {
-    await ensureDriverOpsSchema();
-    await ensureEmployeeAuthSchema();
-    await ensureActivitySchema();
-    await ensureSessionSchema();
-    await ensureSoftDeleteSchema();
-    await ensureNotificationAckSchema();
+  await ensureAlertTables();
+  await ensureActivitySchema();
+  await ensureSessionSchema();
+  await ensureNotificationAckSchema();
 
-    const [employeeRows] = await db.query(
-      `SELECT id, name, department, job_title, created_at
-       FROM users
-       WHERE role='employee' AND approval_status='pending'
-       ORDER BY created_at DESC LIMIT 5`
-    );
-    const [failedRows] = await db.query(
-      `SELECT t.id, t.trip_code, t.failed_delivery_reason, t.created_at, d.full_name
-       FROM trips t
-       LEFT JOIN drivers d ON d.id = t.driver_id
-       WHERE t.driver_job_status = 'failed_delivery'
-         AND t.deleted_at IS NULL
-       ORDER BY t.created_at DESC LIMIT 5`
-    );
-    const [defectRows] = await db.query(
-      `SELECT dr.id, dr.defect_type, dr.severity, dr.reported_by, dr.reported_at,
-              dr.vehicle_id, dr.trailer_id,
-              COALESCE(v.registration_number, tr.registration_number, tr.trailer_code) AS registration_number
-       FROM defect_reports dr
-       LEFT JOIN vehicles v ON v.id = dr.vehicle_id
-       LEFT JOIN trailers tr ON tr.id = dr.trailer_id
-       WHERE dr.status != 'resolved'
-       ORDER BY FIELD(dr.severity,'critical','high','medium','low'), dr.reported_at DESC LIMIT 5`
-    );
-    const [overdueRows] = await db.query(
-      `SELECT id, invoice_no, client_name, amount_gbp, due_date
-       FROM invoices WHERE payment_status = 'overdue' AND deleted_at IS NULL
-       ORDER BY due_date ASC LIMIT 4`
-    );
-    const [staleRows] = await db.query(
-      `SELECT v.id, v.registration_number, v.last_ping_at
-       FROM vehicles v
-       WHERE v.status = 'in_transit'
-         AND (v.last_ping_at IS NULL OR v.last_ping_at < NOW() - INTERVAL 15 MINUTE)
-       LIMIT 4`
-    );
-    const [etaRows] = await db.query(
-      `SELECT t.id, t.trip_code, t.eta, t.eta_updated_at, d.full_name
-       FROM trips t
-       LEFT JOIN drivers d ON d.id = t.driver_id
-       WHERE t.eta_updated_at IS NOT NULL
-         AND t.deleted_at IS NULL
-         AND t.dispatch_status IN ('planned','loading','active')
-       ORDER BY t.eta_updated_at DESC LIMIT 5`
-    );
-    const [auditRows] = await db.query(
-      `SELECT id, actor_name, module_key, entity_type, entity_label, reason, created_at
-       FROM activity_logs
-       WHERE action_key='delete' AND ${NOT_CORRECTED_DELETE}
-       ORDER BY created_at DESC LIMIT 6`
-    );
+  const alerts = await alertsFor(req.sessionUser);
+  const [etaRows] = await db.query(
+    `SELECT t.id, t.trip_code, t.eta, t.eta_updated_at, d.full_name
+     FROM trips t
+     LEFT JOIN drivers d ON d.id = t.driver_id
+     WHERE t.eta_updated_at IS NOT NULL
+       AND t.deleted_at IS NULL
+       AND t.dispatch_status IN ('planned','loading','active')
+     ORDER BY t.eta_updated_at DESC LIMIT 5`
+  );
+  const [expenseRows] = await db.query(
+    `SELECT e.id, e.driver_id, e.expense_type, e.amount_gbp, e.created_at, d.full_name FROM driver_expenses e JOIN drivers d ON d.id=e.driver_id
+     WHERE e.created_at >= NOW() - INTERVAL 3 DAY ORDER BY e.id DESC LIMIT 5`
+  );
+  const [auditRows] = await db.query(
+    `SELECT id, actor_name, module_key, entity_type, entity_label, reason, created_at
+     FROM activity_logs
+     WHERE action_key='delete' AND ${NOT_CORRECTED_DELETE}
+     ORDER BY created_at DESC LIMIT 6`
+  );
 
-    // Compliance: trucks / trailers that may not go out, and drivers who may not be dispatched
-    // (same rules as dispatch). Covers MOT, insurance, road tax, PMI and serious defects.
-    const [fleetIdRows] = await db.query("SELECT id FROM vehicles");
-    const [trailerIdRows] = await db.query("SELECT id FROM trailers");
-    const vehicleProblems = [...(await assetBlockers(db, "vehicle", fleetIdRows.map(r => r.id))).entries()];
-    const trailerProblems = [...(await assetBlockers(db, "trailer", trailerIdRows.map(r => r.id))).entries()];
-    const [openJobRows] = await db.query(
-      `SELECT id, trip_code, vehicle_id, trailer_id, driver_id, planned_departure, dispatch_status, actual_departure
-       FROM trips WHERE deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`
+  const notifications = [
+    ...alerts.map(row => ({
+      id: `${row.key}:${row.version}`, alertKey: row.key, type: row.tone, title: row.title, body: row.body, link: row.links[0]?.to || "/admin/alerts", source: row.type,
+      createdAt: isoDateTime(row.since), acknowledged: Boolean(row.handledBy), handledBy: row.handledBy, chat: Boolean(row.chat)
+    })),
+    ...etaRows.map(r => ({
+      id: `eta-${r.id}-${rawDateTime(r.eta_updated_at)}`,
+      type: "info",
+      title: `Driver ETA updated: ${r.trip_code}`,
+      body: `${r.full_name || "Driver"} set ETA ${fmtTime(r.eta)}.`,
+      link: `/admin/jobs/${r.id}`,
+      source: "Driver ETA",
+      createdAt: isoDateTime(r.eta_updated_at)
+    })),
+    ...expenseRows.map(r => ({
+      id: `expense-${r.id}`,
+      type: "info",
+      title: `Expense from ${r.full_name}`,
+      body: `£${Number(r.amount_gbp).toFixed(2)}, ${r.expense_type}.`,
+      link: `/admin/drivers/${r.driver_id}`,
+      source: "Driver expense",
+      createdAt: isoDateTime(r.created_at)
+    })),
+    ...auditRows.map(r => ({
+      id: `audit-${r.id}`,
+      // A delete is a normal, reasoned action (it is in the audit log): tell people, don't alarm them.
+      type: "info",
+      title: `${r.actor_name || "Employee"} deleted ${r.entity_type || "record"}`,
+      body: `${r.entity_label || r.module_key} removed from ${r.module_key}. Reason: ${r.reason || "No reason recorded"}.`,
+      link: `/admin/activity?event=${r.id}`,
+      source: "Audit log",
+      createdAt: isoDateTime(r.created_at)
+    }))
+  ];
+
+  const stateById = new Map();
+  if (notifications.length) {
+    const [ackRows] = await db.query(
+      "SELECT notification_id, read_at, is_priority, dismissed_at FROM notification_acknowledgements WHERE user_id <=> ? AND notification_id IN (?)",
+      [req.sessionUser.id, notifications.map(item => item.id)]
     );
-    const jobProblems = await jobComplianceIssues(db, openJobRows);
-    const todayKey = ukNowDateTimeKey().slice(0, 10);
-    const missedJobs = openJobRows.filter(r => ["planned", "loading"].includes(r.dispatch_status) && !r.actual_departure
-      && r.planned_departure && String(r.planned_departure).slice(0, 10) < todayKey);
-    await ensureInvoiceTables();
-    const [uninvoicedRows] = await db.query(
-      `SELECT t.id, t.trip_code FROM trips t
-       WHERE t.deleted_at IS NULL AND t.dispatch_status='completed'
-         AND NOT EXISTS (SELECT 1 FROM ${BILLED_JOBS_SQL} b WHERE b.trip_id=t.id)
-       ORDER BY t.id DESC`
-    );
-    const reasonKey = reasons => reasons.join("|").replace(/[^a-z0-9|]/gi, "").slice(0, 80);
-    const complianceNotifications = [
-      ...vehicleProblems.map(([id, item]) => ({
-        id: `legal-vehicle-${id}-${reasonKey(item.all)}`,
-        type: "danger",
-        title: `Not road-legal: ${item.registration}`,
-        body: `${item.all.join(", ")}. Do not dispatch until fixed.`,
-        link: `/admin/maintenance?vehicle=${id}`,
-        source: "Fleet compliance",
-        createdAt: null
-      })),
-      ...trailerProblems.map(([id, item]) => ({
-        id: `legal-trailer-${id}-${reasonKey(item.all)}`,
-        type: "danger",
-        title: `Trailer not road-legal: ${item.registration}`,
-        body: `${item.all.join(", ")}. Do not dispatch until fixed.`,
-        link: `/admin/maintenance?trailer=${id}`,
-        source: "Fleet compliance",
-        createdAt: null
-      })),
-      ...openJobRows.filter(r => jobProblems.has(Number(r.id))).slice(0, 10).map(r => ({
-        id: `job-compliance-${r.id}-${reasonKey(jobProblems.get(Number(r.id)))}`,
-        type: "danger",
-        title: `Do not dispatch: ${r.trip_code}`,
-        body: jobProblems.get(Number(r.id)).join(" · "),
-        link: `/admin/jobs/${r.id}`,
-        source: "Dispatch compliance",
-        createdAt: null
-      })),
-      ...(missedJobs.length ? [{
-        id: `missed-jobs-${missedJobs.map(r => r.id).join("-").slice(0, 80)}`,
-        type: "warning",
-        title: `${missedJobs.length} job${missedJobs.length === 1 ? "" : "s"} missed the collection day`,
-        body: `${missedJobs.slice(0, 5).map(r => r.trip_code).join(", ")}${missedJobs.length > 5 ? "…" : ""} — still planned. Reschedule or cancel.`,
-        link: "/admin/jobs?tab=overdue",
-        source: "Dispatch",
-        createdAt: null
-      }] : []),
-      ...(uninvoicedRows.length ? [{
-        id: `uninvoiced-${uninvoicedRows.map(r => r.id).join("-").slice(0, 80)}`,
-        type: "warning",
-        title: `${uninvoicedRows.length} completed job${uninvoicedRows.length === 1 ? "" : "s"} not invoiced`,
-        body: `${uninvoicedRows.slice(0, 5).map(r => r.trip_code).join(", ")}${uninvoicedRows.length > 5 ? "…" : ""}`,
-        link: "/admin/billing",
-        source: "Billing",
-        createdAt: null
-      }] : [])
-    ];
-
-    const notifications = [
-      ...complianceNotifications,
-      ...employeeRows.map(r => ({
-        id: `employee-${r.id}`,
-        type: "info",
-        title: `Employee access request: ${r.name}`,
-        body: `${r.job_title || "Employee"} requested ${r.department || "TMS"} access.`,
-        link: "/admin/employees",
-        source: "Employee access",
-        createdAt: isoDateTime(r.created_at)
-      })),
-      ...failedRows.map(r => ({
-        id: `failed-${r.id}`,
-        type: "danger",
-        title: `Failed delivery: ${r.trip_code}`,
-        body: r.failed_delivery_reason || `Driver ${r.full_name || ""} reported a failed delivery.`,
-        link: `/admin/jobs/${r.id}`,
-        source: "Delivery exception",
-        createdAt: isoDateTime(r.created_at)
-      })),
-      ...defectRows.map(r => ({
-        id: `defect-${r.id}`,
-        type: r.severity === "critical" || r.severity === "high" ? "danger" : "warning",
-        title: `Defect report: ${r.trailer_id && !r.vehicle_id ? "Trailer " : ""}${r.registration_number || (r.trailer_id ? "Trailer" : "Vehicle")}`,
-        body: `${r.defect_type} — ${r.severity} severity. Reported by ${r.reported_by || "driver"}.`,
-        // Opens Maintenance on this defect (driver defects awaiting repair), not the live map.
-        link: `/admin/maintenance?defect=${r.id}`,
-        source: "Fleet defect",
-        createdAt: isoDateTime(r.reported_at)
-      })),
-      ...overdueRows.map(r => ({
-        id: `inv-${r.id}`,
-        type: "warning",
-        title: `Overdue invoice: ${r.invoice_no}`,
-        body: `${r.client_name} owes £${Number(r.amount_gbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`,
-        link: `/admin/billing/${r.id}`,
-        source: "Billing",
-        createdAt: isoDateTime(r.due_date)
-      })),
-      ...staleRows.map(r => ({
-        id: `stale-${r.id}`,
-        type: "warning",
-        title: `Stale GPS: ${r.registration_number}`,
-        body: "No GPS ping for over 15 minutes while in transit.",
-        link: `/admin/tracking/vehicles/${r.id}`,
-        source: "Live tracking",
-        createdAt: isoDateTime(r.last_ping_at)
-      })),
-      ...etaRows.map(r => ({
-        id: `eta-${r.id}-${rawDateTime(r.eta_updated_at)}`,
-        type: "info",
-        title: `Driver ETA updated: ${r.trip_code}`,
-        body: `${r.full_name || "Driver"} set ETA ${fmtTime(r.eta)}.`,
-        link: `/admin/jobs/${r.id}`,
-        source: "Driver ETA",
-        createdAt: isoDateTime(r.eta_updated_at)
-      })),
-      ...auditRows.map(r => ({
-        id: `audit-${r.id}`,
-        // A delete is a normal, reasoned action (it is in the audit log): tell people, don't alarm them.
-        type: "info",
-        title: `${r.actor_name || "Employee"} deleted ${r.entity_type || "record"}`,
-        body: `${r.entity_label || r.module_key} removed from ${r.module_key}. Reason: ${r.reason || "No reason recorded"}.`,
-        link: `/admin/activity?event=${r.id}`,
-        source: "Audit log",
-        createdAt: isoDateTime(r.created_at)
-      }))
-    ];
-
-    const actor = await getActor(req);
-    const ids = notifications.map(item => item.id);
-    const stateById = new Map();
-    if (ids.length) {
-      const [ackRows] = await db.query(
-        `SELECT notification_id, acknowledged_at, read_at, is_priority, dismissed_at
-         FROM notification_acknowledgements
-         WHERE user_id <=> ? AND notification_id IN (${ids.map(() => "?").join(",")})`,
-        [actor.id, ...ids]
-      );
-      ackRows.forEach(row => stateById.set(row.notification_id, row));
-    }
-    const enriched = notifications
-      .filter(item => !stateById.get(item.id)?.dismissed_at)
-      .map(item => {
-        const state = stateById.get(item.id);
-        return {
-          ...item,
-          acknowledged: Boolean(state?.acknowledged_at),
-          isRead: Boolean(state?.read_at || state?.acknowledged_at),
-          isPriority: Boolean(state?.is_priority)
-        };
-      })
-      .sort((a, b) => Number(b.isPriority) - Number(a.isPriority));
-
-    return enriched;
+    ackRows.forEach(row => stateById.set(row.notification_id, row));
   }
+  return notifications
+    // News can be deleted from the inbox. An open problem cannot: it goes when it is fixed.
+    .filter(item => item.alertKey || !stateById.get(item.id)?.dismissed_at)
+    .map(item => {
+      const state = stateById.get(item.id);
+      return { ...item, acknowledged: Boolean(item.acknowledged), isRead: Boolean(state?.read_at || item.acknowledged), isPriority: Boolean(state?.is_priority) };
+    })
+    .sort((a, b) => Number(b.isPriority) - Number(a.isPriority));
 }
 
 exports.getNotifications = async (req, res) => {
@@ -3234,23 +2949,8 @@ exports.getNotifications = async (req, res) => {
   }
 };
 
-exports.acknowledgeNotification = async (req, res) => {
-  try {
-    await ensureNotificationAckSchema();
-    const notificationId = String(req.params.id || "").trim();
-    if (!notificationId) return res.status(400).json({ message: "Notification id is required." });
-    const actor = await getActor(req);
-    await db.query(
-      `INSERT INTO notification_acknowledgements (notification_id, user_id, acknowledged_at, read_at)
-       VALUES (?, ?, NOW(), NOW())
-       ON DUPLICATE KEY UPDATE acknowledged_at=NOW(), read_at=NOW(), dismissed_at=NULL`,
-      [notificationId, actor.id]
-    );
-    res.json({ message: "Notification acknowledged." });
-  } catch (error) {
-    res.status(500).json({ message: "Notification acknowledge error", error: error.message });
-  }
-};
+// Opening an item in the bell marks it as read.
+exports.acknowledgeNotification = (req, res) => updateNotificationState(req, res, { readState: true }, "Notification marked as read.");
 
 async function updateNotificationState(req, res, updates, message) {
   try {
@@ -3296,23 +2996,30 @@ exports.markNotificationRead = (req, res) =>
 exports.setNotificationPriority = (req, res) =>
   updateNotificationState(req, res, { priority: Boolean(req.body?.isPriority) }, "Notification priority updated.");
 
-exports.deleteNotification = (req, res) =>
-  updateNotificationState(req, res, { dismiss: true }, "Notification removed.");
+exports.deleteNotification = async (req, res) => {
+  try {
+    await ensureAlertTables();
+    const id = String(req.params.id || "");
+    if ((await alertsFor(req.sessionUser)).some(row => `${row.key}:${row.version}` === id)) {
+      return res.status(409).json({ message: "This is still open. It goes by itself once the problem is fixed." });
+    }
+    return updateNotificationState(req, res, { dismiss: true }, "Notification removed.");
+  } catch (error) {
+    return res.status(500).json({ message: "Notification state update error", error: error.message });
+  }
+};
 
 exports.markAllNotificationsRead = async (req, res) => {
   try {
     await ensureNotificationAckSchema();
-    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String).filter(Boolean).slice(0, 100) : [];
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String).filter(id => id && id.length <= 120).slice(0, 5000) : [];
     if (!ids.length) return res.json({ message: "No notifications to update." });
     const actor = await getActor(req);
-    for (const notificationId of ids) {
-      await db.query(
-        `INSERT INTO notification_acknowledgements (notification_id, user_id, read_at)
-         VALUES (?, ?, NOW())
-         ON DUPLICATE KEY UPDATE read_at=NOW(), dismissed_at=NULL`,
-        [notificationId, actor.id]
-      );
-    }
+    await db.query(
+      `INSERT INTO notification_acknowledgements (notification_id, user_id, acknowledged_at, read_at) VALUES ?
+       ON DUPLICATE KEY UPDATE read_at=VALUES(read_at), dismissed_at=NULL`,
+      [ids.map(id => [id, actor.id, null, new Date()])]
+    );
     res.json({ message: "All notifications marked as read." });
   } catch (error) {
     res.status(500).json({ message: "Notification bulk update error", error: error.message });
@@ -3638,13 +3345,6 @@ exports.getOverview = async (req, res) => {
        LIMIT 12`
     );
     const trackingBlockers = await assetBlockers(db, "vehicle", trackingRows.map(v => v.id));
-    const [alertRows] = await db.query(
-      `SELECT title, description, severity
-       FROM control_room_alerts
-       WHERE alert_status != 'resolved'
-       ORDER BY FIELD(severity, 'critical', 'high', 'medium', 'low'), created_at DESC
-       LIMIT 6`
-    );
 
     // Last 12 UK calendar months (DB sessions run on UK time), oldest first, with empty months kept.
     const ukMonth = ukNowDateTimeKey().slice(0, 7);
@@ -3812,12 +3512,7 @@ exports.getOverview = async (req, res) => {
           eta: fmtDayTime(v.eta),
           tone: notLegal ? "danger" : problem ? "warning" : vehicleTone[v.status] || "neutral"
         };
-      }),
-      alerts: alertRows.map(a => ({
-        title: a.title,
-        description: a.description,
-        tone: severityTone(a.severity)
-      }))
+      })
     });
   } catch (error) {
     res.status(500).json({

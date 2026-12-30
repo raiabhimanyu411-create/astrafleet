@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../api/axios";
+import { handleAlert } from "../api/adminApi";
 import { subscribeNotifications } from "../utils/notificationsFeed";
 import { getRealtimeSocket, joinAdminChatRoom, leaveAdminChatRoom } from "../api/realtime";
 import { getAuthSession } from "../utils/authSession";
@@ -11,7 +12,7 @@ import { SeverityIcon } from "./SeverityIcon";
 // How each kind of event behaves. Critical items never auto-dismiss and are
 // shown as a page-level flashbar; everything else is a toast that times out.
 const SEVERITY = {
-  danger: { label: "Critical", duration: null, sound: "critical" },
+  danger: { label: "Urgent", duration: null, sound: "critical" },
   warning: { label: "Warning", duration: 15000, sound: "notification" },
   message: { label: "Driver message", duration: 8000, sound: "message" },
   success: { label: "Success", duration: 5000, sound: null },
@@ -106,7 +107,7 @@ function Flashbar({ items, onOpen, onAcknowledge, onDismiss }) {
             ) : (
               <>
                 {item.link && <button className="af-flash-btn" onClick={() => onOpen(item)} type="button">View details</button>}
-                <button className="af-flash-btn primary" onClick={() => onAcknowledge(item)} type="button">Acknowledge</button>
+                <button className="af-flash-btn primary" onClick={() => onAcknowledge(item)} type="button">I&apos;m on it</button>
               </>
             )}
             <button className="af-flash-close" aria-label="Close alert" title="Close: it stays in the bell and on the Alerts page" onClick={() => onDismiss(item.toastId)} type="button"><CloseIcon /></button>
@@ -115,7 +116,7 @@ function Flashbar({ items, onOpen, onAcknowledge, onDismiss }) {
       ))}
       {items.length > 1 && (
         <button className="af-flash-toggle" onClick={() => setExpanded(value => !value)} type="button">
-          {expanded ? "Collapse" : `Show ${hidden} more critical alert${hidden === 1 ? "" : "s"}`}
+          {expanded ? "Collapse" : `Show ${hidden} more urgent alert${hidden === 1 ? "" : "s"}`}
         </button>
       )}
     </section>
@@ -251,7 +252,7 @@ export function GlobalAdminNotifier() {
         notifications.forEach(item => knownNotificationIds.current.add(item.id));
         // Critical alerts raised before this page opened: one summary line, not one banner each
         // (a wall of old red banners trains people to ignore them). New ones still get their own banner.
-        // Same rule as the Alerts page "Critical" box: red and not acknowledged (reading it is not handling it).
+        // Same rule as the Alerts page "Urgent" box: red and nobody on it (reading it is not handling it).
         const waiting = notifications.filter(item => item.type === "danger" && !item.acknowledged);
         waitingCritical.current = waiting.map(item => item.id);
         const seen = readSeenCritical();
@@ -264,18 +265,23 @@ export function GlobalAdminNotifier() {
             id: "critical-summary",
             kind: "summary",
             type: "danger",
-            title: `${waiting.length} critical alerts not acknowledged`,
+            title: `${waiting.length} urgent problems, nobody is on them yet`,
             body: `Latest: ${waiting[0].title}`,
-            link: "/admin/alerts?view=critical"
+            link: "/admin/alerts?view=urgent"
           }, { silent: true });
         }
         initialised.current = true;
         return;
       }
+      // A banner goes when its problem is fixed or somebody took it.
+      const open = new Set(notifications.filter(item => item.type === "danger" && !item.acknowledged).map(item => item.id));
+      setFlashes(current => (current.every(item => item.kind === "summary" ? open.size : open.has(item.id)) ? current
+        : current.filter(item => (item.kind === "summary" ? open.size : open.has(item.id)))));
       notifications.forEach(item => {
         if (knownNotificationIds.current.has(item.id)) return;
         knownNotificationIds.current.add(item.id);
-        if (!item.isRead) pushItem({ ...item, kind: "notification" });
+        // A driver's message already pops up by itself, with "Reply".
+        if (!item.isRead && !item.chat) pushItem({ ...item, kind: "notification" });
       });
     });
   }, [pushItem, session?.role]);
@@ -338,7 +344,7 @@ export function GlobalAdminNotifier() {
 
   function acknowledge(item) {
     dismissFlash(item.toastId);
-    api.post(`${NOTIFICATIONS_URL}/${encodeURIComponent(item.id)}/ack`)
+    handleAlert(item.alertKey)
       .then(() => window.dispatchEvent(new CustomEvent("admin-notification:refresh")))
       .catch(() => {});
   }

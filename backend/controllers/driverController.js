@@ -919,10 +919,11 @@ exports.updateMyJobStatus = async (req, res) => {
     }
     if (job.trailer_id && dispatchStatus) await setTrailerStatus(db, job.trailer_id, ['active','loading'].includes(dispatchStatus) ? 'in_use' : ['blocked','completed'].includes(dispatchStatus) ? 'available' : 'planned', jobId);
 
-    if (status === "failed_delivery" || status === "declined") {
+    // Everything else the office must see comes from the records themselves (utils/officeAlerts.js).
+    if (status === "declined") {
       await createControlRoomAlert({
-        title: status === "declined" ? "Job declined by driver" : "Failed delivery reported",
-        description: reason || (status === "declined" ? "Driver declined an assigned job from the driver panel." : "Driver marked a delivery as failed from the driver panel."),
+        title: "Job declined by driver",
+        description: reason || "Driver declined an assigned job from the driver panel.",
         severity: "high",
         driverId: driver.id,
         tripId: jobId,
@@ -1123,15 +1124,6 @@ exports.createMyExpense = async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [driver.id, tripId || null, allowedCategory, amountValue, finalNotes, receiptData || null, ukNowDateTimeKey()]
     );
-    await createControlRoomAlert({
-      title: `Driver expense submitted`,
-      description: allowedCategory === "fuel"
-        ? `${driver.full_name} submitted fuel entry for ${fuelLitresValue} litres (£${amountValue.toFixed(2)}${fuelPriced ? ", at the Settings price" : ""}).`
-        : `${driver.full_name} submitted ${allowedCategory} expense for £${amountValue.toFixed(2)}.`,
-      severity: "medium",
-      driverId: driver.id,
-      tripId: tripId || null
-    });
     res.status(201).json({ message: "Expense saved and sent to admin.", id: result.insertId });
   } catch (err) {
     res.status(500).json({ message: "Expense create error", error: err.message });
@@ -1191,13 +1183,12 @@ exports.createMyDefectReport = async (req, res) => {
       defectId = result.insertId;
     }
 
-    await createControlRoomAlert({
-      title: `Driver defect report`,
+    if (!defectId) await createControlRoomAlert({
+      title: "Defect reported, no truck known",
       description: `${driver.full_name}: ${description || defectType || "Vehicle defect reported."}`,
       severity: allowedSeverity,
       driverId: driver.id,
-      tripId: targetTripId,
-      vehicleId: targetVehicleId
+      tripId: targetTripId
     });
 
     res.status(201).json({
@@ -1261,9 +1252,9 @@ exports.submitWalkaround = async (req, res) => {
       }
     }
 
-    if (!allClear) {
+    if (!allClear && !defectId) {
       await createControlRoomAlert({
-        title: "Pre-trip walkaround issue reported",
+        title: "Walkaround issue, no truck known",
         description: `${driver.full_name}: ${issues || "Check failed on walkaround checklist."}`,
         severity: "high",
         driverId: driver.id,
@@ -1336,14 +1327,6 @@ exports.updateJobEta = async (req, res) => {
     const etaTime = fmtUkTime(etaDate);
     const lateReason = readLateReason(req.body.reason);
     if (lateReason.length >= 3) await saveLateReason(db, req, { driver, job, late: latePoint(await takeSnapshot(db, jobId)), reason: lateReason });
-    await createControlRoomAlert({
-      title: `Driver ETA updated: ${job.trip_code}`,
-      description: `${driver.full_name || "Driver"} set ETA to ${etaTime}.`,
-      severity: "medium",
-      driverId: driver.id,
-      tripId: jobId,
-      vehicleId: job.vehicle_id || null
-    }, db);
     emitJobUpdate({ jobId: Number(jobId), source: "driver-eta", eta: etaDate, etaTime });
 
     res.json({ message: `ETA updated successfully for ${etaTime}.`, eta: etaDate, etaTime });
@@ -1581,34 +1564,6 @@ exports.sendMyMessage = async (req, res) => {
       [driver.id, driver.full_name, body.trim().slice(0, 1000), tripId || null]
     );
 
-    // One open alert per driver for unanswered messages: a new message updates it instead of adding
-    // another alert, so a chatty conversation does not fill the alert queue.
-    const [[openMessageAlert]] = await db.query(
-      `SELECT id FROM control_room_alerts
-       WHERE driver_id=? AND alert_status <> 'resolved' AND title LIKE 'Driver message%'
-       ORDER BY id DESC LIMIT 1`,
-      [driver.id]
-    );
-    if (openMessageAlert) {
-      const [[unread]] = await db.query(
-        `SELECT COUNT(*) AS n FROM driver_messages WHERE driver_id=? AND sender_role='driver' AND is_read=0`,
-        [driver.id]
-      );
-      const count = Math.max(1, Number(unread.n || 0));
-      await db.query(
-        `UPDATE control_room_alerts SET title=?, description=?, trip_id=COALESCE(?, trip_id), updated_at=NOW() WHERE id=?`,
-        [`Driver message${count > 1 ? `s (${count} unread)` : ""}: ${driver.full_name}`.slice(0, 160), body.trim().slice(0, 200), tripId || null, openMessageAlert.id]
-      );
-    } else {
-      await createControlRoomAlert({
-        title: `Driver message: ${driver.full_name}`,
-        description: body.trim().slice(0, 200),
-        severity: "medium",
-        driverId: driver.id,
-        tripId: tripId || null
-      });
-    }
-
     const [[created]] = await db.query(`SELECT * FROM driver_messages WHERE id=?`, [result.insertId]);
     const message = {
       id: created.id,
@@ -1673,8 +1628,8 @@ exports.rescheduleJob = async (req, res) => {
     );
 
     await createControlRoomAlert({
-      title: "Failed delivery rescheduled",
-      description: `${driver.full_name} rescheduled delivery. Reason: ${reason || "Not provided"}.`,
+      title: "Driver moved the delivery to another day",
+      description: `${driver.full_name}, now ${fmtUkDateTime(nextDate)}. Reason: ${reason || "not given"}. Tell the customer.`,
       severity: "medium",
       driverId: driver.id,
       tripId: jobId,
@@ -1714,16 +1669,12 @@ exports.takeOverJob = async (req, res) => {
   }
 };
 
-// Saves why the truck is late and tells the office. `late` = where and how much, or null when it is not late (yet).
+// Saves why the truck is late; the office sees it with the late job. `late` = where and how much, or null when it is not late (yet).
 async function saveLateReason(conn, req, { driver, job, late, reason }) {
   await addHistory(conn, job.id, {
     kind: "late_reason", tone: "warning", label: late ? `Late at ${late.label}: reason from the driver` : "Delay: reason from the driver", reason, pointKey: late?.key, lateMins: late?.mins
   }, { source: "driver", actorName: driver.full_name, occurredAt: req.body?.occurredAt });
   await conn.query("UPDATE trips SET delay_reason=? WHERE id=?", [reason, job.id]);
-  await createControlRoomAlert({
-    title: `Running late: ${job.trip_code}`, description: `${driver.full_name || "Driver"}${late ? `, ${late.label}, ${late.mins} min` : ""}: ${reason}`.slice(0, 250),
-    severity: "medium", driverId: driver.id, tripId: job.id, vehicleId: job.vehicle_id || null
-  }, conn);
 }
 const readLateReason = value => String(value || "").replace(/\s+/g, " ").trim().slice(0, 300);
 
@@ -2643,7 +2594,7 @@ exports.deleteDocument = async (req, res) => {
 // Shared with driverPushController so push-token routes resolve the driver exactly like every other /me route.
 exports.getDriverFromSession = getDriverFromSession;
 // Shared with driverDropController so a drop follows the same shift, alert and return-stop rules as the whole job.
-exports.dropHelpers = { createControlRoomAlert, ensureDriverOpsSchema, extractPostcode, hasActiveShift, loadDrops };
+exports.dropHelpers = { ensureDriverOpsSchema, extractPostcode, hasActiveShift, loadDrops };
 
 // GET /api/drivers/me/messages/unread-count — read-only, unlike GET /me/messages which marks everything read.
 exports.getMyUnreadMessageCount = async (req, res) => {

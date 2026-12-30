@@ -133,8 +133,9 @@ test("Drop 1 fails: the job carries on and still completes", async () => {
   assert.equal(job.routePoints[1].status, "skipped");
   assert.equal(trip().dispatch_status, "active");
   assert.deepEqual(released, []);
-  const alert = lite.prepare("SELECT * FROM control_room_alerts").get();
-  assert.equal(alert.title, "Drop 1 not delivered");
+  // The Alerts page shows a failed drop from this record (officeAlertsTest).
+  const outcome = lite.prepare("SELECT * FROM job_drop_outcomes WHERE outcome='failed'").get();
+  assert.deepEqual([outcome.drop_key, outcome.notes], ["drop-1", "Gate locked"]);
   refused(await call(driver.updatePrimaryDropStatus, { status: "arrived" }), 409, /not delivered/);
   ok(await arrive("71")); ok(await pod("71")); ok(await arrive("72")); ok(await pod("72"));
   job = await panelJob();

@@ -14,7 +14,7 @@ const TABLES = [
   "driver_job_status_events", "job_stops", "invoices", "trips", "defect_reports", "maintenance_jobs",
   "maintenance_records", "vehicle_inspections", "driver_messages", "control_room_alerts", "drivers",
   "trailers", "vehicles", "customers", "routes", "user_sessions", "users", "notification_acknowledgements",
-  "invoice_payments", "vendor_payouts", "maintenance_inventory", "activity_logs", "driver_expenses", "job_notes"
+  "invoice_payments", "vendor_payouts", "maintenance_inventory", "activity_logs", "driver_expenses", "job_notes", "office_alerts"
 ];
 
 const day = (n) => `DATE_ADD(CURDATE(), INTERVAL ${n} DAY)`;

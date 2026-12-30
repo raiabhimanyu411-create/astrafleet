@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { deleteDriver, getDrivers, setDriverArchived, updateDriverInline } from "../../../api/driverApi";
 import { subscribeDriverStatus } from "../../../api/realtime";
 import { StateNotice } from "../../../components/StateNotice";
@@ -193,6 +193,16 @@ export function DriversListPage() {
     });
     return () => { window.clearTimeout(timer); unsubscribe(); };
   }, []);
+
+  // The Alerts page links here with ?chat=<driver id>.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedChat = Number(searchParams.get("chat")) || null;
+  useEffect(() => {
+    if (!linkedChat) return;
+    setChatDriverId(linkedChat);
+    setView("messages");
+    setSearchParams({}, { replace: true });
+  }, [linkedChat, setSearchParams]);
 
   // Message notifications navigate here and ask for a driver's chat.
   useEffect(() => {

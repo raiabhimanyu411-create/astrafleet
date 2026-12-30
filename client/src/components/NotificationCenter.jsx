@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
+import { handleAlert } from "../api/adminApi";
 import { StateNotice } from "./StateNotice";
 import { SeverityIcon } from "./SeverityIcon";
 import { StatusPill } from "./StatusPill";
@@ -8,14 +9,13 @@ import { confirmDialog } from "./AppDialog";
 import { refreshNotifications, subscribeNotifications } from "../utils/notificationsFeed";
 import { apiErrorMessage } from "../utils/apiError";
 
-// "Urgent", not "Critical": Critical is an alert severity on the Alerts page, a different count.
 const toneLabel = { danger: "Urgent", warning: "Warning", info: "Info" };
 const tonePill = { danger: "danger", warning: "warning", info: "neutral" };
 
 function formatNotificationDate(value) {
-  if (!value) return "Live notification";
+  if (!value) return "Now";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Live notification";
+  if (Number.isNaN(date.getTime())) return "Now";
   return date.toLocaleString("en-GB", {
     day: "2-digit",
     month: "short",
@@ -104,7 +104,7 @@ export function NotificationCenter({
   }
 
   function acknowledge(item) {
-    return runAction(item, "ack", () => api.post(`${fetchUrl}/${encodeURIComponent(item.id)}/ack`));
+    return runAction(item, "ack", () => handleAlert(item.alertKey));
   }
 
   function togglePriority(item) {
@@ -153,7 +153,7 @@ export function NotificationCenter({
           <div>
             <span className="card-label">{eyebrow}</span>
             <h2>{title}</h2>
-            <p>Review alerts, prioritise important items, and open their linked operational records.</p>
+            <p>Problems from the Alerts page, and news from drivers and the team.</p>
           </div>
           <div className="notification-center-actions">
             <StatusPill tone={data.count > 0 ? "warning" : "success"}>{data.count} unread</StatusPill>
@@ -198,7 +198,7 @@ export function NotificationCenter({
                       <span>{formatNotificationDate(item.createdAt)}</span>
                     </span>
                     <strong>{item.title}</strong>
-                    <span className="notification-body-preview">{item.body}</span>
+                    <span className="notification-body-preview">{item.body}{item.handledBy ? ` ${item.handledBy} is on it.` : ""}</span>
                   </span>
                 </button>
                 <div className="notification-center-item-actions">
@@ -211,7 +211,7 @@ export function NotificationCenter({
                     {item.isRead ? "Mark unread" : "Mark read"}
                   </button>
                   <button className="notification-text-action" onClick={() => viewDetails(item)} type="button">Details</button>
-                  <button className="notification-icon-action danger" title="Delete notification" onClick={() => removeNotification(item)} type="button">×</button>
+                  {!item.alertKey && <button className="notification-icon-action danger" title="Delete notification" onClick={() => removeNotification(item)} type="button">×</button>}
                 </div>
               </article>
             ))}
@@ -239,20 +239,19 @@ export function NotificationCenter({
               <p className="notification-detail-message">{selected.body}</p>
               <dl className="notification-detail-meta">
                 <div><dt>Received</dt><dd>{formatNotificationDate(selected.createdAt)}</dd></div>
-                <div><dt>Reference</dt><dd>{selected.id}</dd></div>
-                <div><dt>Linked record</dt><dd>{selected.link || "No linked record"}</dd></div>
+                {selected.handledBy && <div><dt>On it</dt><dd>{selected.handledBy}</dd></div>}
               </dl>
             </div>
             <div className="notification-detail-actions">
-              {selected.link && <button className="af-submit-btn" onClick={() => openLinkedRecord(selected)} type="button">Open linked record</button>}
+              {selected.link && <button className="af-submit-btn" onClick={() => openLinkedRecord(selected)} type="button">Open</button>}
               <button className={`header-action-button${selected.isPriority ? " active" : ""}`} onClick={() => togglePriority(selected)} type="button">
                 {selected.isPriority ? "Remove priority" : "Mark priority"}
               </button>
-              {!selected.acknowledged && <button className="header-action-button" onClick={() => acknowledge(selected)} type="button">Acknowledge</button>}
+              {selected.alertKey && !selected.acknowledged && <button className="header-action-button" onClick={() => acknowledge(selected)} type="button">I&apos;m on it</button>}
               <button className="header-action-button" onClick={() => setRead(selected, !selected.isRead)} type="button">
                 {selected.isRead ? "Mark unread" : "Mark read"}
               </button>
-              <button className="header-action-button danger" onClick={() => removeNotification(selected)} type="button">Delete</button>
+              {!selected.alertKey && <button className="header-action-button danger" onClick={() => removeNotification(selected)} type="button">Delete</button>}
             </div>
           </aside>
         </div>

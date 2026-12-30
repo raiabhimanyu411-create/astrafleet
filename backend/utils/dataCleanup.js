@@ -233,6 +233,13 @@ async function applyPlan(conn, plan, { actor, now, everything }) {
     if (table === "users") for (const part of chunks([...gone.get("users")])) await conn.query("UPDATE user_sessions SET logout_at=? WHERE user_id IN (?) AND logout_at IS NULL", [now, part]);
     for (const part of chunks([...(gone.get(table) || [])])) await conn.query(`DELETE FROM ${q(table)} WHERE id IN (?)`, [part]);
   }
+  // The Alerts page writes its own rows again from what is left; the names of deleted records must not stay under "Closed".
+  if (columns.has("office_alerts")) {
+    await conn.query(`DELETE FROM office_alerts WHERE ${everything ? "1=1" : "type='Money' OR alert_key='missed-jobs'"}`);
+    for (const [table, column] of [["trips", "trip_id"], ["vehicles", "vehicle_id"], ["trailers", "trailer_id"], ["drivers", "driver_id"]]) {
+      for (const part of chunks([...gone.get(table)])) await conn.query(`DELETE FROM office_alerts WHERE ${q(column)} IN (?)`, [part]);
+    }
+  }
   for (const id of assets.vehicles) await releaseVehicle(conn, id, 0);
   for (const id of assets.trailers) await releaseTrailer(conn, id, 0);
   for (const id of onTheRoad) {
