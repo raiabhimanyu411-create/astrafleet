@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getRealtimeSocket } from "../../api/realtime";
@@ -29,32 +30,32 @@ const overviewStatRoutes = {
 const kpiLabels = ["Active trips", "Delayed deliveries", "Available vehicles", "Profit / loss"];
 
 const metricDisplayLabels = {
-  "Total bookings / jobs": "Total jobs",
-  "Active trips": "On the road",
-  "Available vehicles": "Trucks free",
+  "Total bookings / jobs": "Total Jobs",
+  "Active trips": "On the Road",
+  "Available vehicles": "Trucks Free",
   "Delayed deliveries": "Delayed",
   "Pending trips": "Pending",
   "Completed trips": "Completed",
   "Cancelled trips": "Cancelled",
-  "Available drivers": "Drivers free",
-  "Today's revenue": "Revenue today",
-  "Pending invoices": "Unpaid invoices",
-  "Fuel expense": "Fuel spend"
+  "Available drivers": "Drivers Free",
+  "Today's revenue": "Revenue Today",
+  "Pending invoices": "Unpaid Invoices",
+  "Fuel expense": "Fuel Spend"
 };
 
 // Short card subtitles; the full backend description stays in the tooltip.
 const kpiHints = {
-  "Active trips": "Loading or on the road",
-  "Delayed deliveries": "Behind schedule",
-  "Available vehicles": "Free and road-legal",
-  "Profit / loss": "Money in minus costs, no VAT"
+  "Active trips": "Loading or on the Road",
+  "Delayed deliveries": "Behind Schedule",
+  "Available vehicles": "Free and Road-Legal",
+  "Profit / loss": "Money In Minus Costs, No VAT"
 };
 
 // Shown instead of the hint when an exception card is at zero.
 const kpiAllClear = {
-  "Delayed deliveries": "All clear, no delays today",
-  "Pending invoices": "All invoices paid",
-  "Cancelled trips": "Nothing cancelled"
+  "Delayed deliveries": "All Clear, No Delays Today",
+  "Pending invoices": "All Invoices Paid",
+  "Cancelled trips": "Nothing Cancelled"
 };
 
 // Exceptions only draw colour when there is something to act on.
@@ -89,9 +90,9 @@ const ukHour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hou
 
 function greeting(date) {
   const hour = Number(ukHour.format(date));
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
+  if (hour < 12) return "Good Morning";
+  if (hour < 18) return "Good Afternoon";
+  return "Good Evening";
 }
 
 function isZero(value) {
@@ -100,7 +101,7 @@ function isZero(value) {
 
 // Same status always gets the same colour (see StatusChip); backend tone is only a fallback.
 function OvBadge({ tone = "neutral", children }) {
-  return <span className={`ov-badge ${statusTone(children, tone || "neutral")}`}>{children}</span>;
+  return <span className={`ov-badge ${statusTone(children, tone || "neutral")}`}>{asLabel(children)}</span>;
 }
 
 // "£7,650.00" → "£7,650"; pennies are kept when they are not zero.
@@ -126,14 +127,14 @@ function KpiCard({ item, label }) {
       aria-label={`${item.label}: ${item.value}. Open details`}
     >
       <span className="ov-kpi-top">
-        <span className="ov-kpi-label">{metricDisplayLabels[label] || item.label}</span>
+        <span className="ov-kpi-label">{asLabel(metricDisplayLabels[label] || item.label)}</span>
         <span className="ov-kpi-icon"><MetricIcon label={label} /></span>
       </span>
       <strong className="ov-kpi-value">{displayValue(item.value)}</strong>
       {hint && (
         <small className={`ov-kpi-hint${allClear ? " clear" : ""}`}>
           {allClear && <span aria-hidden="true">✓ </span>}
-          {hint}
+          {asLabel(hint)}
         </small>
       )}
     </Link>
@@ -169,8 +170,8 @@ function DispatchAssets({ text }) {
     <span className="ov-assets">
       {parts.map((part, index) => (
         MISSING_PARTS.has(part.toLowerCase())
-          ? <span className="ov-missing" key={`${part}-${index}`}>{part}</span>
-          : <span key={`${part}-${index}`}>{part}</span>
+          ? <span className="ov-missing" key={`${part}-${index}`}>{asLabel(part)}</span>
+          : <span key={`${part}-${index}`}>{asLabel(part)}</span>
       ))}
     </span>
   );
@@ -197,12 +198,12 @@ function personalFirstName(name) {
   return firstNameOf(name);
 }
 
-function OvCard({ title, count, to, linkLabel = "View all", className = "", children }) {
+function OvCard({ title, count, to, linkLabel = "View All", className = "", children }) {
   return (
     <section className={`ov-card ${className}`}>
       <header className="ov-card-head">
         <h2>
-          {title}
+          {asLabel(title, 14)}
           {count !== undefined && <span className="ov-count">{count}</span>}
         </h2>
         {to && <Link className="ov-link" to={to}>{linkLabel}</Link>}
@@ -338,27 +339,27 @@ export function AdminPanel() {
       <div className="ov-page">
         <header className="ov-head">
           <div className="ov-head-text">
-            <p className="ov-head-date">{ukDateLabel.format(now)} · UK time</p>
+            <p className="ov-head-date">{ukDateLabel.format(now)} · UK Time</p>
             <h1>{greeting(now)}{firstName ? `, ${firstName}` : ""}</h1>
             <p className="ov-head-summary">{summaryParts.join(" · ")}</p>
           </div>
           <div className="ov-head-actions">
-            <button className="ov-sync" type="button" onClick={() => refetch(false)} title="Refresh now">
+            <button className="ov-sync" type="button" onClick={() => refetch(false)} title="Refresh Now">
               <span className="ov-live-dot" aria-hidden="true" />
               {lastSync ? `Updated ${ukTimeLabel.format(lastSync)}` : "Connecting…"}
             </button>
             <label className="ov-role-view">
-              <span>Role view</span>
+              <span>Role View</span>
               <select value="" aria-label="See the dashboard a role gets" onChange={(event) => { if (event.target.value) navigate(event.target.value === "owner" ? "/admin/home" : `/admin/home?view=${event.target.value}`); }}>
-                <option value="">Choose a role…</option>
-                {ROLE_VIEWS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                <option value="">Choose a Role…</option>
+                {ROLE_VIEWS.map(([key, label]) => <option key={key} value={key}>{asLabel(label)}</option>)}
               </select>
             </label>
-            <Link className="ov-btn" to="/admin/tracking">Live map</Link>
+            <Link className="ov-btn" to="/admin/tracking">Live Map</Link>
             <Link className="ov-btn" to="/admin/trips">Dispatch</Link>
             <Link className="ov-btn primary" to="/admin/jobs/new">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-              New job
+              New Job
             </Link>
           </div>
         </header>
@@ -373,7 +374,7 @@ export function AdminPanel() {
 
         <div className="ov-grid">
           <div className="ov-col">
-            <OvCard title="Needs attention" count={alerts.length} to="/admin/alerts">
+            <OvCard title="Needs Attention" count={alerts.length} to="/admin/alerts">
               {firstLoad ? <CardSkeleton /> : alerts.length ? (
                 <>
                   <ul className="ov-attention-list">
@@ -381,7 +382,7 @@ export function AdminPanel() {
                       <li className={`ov-attention-item ${alert.tone || "warning"}`} key={`${alert.title}-${index}`}>
                         <span className="ov-attention-icon"><AttentionIcon tone={alert.tone} /></span>
                         <div className="ov-attention-text">
-                          <strong>{alert.title}</strong>
+                          <strong>{asLabel(alert.title, 14)}</strong>
                           <p title={alert.description}>{alert.description}</p>
                         </div>
                         <Link className="ov-row-action" to={alert.to || "/admin/alerts"}>Review</Link>
@@ -389,7 +390,7 @@ export function AdminPanel() {
                     ))}
                   </ul>
                   {alerts.length > 5 && (
-                    <Link className="ov-more" to="/admin/alerts">+{alerts.length - 5} more</Link>
+                    <Link className="ov-more" to="/admin/alerts">+{alerts.length - 5} More</Link>
                   )}
                 </>
               ) : (
@@ -402,7 +403,7 @@ export function AdminPanel() {
                 <div className="ov-table-shell">
                   <table className="ov-table ov-dispatch-table">
                     <thead>
-                      <tr><th>Route</th><th>Vehicle · trailer · driver</th><th>Date</th><th>Status</th></tr>
+                      <tr><th>Route</th><th>Vehicle · Trailer · Driver</th><th>Date</th><th>Status</th></tr>
                     </thead>
                     <tbody>
                       {tripPlans.slice(0, 5).map((trip) => (
@@ -424,11 +425,11 @@ export function AdminPanel() {
             <section className="ov-card">
               <header className="ov-card-head">
                 <div>
-                  <h2>Last {chartMonths.length} months</h2>
+                  <h2>Last {chartMonths.length} Months</h2>
                   <p className="ov-card-sub">
                     {chartView === "jobs"
-                      ? `${yearJobs} ${yearJobs === 1 ? "job" : "jobs"} booked`
-                      : `${formatGbp(yearInvoiced)} invoiced`}
+                      ? `${yearJobs} ${yearJobs === 1 ? "Job" : "Jobs"} Booked`
+                      : `${formatGbp(yearInvoiced)} Invoiced`}
                   </p>
                 </div>
                 <div className="ov-segment" role="tablist" aria-label="Chart">
@@ -440,14 +441,14 @@ export function AdminPanel() {
                 <>
                   <div className="ov-legend">
                     <span><i style={{ background: STATUS_COLORS.success }} />Completed</span>
-                    <span><i style={{ background: STATUS_COLORS.neutral }} />Open or cancelled</span>
+                    <span><i style={{ background: STATUS_COLORS.neutral }} />Open or Cancelled</span>
                   </div>
                   <ColumnChart
                     data={trendJobs}
                     height={200}
                     series={[
                       { key: "completed", label: "Completed", color: STATUS_COLORS.success },
-                      { key: "open", label: "Open or cancelled", color: STATUS_COLORS.neutral }
+                      { key: "open", label: "Open or Cancelled", color: STATUS_COLORS.neutral }
                     ]}
                     formatAxis={(v) => (Number.isInteger(v) ? String(v) : "")}
                     ariaLabel={`Jobs per month for the last ${chartMonths.length} months, completed and open or cancelled`}
@@ -467,14 +468,14 @@ export function AdminPanel() {
           </div>
 
           <div className="ov-col">
-            <OvCard title="Fleet" count={summary?.total ?? trackingBoard.length} to="/admin/tracking" linkLabel="Live map" className="ov-fleet-card">
+            <OvCard title="Fleet" count={summary?.total ?? trackingBoard.length} to="/admin/tracking" linkLabel="Live Map" className="ov-fleet-card">
               <StatusMeter
                 parts={[
                   { label: "Available", value: fleetCounts.available, color: STATUS_COLORS.success },
-                  { label: "On the road", value: fleetCounts.onRoad, color: STATUS_COLORS.info },
+                  { label: "On the Road", value: fleetCounts.onRoad, color: STATUS_COLORS.info },
                   { label: "Booked", value: fleetCounts.booked, color: STATUS_COLORS.neutral },
-                  { label: "Off road", value: fleetCounts.offRoad, color: STATUS_COLORS.danger },
-                  ...(fleetCounts.notLegal ? [{ label: "Not road-legal", value: fleetCounts.notLegal, color: STATUS_COLORS.warning }] : [])
+                  { label: "Off Road", value: fleetCounts.offRoad, color: STATUS_COLORS.danger },
+                  ...(fleetCounts.notLegal ? [{ label: "Not Road-Legal", value: fleetCounts.notLegal, color: STATUS_COLORS.warning }] : [])
                 ]}
               />
               <FleetMap points={fleetMap} />
@@ -483,7 +484,7 @@ export function AdminPanel() {
                   <li key={truck.truck}>
                     <span className="ov-plate">{truck.truck}</span>
                     <span className="ov-truck-driver">
-                      <span className={truck.driver === "Unassigned" ? "ov-faint" : ""}>{truck.driver === "Unassigned" ? "No driver" : truck.driver}</span>
+                      <span className={truck.driver === "Unassigned" ? "ov-faint" : ""}>{truck.driver === "Unassigned" ? "No Driver" : truck.driver}</span>
                       {truck.location && truck.location !== "No ping" && <small title={truck.location}>{truck.location}</small>}
                     </span>
                     <OvBadge tone={truck.tone}>{truck.status}</OvBadge>
@@ -492,7 +493,7 @@ export function AdminPanel() {
               </ul>
             </OvCard>
 
-            <OvCard title="Unpaid invoices" count={invoices.length} to="/admin/finance">
+            <OvCard title="Unpaid Invoices" count={invoices.length} to="/admin/finance">
               {invoices.length ? (
                 <ul className="ov-list">
                   {invoices.slice(0, 4).map((invoice) => (
@@ -519,7 +520,7 @@ export function AdminPanel() {
             </OvCard>
 
             {pendingEmployees.length > 0 && (
-              <OvCard title="Employee approvals" count={pendingEmployees.length} to="/admin/employees" linkLabel="Manage">
+              <OvCard title="Employee Approvals" count={pendingEmployees.length} to="/admin/employees" linkLabel="Manage">
                 <ul className="ov-list">
                   {pendingEmployees.slice(0, 4).map((employee) => (
                     <li key={employee.id}>
@@ -527,7 +528,7 @@ export function AdminPanel() {
                         <strong>{employee.name}</strong>
                         <small>{employee.department || employee.email}</small>
                       </div>
-                      <OvBadge tone="warning">Pending review</OvBadge>
+                      <OvBadge tone="warning">Pending Review</OvBadge>
                     </li>
                   ))}
                 </ul>

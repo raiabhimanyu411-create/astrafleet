@@ -1,3 +1,4 @@
+import { asLabel } from "../utils/titleCase";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
@@ -115,7 +116,7 @@ export function NotificationCenter({
   }
 
   async function removeNotification(item) {
-    if (!(await confirmDialog({ title: "Delete this notification?", message: `"${item.title}" will be removed from your inbox.`, confirmLabel: "Delete", tone: "danger" }))) return;
+    if (!(await confirmDialog({ title: "Delete This Notification?", message: `"${item.title}" will be removed from your inbox.`, confirmLabel: "Delete", tone: "danger" }))) return;
     return runAction(item, "delete", () => api.delete(`${fetchUrl}/${encodeURIComponent(item.id)}`));
   }
 
@@ -152,13 +153,13 @@ export function NotificationCenter({
         <div className="notification-inbox-top">
           <div>
             <span className="card-label">{eyebrow}</span>
-            <h2>{title}</h2>
+            <h2>{asLabel(title, 14)}</h2>
             <p>Problems from the Alerts page, and news from drivers and the team.</p>
           </div>
           <div className="notification-center-actions">
-            <StatusPill tone={data.count > 0 ? "warning" : "success"}>{data.count} unread</StatusPill>
+            <StatusPill tone={data.count > 0 ? "warning" : "success"}>{data.count} Unread</StatusPill>
             <button className="header-action-button" disabled={!counts.unread || busyId === "read-all"} onClick={markAllRead} type="button">
-              {busyId === "read-all" ? "Updating…" : "Mark all read"}
+              {busyId === "read-all" ? "Updating…" : "Mark All Read"}
             </button>
             <button className="header-action-button" onClick={() => load(false)} type="button">Refresh</button>
           </div>
@@ -174,7 +175,7 @@ export function NotificationCenter({
             ["danger", "Urgent"]
           ].map(([key, label]) => (
             <button className={`notification-filter-btn${filter === key ? " active" : ""}`} key={key} onClick={() => setFilter(key)} type="button">
-              {label}<span>{counts[key]}</span>
+              {asLabel(label)}<span>{counts[key]}</span>
             </button>
           ))}
         </div>
@@ -197,7 +198,7 @@ export function NotificationCenter({
                       <span>{item.source || toneLabel[item.type] || "Notification"}</span>
                       <span>{formatNotificationDate(item.createdAt)}</span>
                     </span>
-                    <strong>{item.title}</strong>
+                    <strong>{asLabel(item.title, 14)}</strong>
                     <span className="notification-body-preview">{item.body}{item.handledBy ? ` ${item.handledBy} is on it.` : ""}</span>
                   </span>
                 </button>
@@ -206,12 +207,12 @@ export function NotificationCenter({
                   <StatusPill tone={item.isRead ? "neutral" : tonePill[item.type] || "neutral"}>
                     {item.isRead ? "Read" : toneLabel[item.type] || "New"}
                   </StatusPill>
-                  <button className={`notification-icon-action${item.isPriority ? " active" : ""}`} title={item.isPriority ? "Remove priority" : "Mark priority"} onClick={() => togglePriority(item)} type="button">★</button>
+                  <button className={`notification-icon-action${item.isPriority ? " active" : ""}`} title={item.isPriority ? "Remove Priority" : "Mark Priority"} onClick={() => togglePriority(item)} type="button">★</button>
                   <button className="notification-text-action" onClick={() => setRead(item, !item.isRead)} type="button">
-                    {item.isRead ? "Mark unread" : "Mark read"}
+                    {item.isRead ? "Mark Unread" : "Mark Read"}
                   </button>
                   <button className="notification-text-action" onClick={() => viewDetails(item)} type="button">Details</button>
-                  {!item.alertKey && <button className="notification-icon-action danger" title="Delete notification" onClick={() => removeNotification(item)} type="button">×</button>}
+                  {!item.alertKey && <button className="notification-icon-action danger" title="Delete Notification" onClick={() => removeNotification(item)} type="button">×</button>}
                 </div>
               </article>
             ))}
@@ -225,8 +226,8 @@ export function NotificationCenter({
             <div className={`notification-detail-accent ${selected.type || "info"}`} />
             <div className="notification-detail-head">
               <div>
-                <span className="card-label">{selected.source || "Admin notification"}</span>
-                <h2>{selected.title}</h2>
+                <span className="card-label">{selected.source || "Admin Notification"}</span>
+                <h2>{asLabel(selected.title, 14)}</h2>
               </div>
               <button className="notification-detail-close" aria-label="Close details" onClick={() => setSelected(null)} type="button">×</button>
             </div>
@@ -239,17 +240,17 @@ export function NotificationCenter({
               <p className="notification-detail-message">{selected.body}</p>
               <dl className="notification-detail-meta">
                 <div><dt>Received</dt><dd>{formatNotificationDate(selected.createdAt)}</dd></div>
-                {selected.handledBy && <div><dt>On it</dt><dd>{selected.handledBy}</dd></div>}
+                {selected.handledBy && <div><dt>On It</dt><dd>{selected.handledBy}</dd></div>}
               </dl>
             </div>
             <div className="notification-detail-actions">
               {selected.link && <button className="af-submit-btn" onClick={() => openLinkedRecord(selected)} type="button">Open</button>}
               <button className={`header-action-button${selected.isPriority ? " active" : ""}`} onClick={() => togglePriority(selected)} type="button">
-                {selected.isPriority ? "Remove priority" : "Mark priority"}
+                {selected.isPriority ? "Remove Priority" : "Mark Priority"}
               </button>
-              {selected.alertKey && !selected.acknowledged && <button className="header-action-button" onClick={() => acknowledge(selected)} type="button">I&apos;m on it</button>}
+              {selected.alertKey && !selected.acknowledged && <button className="header-action-button" onClick={() => acknowledge(selected)} type="button">I'm on It</button>}
               <button className="header-action-button" onClick={() => setRead(selected, !selected.isRead)} type="button">
-                {selected.isRead ? "Mark unread" : "Mark read"}
+                {selected.isRead ? "Mark Unread" : "Mark Read"}
               </button>
               {!selected.alertKey && <button className="header-action-button danger" onClick={() => removeNotification(selected)} type="button">Delete</button>}
             </div>

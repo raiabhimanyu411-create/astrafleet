@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -32,23 +33,23 @@ import { formDialog } from "../../components/AppDialog";
 import { apiErrorMessage } from "../../utils/apiError";
 
 const WALKAROUND_CHECKS = [
-  { key: "tyres",       label: "Tyres – pressure and condition" },
-  { key: "lights",      label: "Lights and indicators" },
-  { key: "brakes",      label: "Brakes – service and parking" },
-  { key: "mirrors",     label: "Mirrors and windscreen" },
-  { key: "fluids",      label: "Oil, coolant, and fluid levels" },
-  { key: "coupling",    label: "Coupling and trailer security" },
-  { key: "load",        label: "Load security and weight" },
-  { key: "docs",        label: "Driver docs and vehicle paperwork" },
-  { key: "bodywork",    label: "Bodywork and chassis" },
-  { key: "horn",        label: "Horn and warning devices" },
-  { key: "wipers",      label: "Wipers and washers" },
-  { key: "speedometer", label: "Speedometer and instruments" },
+  { key: "tyres",       label: "Tyres – Pressure and Condition" },
+  { key: "lights",      label: "Lights and Indicators" },
+  { key: "brakes",      label: "Brakes – Service and Parking" },
+  { key: "mirrors",     label: "Mirrors and Windscreen" },
+  { key: "fluids",      label: "Oil, Coolant, and Fluid Levels" },
+  { key: "coupling",    label: "Coupling and Trailer Security" },
+  { key: "load",        label: "Load Security and Weight" },
+  { key: "docs",        label: "Driver Docs and Vehicle Paperwork" },
+  { key: "bodywork",    label: "Bodywork and Chassis" },
+  { key: "horn",        label: "Horn and Warning Devices" },
+  { key: "wipers",      label: "Wipers and Washers" },
+  { key: "speedometer", label: "Speedometer and Instruments" },
 ];
 
 const driverMenu = [
   { href: "#overview",   label: "Overview" },
-  { href: "#live",       label: "Live work" },
+  { href: "#live",       label: "Live Work" },
   { href: "#notifications", label: "Notifications" },
   { href: "#pod",        label: "POD" },
   { href: "#reports",    label: "Reports" },
@@ -57,7 +58,7 @@ const driverMenu = [
 ];
 
 const driverWorkspaces = [
-  { key: "live", label: "Live work", detail: "Jobs + status + route" },
+  { key: "live", label: "Live Work", detail: "Jobs + status + route" },
   { key: "pod", label: "POD + Shift", detail: "Proof and shift" },
   { key: "reports", label: "Reports", detail: "Expense or defect" },
   { key: "history", label: "History", detail: "Past activity" },
@@ -87,7 +88,7 @@ const STOP_STATUS_TONE = {
 
 const emptyPod     = { signatureData: "", photoData: "", deliveryNotes: "" };
 const emptyExpense = { expenseType: "fuel", amount: "", fuelLitres: "", notes: "", receiptData: "" };
-const emptyDefect  = { defectType: "Vehicle defect", severity: "medium", description: "" };
+const emptyDefect  = { defectType: "Vehicle Defect", severity: "medium", description: "" };
 
 function readFileAsDataUrl(file, setter) {
   if (!file) return;
@@ -211,7 +212,7 @@ function SignatureCanvas({ onCapture }) {
         onTouchMove={draw}
         onTouchEnd={endDraw}
       />
-      <button type="button" className="header-action-button" onClick={clearCanvas}>Clear signature</button>
+      <button type="button" className="header-action-button" onClick={clearCanvas}>Clear Signature</button>
     </div>
   );
 }
@@ -233,7 +234,7 @@ function JobButton({ job, active, onClick }) {
 function Detail({ label, value }) {
   return (
     <div>
-      <span>{label}</span>
+      <span>{asLabel(label)}</span>
       <strong>{value || "—"}</strong>
     </div>
   );
@@ -243,7 +244,7 @@ function TimelineStep({ active, done, label }) {
   return (
     <div className={`driver-step ${active ? "active" : ""} ${done ? "done" : ""}`}>
       <span />
-      <p>{label}</p>
+      <p>{asLabel(label)}</p>
     </div>
   );
 }
@@ -523,23 +524,23 @@ export function DriverPanel() {
     if (status === "failed_delivery") {
       // Big tap targets instead of typing in the cab; notes only needed for "Other".
       const values = await formDialog({
-        title: "Why could you not deliver?",
-        confirmLabel: "Report failed delivery",
+        title: "Why Could You Not Deliver?",
+        confirmLabel: "Report Failed Delivery",
         tone: "danger",
         fields: [
           {
             name: "reason", label: "Reason", type: "choice", required: true,
             options: [
-              { value: "Nobody to receive the goods / site closed", label: "Nobody to receive / site closed" },
-              { value: "Wrong or incomplete address", label: "Wrong or incomplete address" },
-              { value: "Goods refused or damaged", label: "Goods refused or damaged" },
-              { value: "No access / missed booking slot", label: "No access / missed booking slot" },
-              { value: "Vehicle problem", label: "Vehicle problem" },
+              { value: "Nobody to receive the goods / site closed", label: "Nobody to Receive / Site Closed" },
+              { value: "Wrong or incomplete address", label: "Wrong or Incomplete Address" },
+              { value: "Goods refused or damaged", label: "Goods Refused or Damaged" },
+              { value: "No access / missed booking slot", label: "No Access / Missed Booking Slot" },
+              { value: "Vehicle problem", label: "Vehicle Problem" },
               { value: "Other", label: "Other" }
             ]
           },
           {
-            name: "notes", label: "Notes for the office", type: "textarea", placeholder: "Optional, unless you picked Other",
+            name: "notes", label: "Notes for the Office", type: "textarea", placeholder: "Optional, unless you picked Other",
             validate: (value, all) => (all.reason === "Other" && !value.trim() ? "Tell the office what happened." : "")
           }
         ]
@@ -703,11 +704,11 @@ export function DriverPanel() {
     if (!selectedJob || ["delivered", "failed_delivery", "declined"].includes(selectedJob.status)) return null;
     const job = selectedJob.code || "";
     if (!data?.shift) {
-      return { label: "Start shift", hint: "Start your shift and do the walkaround check before the job.", onClick: () => setActiveSection("pod") };
+      return { label: "Start Shift", hint: "Start your shift and do the walkaround check before the job.", onClick: () => setActiveSection("pod") };
     }
     if (selectedJob.status === "arrived_drop") {
       if (pendingDeliveryStops.length > 0) {
-        return { label: "Complete delivery stops", hint: `${pendingDeliveryStops.length} stop(s) still open on ${job || "this job"}.`, onClick: () => document.getElementById("live")?.scrollIntoView({ behavior: "smooth" }) };
+        return { label: "Complete Delivery Stops", hint: `${pendingDeliveryStops.length} stop(s) still open on ${job || "this job"}.`, onClick: () => document.getElementById("live")?.scrollIntoView({ behavior: "smooth" }) };
       }
       return { label: "Submit POD", hint: "Get a signature or photo to finish the job.", onClick: () => setActiveSection("pod") };
     }
@@ -723,12 +724,12 @@ export function DriverPanel() {
 
   return (
     <PanelLayout
-      badge={data?.header?.badge || "Driver panel"}
-      title={driverFirstName ? `Welcome, ${driverFirstName}` : (data?.header?.title || "Driver workspace")}
+      badge={data?.header?.badge || "Driver Panel"}
+      title={driverFirstName ? `Welcome, ${driverFirstName}` : (data?.header?.title || "Driver Workspace")}
       description="Your jobs, proof of delivery, shifts and reports."
       highlights={[]}
       menu={driverPanelMenu}
-      roleLabel="Driver workspace"
+      roleLabel="Driver Workspace"
       scopeNote={null}
       account={{ name: driverName, role: "Driver", onLogout: handleLogout }}
       className="driver-panel-shell"
@@ -757,7 +758,7 @@ export function DriverPanel() {
             }}
             type="button"
           >
-            <span className="card-label">New admin message</span>
+            <span className="card-label">New Admin Message</span>
             <strong>{messageAlert.senderName || "Dispatch"}</strong>
             <p>{messageAlert.body}</p>
           </button>
@@ -775,11 +776,11 @@ export function DriverPanel() {
       {/* ── Document expiry warnings ── */}
       {(data?.docWarnings || []).length > 0 && (
         <div className="doc-expiry-banner">
-          <strong>Document expiry alert</strong>
+          <strong>Document Expiry Alert</strong>
           <div className="doc-expiry-list">
             {data.docWarnings.map(w => (
               <span key={w.label} className={`doc-expiry-chip ${w.tone}`}>
-                {w.label}: {w.days < 0 ? "EXPIRED" : `${w.days}d left`} ({w.expiry})
+                {asLabel(w.label)}: {w.days < 0 ? "EXPIRED" : `${w.days}d Left`} ({w.expiry})
               </span>
             ))}
           </div>
@@ -789,7 +790,7 @@ export function DriverPanel() {
       {notice && (
         <div className={`state-card ${noticeError ? "error" : "driver-notice"}${gpsBlocked ? " driver-gps-card" : ""}`} aria-live="polite">
           <span className={`state-dot ${noticeError ? "error" : "success"}`} />
-          <div><strong>{noticeError ? "Action needed" : "Driver update"}</strong><p>{notice}</p></div>
+          <div><strong>{noticeError ? "Action Needed" : "Driver Update"}</strong><p>{notice}</p></div>
           {gpsBlocked && (
             <button className="header-action-button" disabled={busy === "gps"} onClick={handleRetryGps} type="button">
               {busy === "gps" ? "Checking..." : "Retry GPS"}
@@ -807,7 +808,7 @@ export function DriverPanel() {
             onClick={() => selectSection(item.key)}
             type="button"
           >
-            <strong>{item.label}</strong>
+            <strong>{asLabel(item.label)}</strong>
             <span>{item.detail}</span>
           </button>
         ))}
@@ -818,8 +819,8 @@ export function DriverPanel() {
           fetchUrl="/api/drivers/me/notifications"
           paramKey="userId"
           paramValue={userId}
-          title="Driver notification inbox"
-          eyebrow="Driver alerts"
+          title="Driver Notification Inbox"
+          eyebrow="Driver Alerts"
           emptyBody="No driver jobs, POD reminders, or shift alerts need attention right now."
         />
       )}
@@ -836,12 +837,12 @@ export function DriverPanel() {
             <article>
               <span className="card-label">Driver</span>
               <strong>{data?.driver?.name || "—"}</strong>
-              <p>{data?.driver?.employeeCode || "No employee code"} · {data?.driver?.homeDepot || "Depot not set"}</p>
+              <p>{data?.driver?.employeeCode || "No Employee Code"} · {data?.driver?.homeDepot || "Depot Not Set"}</p>
             </article>
             <article>
               <span className="card-label">Contact</span>
               <strong>{data?.driver?.phone || "—"}</strong>
-              <p>{data?.driver?.email || "Email not linked"}</p>
+              <p>{data?.driver?.email || "Email Not Linked"}</p>
             </article>
             <article>
               <span className="card-label">Readiness</span>
@@ -849,20 +850,20 @@ export function DriverPanel() {
             </article>
             <article>
               <span className="card-label">Queue</span>
-              <strong>{incompleteJobs.length} open</strong>
-              <p>{completedJobs.length} completed or closed</p>
+              <strong>{incompleteJobs.length} Open</strong>
+              <p>{completedJobs.length} Completed or Closed</p>
             </article>
           </section>
 
           {/* ── Break / rest timer ── */}
           <section className="break-timer-bar">
             <div className="break-timer-info">
-              <span className="card-label">Break / rest timer</span>
+              <span className="card-label">Break / Rest Timer</span>
               <strong className={`break-timer-display ${breakActive ? "running" : ""}`}>
                 {fmtTimer(breakSeconds)}
               </strong>
               {breakActive && breakSeconds >= 2700 && (
-                <span className="break-timer-badge success">45 min target reached</span>
+                <span className="break-timer-badge success">45 min Target Reached</span>
               )}
             </div>
             <div className="driver-action-row" style={{ marginTop: 0 }}>
@@ -872,7 +873,7 @@ export function DriverPanel() {
                 disabled={breakActive}
                 onClick={startBreak}
               >
-                Start break
+                Start Break
               </button>
               <button
                 className="header-action-button danger"
@@ -880,7 +881,7 @@ export function DriverPanel() {
                 disabled={!breakActive}
                 onClick={endBreak}
               >
-                End break
+                End Break
               </button>
             </div>
           </section>
@@ -891,7 +892,7 @@ export function DriverPanel() {
       {activeSection === "live" && nextStep && (
         <section className="driver-next-step" aria-label="Next step">
           <div>
-            <span className="card-label">Next step{selectedJob?.code ? ` · ${selectedJob.code}` : ""}</span>
+            <span className="card-label">Next Step{selectedJob?.code ? ` · ${selectedJob.code}` : ""}</span>
             <p>{nextStep.hint}</p>
           </div>
           <button className="driver-next-step-button" type="button" disabled={Boolean(busy)} onClick={nextStep.onClick}>
@@ -904,10 +905,10 @@ export function DriverPanel() {
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Today&apos;s duties</span>
-              <h2>Assigned jobs</h2>
+              <span className="card-label">Today's Duties</span>
+              <h2>Assigned Jobs</h2>
             </div>
-            <StatusPill tone={data?.shift ? "success" : "warning"}>{data?.shift ? "Shift active" : "Off shift"}</StatusPill>
+            <StatusPill tone={data?.shift ? "success" : "warning"}>{data?.shift ? "Shift Active" : "Off Shift"}</StatusPill>
           </div>
           <div className="driver-job-tabs" role="group" aria-label="Job filters">
             <button className={jobFilter === "open" ? "active" : ""} aria-pressed={jobFilter === "open"} onClick={() => setJobFilter("open")} type="button">Open ({incompleteJobs.length})</button>
@@ -930,8 +931,8 @@ export function DriverPanel() {
         <article className="content-card trip-spotlight">
           <div className="section-head">
             <div>
-              <span className="card-label">Selected job</span>
-              <h2>{selectedJob?.code || "No job selected"}</h2>
+              <span className="card-label">Selected Job</span>
+              <h2>{selectedJob?.code || "No Job Selected"}</h2>
             </div>
             {selectedJob && <StatusPill tone={selectedJob.statusTone}>{selectedJob.statusLabel}</StatusPill>}
           </div>
@@ -963,7 +964,7 @@ export function DriverPanel() {
                   return (
                     <div className={`driver-route-point ${point.type || ""} ${point.status || "pending"}`} key={point.id || point.label}>
                       <div className="driver-route-point-head">
-                        <span className="card-label">{point.label}</span>
+                        <span className="card-label">{asLabel(point.label)}</span>
                         <StatusPill tone={STOP_STATUS_TONE[point.status] || "neutral"}>{point.statusLabel || point.status || "Pending"}</StatusPill>
                       </div>
                       <strong>{point.address}</strong>
@@ -991,7 +992,7 @@ export function DriverPanel() {
                             onClick={() => handlePrimaryDropStatus(point, "completed")}
                             type="button"
                           >
-                            {busy === "primary-drop-completed" ? "Updating..." : "Complete drop 1"}
+                            {busy === "primary-drop-completed" ? "Updating..." : "Complete Drop 1"}
                           </button>
                         </div>
                       )}
@@ -1029,7 +1030,7 @@ export function DriverPanel() {
                 <Detail label="Load ID"      value={selectedJob.loadId} />
                 <Detail label="Vehicle"      value={selectedJob.vehicle} />
                 <Detail label="Trailer" value={selectedJob.trailer} />
-                <Detail label="Load detail"  value={selectedJob.load.description} />
+                <Detail label="Load Detail"  value={selectedJob.load.description} />
               </div>
 
               {/* ETA update */}
@@ -1058,8 +1059,8 @@ export function DriverPanel() {
                   onChange={e => setOdometer(o => ({ ...o, type: e.target.value }))}
                   style={{ width: "auto" }}
                 >
-                  <option value="start">Trip start</option>
-                  <option value="end">Trip end</option>
+                  <option value="start">Trip Start</option>
+                  <option value="end">Trip End</option>
                 </select>
                 <input
                   className="af-input"
@@ -1077,7 +1078,7 @@ export function DriverPanel() {
               </form>
 
               <div className="driver-action-row">
-                <a className="af-submit-btn driver-nav-link" href={selectedJob.route.navigationUrl} rel="noreferrer" target="_blank">Open navigation</a>
+                <a className="af-submit-btn driver-nav-link" href={selectedJob.route.navigationUrl} rel="noreferrer" target="_blank">Open Navigation</a>
                 {pendingDeliveryStops.length === 0 && selectedJob.status === "arrived_drop" && selectedJob.podStatus !== "verified" && (
                   <button className="header-action-button" type="button" onClick={() => setActiveSection("pod")}>
                     Submit POD
@@ -1093,10 +1094,10 @@ export function DriverPanel() {
       {activeSection === "live" && <section className="content-card" id="status" style={{ marginBottom: 16 }}>
         <div className="section-head">
           <div>
-            <span className="card-label">Job status update</span>
-            <h2>Update where you are on this job</h2>
+            <span className="card-label">Job Status Update</span>
+            <h2>Update Where You Are on This Job</h2>
           </div>
-          <StatusPill tone="neutral">Office sees it live</StatusPill>
+          <StatusPill tone="neutral">Office Sees It Live</StatusPill>
         </div>
         {(
           <>
@@ -1145,8 +1146,8 @@ export function DriverPanel() {
           <form className="reschedule-form" onSubmit={handleRescheduleSubmit}>
             <div className="section-head" style={{ marginBottom: 10 }}>
               <div>
-                <span className="card-label">Reschedule delivery</span>
-                <h3>Set new delivery date</h3>
+                <span className="card-label">Reschedule Delivery</span>
+                <h3>Set New Delivery Date</h3>
               </div>
             </div>
             <div className="af-grid-2">
@@ -1161,7 +1162,7 @@ export function DriverPanel() {
                 />
               </label>
               <label className="af-field">
-                <span className="af-label">Reschedule reason</span>
+                <span className="af-label">Reschedule Reason</span>
                 <input
                   className="af-input"
                   value={reschedule.reason}
@@ -1172,7 +1173,7 @@ export function DriverPanel() {
             </div>
             <div className="driver-action-row">
               <button className="af-submit-btn" type="submit" disabled={!reschedule.date || busy === "reschedule"}>
-                {busy === "reschedule" ? "Rescheduling..." : "Confirm reschedule"}
+                {busy === "reschedule" ? "Rescheduling..." : "Confirm Reschedule"}
               </button>
               <button
                 type="button"
@@ -1191,11 +1192,11 @@ export function DriverPanel() {
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Proof of delivery</span>
-              <h2>Signature, photo, notes</h2>
+              <span className="card-label">Proof of Delivery</span>
+              <h2>Signature, Photo, Notes</h2>
             </div>
             <StatusPill tone={selectedJob?.podStatus === "verified" ? "success" : "warning"}>
-              POD: {selectedJob?.podStatus || "pending"}
+              POD: {asLabel(selectedJob?.podStatus || "pending")}
             </StatusPill>
           </div>
 
@@ -1203,14 +1204,14 @@ export function DriverPanel() {
             {/* Signature — canvas or file */}
             <div className="af-field">
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-                <label className="af-label" style={{ margin: 0 }}>Customer signature</label>
+                <label className="af-label" style={{ margin: 0 }}>Customer Signature</label>
                 <button
                   type="button"
                   className="header-action-button"
                   style={{ padding: "3px 10px", fontSize: "var(--fs-12)" }}
                   onClick={() => setUseSigPad(v => !v)}
                 >
-                  {useSigPad ? "Use file upload" : "Use signature pad"}
+                  {useSigPad ? "Use File Upload" : "Use Signature Pad"}
                 </button>
                 {pod.signatureData && (
                   <button
@@ -1219,7 +1220,7 @@ export function DriverPanel() {
                     style={{ padding: "3px 10px", fontSize: "var(--fs-12)" }}
                     onClick={() => setPod(p => ({ ...p, signatureData: "" }))}
                   >
-                    Clear signature
+                    Clear Signature
                   </button>
                 )}
               </div>
@@ -1239,14 +1240,14 @@ export function DriverPanel() {
 
             <div className="af-field">
               <div className="pod-field-head">
-                <label className="af-label">Delivery photo</label>
+                <label className="af-label">Delivery Photo</label>
                 {pod.photoData && (
                   <button
                     className="header-action-button danger"
                     type="button"
                     onClick={() => setPod(p => ({ ...p, photoData: "" }))}
                   >
-                    Delete photo
+                    Delete Photo
                   </button>
                 )}
               </div>
@@ -1260,7 +1261,7 @@ export function DriverPanel() {
             </div>
 
             <label className="af-field">
-              <span className="af-label">Delivery notes</span>
+              <span className="af-label">Delivery Notes</span>
               <textarea
                 className="af-input"
                 value={pod.deliveryNotes}
@@ -1271,14 +1272,14 @@ export function DriverPanel() {
 
             <div className="pod-preview-grid">
               <div>
-                <span className="card-label">Signature preview</span>
+                <span className="card-label">Signature Preview</span>
                 {pod.signatureData
                   ? <img alt="Signature preview" src={pod.signatureData} />
                   : <p>No signature captured.</p>}
               </div>
               <div>
                 <div className="pod-preview-head">
-                  <span className="card-label">Delivery photo preview</span>
+                  <span className="card-label">Delivery Photo Preview</span>
                   {pod.photoData && (
                     <button
                       className="header-action-button danger"
@@ -1310,13 +1311,13 @@ export function DriverPanel() {
           <div className="section-head">
             <div>
               <span className="card-label">Shift</span>
-              <h2>Start / end shift</h2>
+              <h2>Start / End Shift</h2>
             </div>
-            <StatusPill tone={data?.shift ? "success" : "neutral"}>{data?.shift?.startedAt || "Not started"}</StatusPill>
+            <StatusPill tone={data?.shift ? "success" : "neutral"}>{data?.shift?.startedAt || "Not Started"}</StatusPill>
           </div>
 
           <div className="driver-shift-panel">
-            <Detail label="Current state" value={data?.shift ? "Shift active" : "Off shift"} />
+            <Detail label="Current State" value={data?.shift ? "Shift Active" : "Off Shift"} />
             <Detail label="Started"       value={data?.shift?.startedAt} />
           </div>
 
@@ -1327,14 +1328,14 @@ export function DriverPanel() {
             placeholder="Optional shift note: vehicle checks, handover, delay reason..."
           />
           <div className="driver-action-row">
-            <button className="af-submit-btn"           disabled={Boolean(data?.shift) || Boolean(busy)} onClick={handleShiftStart} type="button">Start shift</button>
-            <button className="header-action-button danger" disabled={!data?.shift || Boolean(busy)}       onClick={handleShiftEnd}   type="button">End shift</button>
+            <button className="af-submit-btn"           disabled={Boolean(data?.shift) || Boolean(busy)} onClick={handleShiftStart} type="button">Start Shift</button>
+            <button className="header-action-button danger" disabled={!data?.shift || Boolean(busy)}       onClick={handleShiftEnd}   type="button">End Shift</button>
           </div>
 
           {/* Shift history */}
           {(data?.shiftHistory || []).length > 0 && (
             <div style={{ marginTop: 16 }}>
-              <span className="card-label">Recent shifts</span>
+              <span className="card-label">Recent Shifts</span>
               <div className="data-rows compact" style={{ marginTop: 8 }}>
                 {data.shiftHistory.map(s => (
                   <div className="data-row" key={s.id}>
@@ -1359,8 +1360,8 @@ export function DriverPanel() {
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Expense / fuel entry</span>
-              <h2>Record cost</h2>
+              <span className="card-label">Expense / Fuel Entry</span>
+              <h2>Record Cost</h2>
             </div>
           </div>
           <form className="af-form" onSubmit={handleExpenseSubmit}>
@@ -1374,27 +1375,27 @@ export function DriverPanel() {
                 <option value="other">Other</option>
               </select>
               {expense.expenseType === "fuel" ? (
-                <input className="af-input" type="number" min="0" step="0.01" value={expense.fuelLitres} onChange={e => setExpense(p => ({ ...p, fuelLitres: e.target.value }))} placeholder="Litres filled" required />
+                <input className="af-input" type="number" min="0" step="0.01" value={expense.fuelLitres} onChange={e => setExpense(p => ({ ...p, fuelLitres: e.target.value }))} placeholder="Litres Filled" required />
               ) : (
                 <input className="af-input" type="number" min="0" step="0.01" value={expense.amount} onChange={e => setExpense(p => ({ ...p, amount: e.target.value }))} placeholder="Amount GBP" required />
               )}
             </div>
             <input className="af-input" type="file" accept="image/*,.pdf" onChange={e => readFileAsDataUrl(e.target.files?.[0], value => setExpense(p => ({ ...p, receiptData: value })))} />
             <textarea className="af-input" value={expense.notes} onChange={e => setExpense(p => ({ ...p, notes: e.target.value }))} placeholder={expense.expenseType === "fuel" ? "Receipt ref, pump number, notes..." : "Receipt ref, notes..."} />
-            <button className="af-submit-btn" disabled={busy === "expense"} type="submit">{busy === "expense" ? "Saving..." : "Save expense"}</button>
+            <button className="af-submit-btn" disabled={busy === "expense"} type="submit">{busy === "expense" ? "Saving..." : "Save Expense"}</button>
           </form>
         </article>
 
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Vehicle defect report</span>
-              <h2>Report issue</h2>
+              <span className="card-label">Vehicle Defect Report</span>
+              <h2>Report Issue</h2>
             </div>
           </div>
           <form className="af-form" onSubmit={handleDefectSubmit}>
             <div className="af-grid-2">
-              <input className="af-input" value={defect.defectType} onChange={e => setDefect(p => ({ ...p, defectType: e.target.value }))} placeholder="Defect type" required />
+              <input className="af-input" value={defect.defectType} onChange={e => setDefect(p => ({ ...p, defectType: e.target.value }))} placeholder="Defect Type" required />
               <select className="af-select" value={defect.severity} onChange={e => setDefect(p => ({ ...p, severity: e.target.value }))}>
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
@@ -1403,7 +1404,7 @@ export function DriverPanel() {
               </select>
             </div>
             <textarea className="af-input" value={defect.description} onChange={e => setDefect(p => ({ ...p, description: e.target.value }))} placeholder="Describe the issue..." required />
-            <button className="af-submit-btn" disabled={busy === "defect"} type="submit">{busy === "defect" ? "Submitting..." : "Submit defect"}</button>
+            <button className="af-submit-btn" disabled={busy === "defect"} type="submit">{busy === "defect" ? "Submitting..." : "Submit Defect"}</button>
           </form>
         </article>
       </section>}
@@ -1413,16 +1414,16 @@ export function DriverPanel() {
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Recent expenses</span>
-              <h2>Submitted costs</h2>
+              <span className="card-label">Recent Expenses</span>
+              <h2>Submitted Costs</h2>
             </div>
-            <StatusPill tone="neutral">{data?.expenses?.length || 0} entries</StatusPill>
+            <StatusPill tone="neutral">{data?.expenses?.length || 0} Entries</StatusPill>
           </div>
           <div className="data-rows compact">
             {(data?.expenses || []).length ? data.expenses.map(item => (
               <div className="data-row" key={item.id}>
                 <div>
-                  <strong>{item.type}</strong>
+                  <strong>{asLabel(item.type)}</strong>
                   <p>{item.jobCode} · {item.note}</p>
                 </div>
                 <div>
@@ -1438,10 +1439,10 @@ export function DriverPanel() {
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Upcoming work</span>
-              <h2>Next assigned jobs</h2>
+              <span className="card-label">Upcoming Work</span>
+              <h2>Next Assigned Jobs</h2>
             </div>
-            <StatusPill tone="neutral">{data?.upcomingJobs?.length || 0} jobs</StatusPill>
+            <StatusPill tone="neutral">{data?.upcomingJobs?.length || 0} Jobs</StatusPill>
           </div>
           <div className="data-rows compact">
             {(data?.upcomingJobs || []).length ? data.upcomingJobs.slice(0, 5).map(job => (
@@ -1462,10 +1463,10 @@ export function DriverPanel() {
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Defect history</span>
-              <h2>Recent vehicle reports</h2>
+              <span className="card-label">Defect History</span>
+              <h2>Recent Vehicle Reports</h2>
             </div>
-            <StatusPill tone="neutral">{data?.defectHistory?.length || 0} reports</StatusPill>
+            <StatusPill tone="neutral">{data?.defectHistory?.length || 0} Reports</StatusPill>
           </div>
           <div className="data-rows compact">
             {(data?.defectHistory || []).length ? data.defectHistory.map(d => (
@@ -1487,9 +1488,9 @@ export function DriverPanel() {
           <div className="section-head">
             <div>
               <span className="card-label">POD History</span>
-              <h2>Delivered jobs</h2>
+              <h2>Delivered Jobs</h2>
             </div>
-            <StatusPill tone="neutral">{data?.podHistory?.length || 0} deliveries</StatusPill>
+            <StatusPill tone="neutral">{data?.podHistory?.length || 0} Deliveries</StatusPill>
           </div>
           <div className="data-rows compact">
             {(data?.podHistory || []).length ? data.podHistory.map(p => (
@@ -1512,8 +1513,8 @@ export function DriverPanel() {
       {activeSection === "messages" && <section className="content-card" id="messages" style={{ marginBottom: 16 }}>
         <div className="section-head">
           <div>
-            <span className="card-label">In-app messaging</span>
-            <h2>Driver ↔ admin support</h2>
+            <span className="card-label">In-App Messaging</span>
+            <h2>Driver ↔ Admin Support</h2>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <button className="header-action-button" type="button" onClick={loadMessages}>Refresh</button>
@@ -1521,7 +1522,7 @@ export function DriverPanel() {
         </div>
 
         <div className="message-thread">
-          {msgLoading && <p className="driver-empty">Loading messages...</p>}
+          {msgLoading && <p className="driver-empty">Loading Messages...</p>}
           {!msgLoading && messages.length === 0 && (
             <p className="driver-empty">No messages yet. Send one below to contact admin support.</p>
           )}
@@ -1547,7 +1548,7 @@ export function DriverPanel() {
             disabled={!newMessage.trim() || msgSending}
             style={{ width: "auto" }}
           >
-            {msgSending ? "Sending..." : "Send to admin"}
+            {msgSending ? "Sending..." : "Send to Admin"}
           </button>
         </form>
       </section>}

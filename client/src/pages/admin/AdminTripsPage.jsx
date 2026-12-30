@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { updateAdminTripStatus } from "../../api/adminApi";
@@ -13,13 +14,13 @@ import { apiErrorMessage } from "../../utils/apiError";
 
 // Dispatch: every job as one row, with the single next step it needs.
 
-const STATUS_LABEL = { planned: "Planned", loading: "Loading", active: "On the road", completed: "Delivered", blocked: "Blocked", cancelled: "Cancelled" };
+const STATUS_LABEL = { planned: "Planned", loading: "Loading", active: "On the Road", completed: "Delivered", blocked: "Blocked", cancelled: "Cancelled" };
 const STATUS_TONE = { planned: "neutral", loading: "info", active: "info", completed: "success", blocked: "danger", cancelled: "neutral" };
-const NEXT_STEP = { planned: ["loading", "Start loading"], loading: ["active", "Start trip"], active: ["completed", "Mark delivered"] };
+const NEXT_STEP = { planned: ["loading", "Start Loading"], loading: ["active", "Start Trip"], active: ["completed", "Mark Delivered"] };
 
 const TABS = [
   ["planning", "Planning", (trip) => trip.status === "planned"],
-  ["live", "On the road", (trip) => ["loading", "active"].includes(trip.status)],
+  ["live", "On the Road", (trip) => ["loading", "active"].includes(trip.status)],
   ["issues", "Issues", (trip) => !["completed", "cancelled"].includes(trip.status) && (trip.assignmentGap || trip.etaRisk || trip.status === "blocked" || trip.complianceIssues?.length > 0)],
   ["all", "All", () => true]
 ];
@@ -86,10 +87,10 @@ export function AdminTripsPage() {
   const summary = useMemo(() => {
     const open = allTrips.filter((trip) => !["completed", "cancelled"].includes(trip.status));
     return [
-      { key: "unassigned", label: "Need assigning", value: open.filter((trip) => trip.assignmentGap).length, tone: "warning", test: (trip) => trip.assignmentGap },
-      { key: "ready", label: "Ready to start", value: open.filter((trip) => trip.status === "planned" && !trip.assignmentGap && !trip.complianceIssues?.length).length, tone: "success", test: (trip) => trip.status === "planned" && !trip.assignmentGap && !trip.complianceIssues?.length },
-      { key: "road", label: "On the road", value: open.filter((trip) => ["loading", "active"].includes(trip.status)).length, tone: "info", test: (trip) => ["loading", "active"].includes(trip.status) },
-      { key: "problems", label: "Late or blocked", value: open.filter((trip) => trip.status === "blocked" || trip.etaRisk || trip.late || trip.complianceIssues?.length).length, tone: "danger", test: (trip) => trip.status === "blocked" || trip.etaRisk || trip.late || trip.complianceIssues?.length > 0 }
+      { key: "unassigned", label: "Need Assigning", value: open.filter((trip) => trip.assignmentGap).length, tone: "warning", test: (trip) => trip.assignmentGap },
+      { key: "ready", label: "Ready to Start", value: open.filter((trip) => trip.status === "planned" && !trip.assignmentGap && !trip.complianceIssues?.length).length, tone: "success", test: (trip) => trip.status === "planned" && !trip.assignmentGap && !trip.complianceIssues?.length },
+      { key: "road", label: "On the Road", value: open.filter((trip) => ["loading", "active"].includes(trip.status)).length, tone: "info", test: (trip) => ["loading", "active"].includes(trip.status) },
+      { key: "problems", label: "Late or Blocked", value: open.filter((trip) => trip.status === "blocked" || trip.etaRisk || trip.late || trip.complianceIssues?.length).length, tone: "danger", test: (trip) => trip.status === "blocked" || trip.etaRisk || trip.late || trip.complianceIssues?.length > 0 }
     ];
   }, [allTrips]);
 
@@ -118,7 +119,7 @@ export function AdminTripsPage() {
         label: "Reason",
         placeholder: "E.g. Vehicle breakdown, customer site closed",
         minLength: 5,
-        confirmLabel: "Block job",
+        confirmLabel: "Block Job",
         tone: "danger"
       });
       if (!reason) return;
@@ -151,17 +152,17 @@ export function AdminTripsPage() {
         <div className="dp-tabs" role="tablist" aria-label="Dispatch views">
           {TABS.map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={!focus && tab === key} className={!focus && tab === key ? "active" : ""} onClick={() => chooseTab(key)}>
-              {label} <span className="dp-tab-count">{counts[key]}</span>
+              {asLabel(label)} <span className="dp-tab-count">{counts[key]}</span>
             </button>
           ))}
         </div>
         <div className="dp-actions">
           <button className="dp-btn subtle" type="button" onClick={() => refetch(false)}>Refresh</button>
           <button className="dp-btn subtle" type="button" onClick={exportTrips} disabled={!trips.length}>Export</button>
-          <button className="dp-btn" type="button" onClick={() => navigate("/admin/planning")}>Planning board</button>
+          <button className="dp-btn" type="button" onClick={() => navigate("/admin/planning")}>Planning Board</button>
           <button className="dp-btn primary" type="button" onClick={() => navigate("/admin/trips/assign")}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-            Assign trip
+            Assign Trip
           </button>
         </div>
       </div>
@@ -177,7 +178,7 @@ export function AdminTripsPage() {
             className={`dp-summary-card${card.value ? ` ${card.tone}` : ""}${focus === card.key ? " active" : ""}`}
             onClick={() => setFocus(focus === card.key ? "" : card.key)}
           >
-            <span>{card.label}</span>
+            <span>{asLabel(card.label)}</span>
             <strong>{card.value}</strong>
           </button>
         ))}
@@ -189,7 +190,7 @@ export function AdminTripsPage() {
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13 13 3.5 3.5" /></svg>
             <input type="search" placeholder="Search job, customer, postcode, driver, truck or trailer" value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
-          <button className="dp-btn subtle" disabled={!hasFilters} type="button" onClick={clearFilters}>Clear filters</button>
+          <button className="dp-btn subtle" disabled={!hasFilters} type="button" onClick={clearFilters}>Clear Filters</button>
           <span className="dp-count">{tabLabel} · {trips.length} {trips.length === 1 ? "job" : "jobs"}</span>
         </div>
 
@@ -201,7 +202,7 @@ export function AdminTripsPage() {
                 <th>Collection</th>
                 <th>Route</th>
                 <th>Driver</th>
-                <th>Truck · trailer</th>
+                <th>Truck · Trailer</th>
                 <th>Status</th>
                 <th className="dp-actions-col"><span className="sr-only">Actions</span></th>
               </tr>
@@ -215,22 +216,22 @@ export function AdminTripsPage() {
                   <tr key={trip.id} tabIndex={0} onClick={open} onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) open(); }}>
                     <td>
                       <span className="dp-code">{trip.trip}</span>
-                      <small>{trip.clientName || "No customer"}</small>
+                      <small>{trip.clientName || "No Customer"}</small>
                     </td>
                     <td className={trip.late ? "dp-late" : ""}>
                       <span className="dp-nowrap">{when(trip.departureRaw)}</span>
-                      {(trip.etaRaw || trip.late) && <small>{trip.etaRaw ? `ETA ${trip.eta}` : "Time has passed"}</small>}
+                      {(trip.etaRaw || trip.late) && <small>{trip.etaRaw ? `ETA ${trip.eta}` : "Time Has Passed"}</small>}
                       <small className="dp-route-inline">{trip.lane}</small>
                     </td>
                     <td><span className="dp-nowrap">{trip.lane}</span></td>
-                    <td>{isMissing(trip.driver) ? <span className="dp-missing">Needs driver</span> : <span className="dp-nowrap">{trip.driver}</span>}</td>
+                    <td>{isMissing(trip.driver) ? <span className="dp-missing">Needs Driver</span> : <span className="dp-nowrap">{trip.driver}</span>}</td>
                     <td>
-                      {isMissing(trip.vehicle) ? <span className="dp-missing">Needs truck</span> : <span className="dp-nowrap">{trip.vehicle}</span>}
-                      <small>{isMissing(trip.trailer) ? "No trailer" : trip.trailer}</small>
+                      {isMissing(trip.vehicle) ? <span className="dp-missing">Needs Truck</span> : <span className="dp-nowrap">{trip.vehicle}</span>}
+                      <small>{isMissing(trip.trailer) ? "No Trailer" : trip.trailer}</small>
                     </td>
                     <td>
                       <span className={`dp-badge ${STATUS_TONE[trip.status] || "neutral"}`}>{STATUS_LABEL[trip.status] || trip.status}</span>
-                      {issue && <small className={`dp-issue ${issue.tone}`} title={issue.detail || issue.text}>{issue.text}</small>}
+                      {issue && <small className={`dp-issue ${issue.tone}`} title={issue.detail || issue.text}>{asLabel(issue.text)}</small>}
                     </td>
                     <td className="dp-actions-col" onClick={(event) => event.stopPropagation()}>
                       <div className="dp-row-actions">
@@ -251,7 +252,7 @@ export function AdminTripsPage() {
               {!loading && trips.length === 0 && (
                 <tr className="dp-empty-row">
                   <td colSpan="7">
-                    {hasFilters ? <>No jobs match. <button className="dp-link" type="button" onClick={clearFilters}>Clear filters</button></>
+                    {hasFilters ? <>No jobs match. <button className="dp-link" type="button" onClick={clearFilters}>Clear Filters</button></>
                       : tab === "planning" ? "Nothing waiting to go out."
                       : tab === "live" ? "No trucks on the road right now."
                       : tab === "issues" ? "No problems. Every open job is assigned and on time."

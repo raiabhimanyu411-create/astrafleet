@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { createTrolley, deleteTrolley, deleteVehicle, getVehicles, updateTrolleyInline, updateVehicleInline } from "../../../api/vehicleApi";
@@ -10,15 +11,15 @@ import { apiErrorMessage } from "../../../utils/apiError";
 const VEHICLE_STATUS = [
   { value: "available", label: "Available", tone: "success" },
   { value: "planned", label: "Planned", tone: "info" },
-  { value: "in_transit", label: "In transit", tone: "info" },
-  { value: "maintenance", label: "In workshop", tone: "warning" },
+  { value: "in_transit", label: "In Transit", tone: "info" },
+  { value: "maintenance", label: "In Workshop", tone: "warning" },
   { value: "stopped", label: "Stopped", tone: "danger" }
 ];
 
 const TRAILER_STATUS = [
   { value: "available", label: "Available", tone: "success" },
   { value: "planned", label: "Planned", tone: "info" },
-  { value: "in_use", label: "In use", tone: "info" },
+  { value: "in_use", label: "In Use", tone: "info" },
   { value: "maintenance", label: "Maintenance", tone: "warning" }
 ];
 
@@ -82,7 +83,7 @@ function Badge({ tone = "neutral", children }) {
 }
 
 function DueCell({ date, days, emptyLabel = "Not recorded" }) {
-  if (!date || date === "—") return <span className="vh-muted">{emptyLabel}</span>;
+  if (!date || date === "—") return <span className="vh-muted">{asLabel(emptyLabel)}</span>;
   return (
     <>
       <span className="vh-cell-main">{date}</span>
@@ -109,7 +110,7 @@ function Problem({ text }) {
 function TextField({ label, value, onSave, type = "text", disabled, mono, transform, problem }) {
   return (
     <label className="vh-field">
-      <span>{label}</span>
+      <span>{asLabel(label)}</span>
       <input
         key={String(value ?? "")}
         className={`vh-input${mono ? " mono" : ""}${problem ? " invalid" : ""}`}
@@ -138,7 +139,7 @@ function fleetBucket(v) {
 // A truck that must not be dispatched never also reads "Available": the block is its status.
 function displayStatus(v) {
   if (["available", "planned"].includes(v.status) && (v.roadLegal === false || v.complianceTone === "danger")) {
-    return { label: "Do not dispatch", tone: "danger" };
+    return { label: "Do Not Dispatch", tone: "danger" };
   }
   return statusMeta(VEHICLE_STATUS, v.status);
 }
@@ -150,7 +151,7 @@ function trailerBucket(t) {
   return trailerBlocked(t) ? "blocked" : t.status;
 }
 function trailerStatus(t) {
-  return trailerBlocked(t) ? { label: "Do not dispatch", tone: "danger" } : statusMeta(TRAILER_STATUS, t?.status);
+  return trailerBlocked(t) ? { label: "Do Not Dispatch", tone: "danger" } : statusMeta(TRAILER_STATUS, t?.status);
 }
 
 function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete, navigate }) {
@@ -161,13 +162,13 @@ function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete,
   const legalDates = [
     { label: "MOT", date: v.motExpiry, days: v.motDaysLeft, last: v.motLastDone },
     { label: "Insurance", date: v.insuranceExpiry, days: v.insuranceDaysLeft, last: v.insuranceLastDone },
-    { label: "Road tax", date: v.roadTaxExpiry, days: v.roadTaxDaysLeft, last: v.roadTaxLastDone },
+    { label: "Road Tax", date: v.roadTaxExpiry, days: v.roadTaxDaysLeft, last: v.roadTaxLastDone },
     { label: "Safety inspection", date: v.inspectionDue, days: v.inspectionDaysLeft, note: "Recorded in Maintenance, Compliance" }
   ];
   const optionalDates = [
-    { field: "permitExpiry", label: "International permit", raw: v.permitExpiryRaw, days: v.permitDaysLeft },
-    { field: "pollutionExpiry", label: "RPC / emissions", raw: v.pollutionExpiryRaw, days: v.pollutionDaysLeft },
-    { field: "fitnessExpiry", label: "Additional certificate", raw: v.fitnessExpiryRaw, days: v.fitnessDaysLeft }
+    { field: "permitExpiry", label: "International Permit", raw: v.permitExpiryRaw, days: v.permitDaysLeft },
+    { field: "pollutionExpiry", label: "RPC / Emissions", raw: v.pollutionExpiryRaw, days: v.pollutionDaysLeft },
+    { field: "fitnessExpiry", label: "Additional Certificate", raw: v.fitnessExpiryRaw, days: v.fitnessDaysLeft }
   ];
 
   return (
@@ -178,7 +179,7 @@ function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete,
             <h2 id="vh-panel-title"><span className="vh-plate">{v.registrationNumber}</span></h2>
             <p>{[v.make, v.model].filter(x => x && x !== "—").join(" ") || v.modelName} · {v.fleetCode} · {v.truckType}</p>
             <div className="vh-head-badges">
-              <Badge tone={status.tone}>{status.label}</Badge>
+              <Badge tone={status.tone}>{asLabel(status.label)}</Badge>
               <Badge tone={v.complianceTone || "neutral"}>{v.complianceStatus || "Compliance"}</Badge>
             </div>
           </div>
@@ -187,16 +188,16 @@ function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete,
 
         <div className="vh-panel-body">
           <dl className="vh-figures">
-            <div><dt>Open jobs</dt><dd>{v.openTrips}</dd></div>
-            <div><dt>Total jobs</dt><dd>{v.totalTrips}</dd></div>
-            <div><dt>Open defects</dt><dd className={v.openDefects ? (v.criticalDefects ? "danger" : "warning") : ""}>{v.openDefects}{v.criticalDefects ? ` (${v.criticalDefects} critical)` : ""}</dd></div>
+            <div><dt>Open Jobs</dt><dd>{v.openTrips}</dd></div>
+            <div><dt>Total Jobs</dt><dd>{v.totalTrips}</dd></div>
+            <div><dt>Open Defects</dt><dd className={v.openDefects ? (v.criticalDefects ? "danger" : "warning") : ""}>{v.openDefects}{v.criticalDefects ? ` (${v.criticalDefects} critical)` : ""}</dd></div>
             <div><dt>Odometer</dt><dd>{v.odometerReading}</dd></div>
-            <div><dt>Fuel economy</dt><dd>{v.fuelMpg ? `${v.fuelMpg} mpg` : "Settings average"}</dd></div>
+            <div><dt>Fuel Economy</dt><dd>{v.fuelMpg ? `${v.fuelMpg} mpg` : "Settings average"}</dd></div>
           </dl>
 
           {(v.complianceReasons || []).length > 0 && (
             <div className="vh-note warning">
-              <strong>Needs attention</strong>
+              <strong>Needs Attention</strong>
               <ul>{v.complianceReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
             </div>
           )}
@@ -204,34 +205,34 @@ function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete,
           <section className="vh-section">
             <div className="vh-section-head">
               <h3>Vehicle</h3>
-              <span className="vh-save-state" aria-live="polite">{busy ? "Saving…" : "Changes save automatically"}</span>
+              <span className="vh-save-state" aria-live="polite">{busy ? "Saving…" : "Changes Save Automatically"}</span>
             </div>
             <div className="vh-fields">
               <TextField label="Registration" value={v.registrationNumber} mono transform={x => x.toUpperCase()} problem={problems.registrationNumber} onSave={save("registrationNumber")} />
-              <TextField label="Fleet code" value={v.fleetCode} mono problem={problems.fleetCode} onSave={save("fleetCode")} />
+              <TextField label="Fleet Code" value={v.fleetCode} mono problem={problems.fleetCode} onSave={save("fleetCode")} />
               <TextField label="Make" value={blank(v.make)} problem={problems.make} onSave={save("make")} />
               <TextField label="Model" value={blank(v.model)} problem={problems.model} onSave={save("model")} />
               <label className="vh-field">
                 <span>Type</span>
                 <select className="vh-input" value={v.truckType} onChange={e => onInline(v, "truckType", e.target.value)}>
                   {!VEHICLE_TYPES.includes(v.truckType) && <option value={v.truckType}>{v.truckType}</option>}
-                  {VEHICLE_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
+                  {VEHICLE_TYPES.map(type => <option key={type} value={type}>{asLabel(type)}</option>)}
                 </select>
               </label>
               <label className="vh-field">
                 <span>Status</span>
                 <select className="vh-input" value={v.status} onChange={e => onInline(v, "status", e.target.value)}>
-                  {statusChoices(VEHICLE_STATUS, v.status).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  {statusChoices(VEHICLE_STATUS, v.status).map(item => <option key={item.value} value={item.value}>{asLabel(item.label)}</option>)}
                 </select>
                 <Problem text={problems.status} />
               </label>
               <div className="vh-field wide">
-                <TextField label="Current location" value={blank(v.currentLocation)} problem={problems.currentLocation} onSave={save("currentLocation")} />
+                <TextField label="Current Location" value={blank(v.currentLocation)} problem={problems.currentLocation} onSave={save("currentLocation")} />
               </div>
               <TextField label="Odometer (km)" type="number" value={v.odometerReadingRaw} problem={problems.odometerReading} onSave={save("odometerReading")} />
-              <TextField label="Fuel economy (mpg, blank = Settings average)" type="number" value={v.fuelMpg ?? ""} problem={problems.fuelMpg} onSave={save("fuelMpg")} />
+              <TextField label="Fuel Economy (mpg, Blank = Settings Average)" type="number" value={v.fuelMpg ?? ""} problem={problems.fuelMpg} onSave={save("fuelMpg")} />
               <label className="vh-field">
-                <span>Next service due</span>
+                <span>Next Service Due</span>
                 <input
                   key={v.nextServiceDueRaw}
                   className={`vh-input${problems.nextServiceDue ? " invalid" : ""}`}
@@ -246,13 +247,13 @@ function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete,
           </section>
 
           <section className="vh-section">
-            <h3>Legal compliance</h3>
+            <h3>Legal Compliance</h3>
             <ul className="vh-dates">
               {legalDates.map(item => (
                 <li key={item.label}>
                   <div>
-                    <strong>{item.label}</strong>
-                    <small>{item.note || (item.last && item.last !== "—" ? `Last recorded ${item.last}` : "No record on file")}</small>
+                    <strong>{asLabel(item.label)}</strong>
+                    <small>{item.note || (item.last && item.last !== "—" ? `Last Recorded ${item.last}` : "No Record on File")}</small>
                   </div>
                   <div className="vh-dates-end">
                     <span>{item.date && item.date !== "—" ? item.date : "—"}</span>
@@ -265,13 +266,13 @@ function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete,
           </section>
 
           <section className="vh-section">
-            <h3>Other certificates <small>if applicable</small></h3>
+            <h3>Other Certificates <small>if applicable</small></h3>
             <ul className="vh-dates">
               {optionalDates.map(item => (
                 <li key={item.field}>
                   <div>
-                    <strong>{item.label}</strong>
-                    <small className={`vh-tone ${item.raw ? dueTone(item.days) : "neutral"}`}>{item.raw ? dueText(item.days) : "Not recorded"}</small>
+                    <strong>{asLabel(item.label)}</strong>
+                    <small className={`vh-tone ${item.raw ? dueTone(item.days) : "neutral"}`}>{item.raw ? dueText(item.days) : "Not Recorded"}</small>
                     <Problem text={problems[item.field]} />
                   </div>
                   <input
@@ -290,8 +291,8 @@ function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete,
 
         {problems.delete && <p className="vh-note danger" role="alert" style={{ margin: "0 24px 12px" }}>{problems.delete}</p>}
         <footer className="vh-panel-foot">
-          <button className="vh-btn primary" type="button" onClick={() => navigate(`/admin/vehicles/${v.id}`)}>Full profile</button>
-          <button className="vh-btn" type="button" onClick={() => navigate(`/admin/vehicles/${v.id}/edit`)}>Edit all details</button>
+          <button className="vh-btn primary" type="button" onClick={() => navigate(`/admin/vehicles/${v.id}`)}>Full Profile</button>
+          <button className="vh-btn" type="button" onClick={() => navigate(`/admin/vehicles/${v.id}/edit`)}>Edit All Details</button>
           <span className="vh-foot-spacer" />
           <button className="vh-btn danger" type="button" disabled={busy} onClick={() => onDelete(v)}>Delete</button>
         </footer>
@@ -319,12 +320,12 @@ function TrailerPanel({ trailer: t, problems, busy, isNew, onClose, onInline, on
       <aside className="vh-panel narrow" role="dialog" aria-modal="true" aria-labelledby="vh-trailer-title">
         <header className="vh-panel-head">
           <div>
-            <h2 id="vh-trailer-title">{isNew ? "Add trailer" : <span className="vh-plate">{t.registrationNumber}</span>}</h2>
+            <h2 id="vh-trailer-title">{isNew ? "Add Trailer" : <span className="vh-plate">{t.registrationNumber}</span>}</h2>
             {!isNew && (
               <>
                 <p>{t.trailerCode} · {t.trailerType} · added {t.since}</p>
                 <div className="vh-head-badges">
-                  <Badge tone={status.tone}>{status.label}</Badge>
+                  <Badge tone={status.tone}>{asLabel(status.label)}</Badge>
                   {t.currentJob && <Badge tone="info">On {t.currentJob}</Badge>}
                 </div>
               </>
@@ -342,34 +343,34 @@ function TrailerPanel({ trailer: t, problems, busy, isNew, onClose, onInline, on
                   <input className="vh-input mono" required value={draft.registration_number} placeholder="E.g. C123456" onChange={e => setDraft(d => ({ ...d, registration_number: e.target.value.toUpperCase() }))} />
                 </label>
                 <label className="vh-field">
-                  <span>Trailer code</span>
+                  <span>Trailer Code</span>
                   <input className="vh-input mono" value={draft.trailer_code} placeholder="Created if left blank" onChange={e => setDraft(d => ({ ...d, trailer_code: e.target.value }))} />
                 </label>
                 <label className="vh-field">
                   <span>Type</span>
                   <select className="vh-input" value={draft.trailer_type} onChange={e => setDraft(d => ({ ...d, trailer_type: e.target.value }))}>
-                    {TRAILER_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
+                    {TRAILER_TYPES.map(type => <option key={type} value={type}>{asLabel(type)}</option>)}
                   </select>
                 </label>
                 <label className="vh-field">
-                  <span>Capacity (tonnes)</span>
+                  <span>Capacity (Tonnes)</span>
                   <input className="vh-input" type="number" min="0" step="0.01" value={draft.capacity_tonnes} onChange={e => setDraft(d => ({ ...d, capacity_tonnes: e.target.value }))} />
                 </label>
                 <label className="vh-field">
-                  <span>Pallet spaces</span>
+                  <span>Pallet Spaces</span>
                   <input className="vh-input" type="number" min="1" max="60" step="1" placeholder="26 if left blank" value={draft.pallet_spaces} onChange={e => setDraft(d => ({ ...d, pallet_spaces: e.target.value }))} />
                 </label>
                 <label className="vh-field">
                   <span>Status</span>
                   <select className="vh-input" value={draft.status} onChange={e => setDraft(d => ({ ...d, status: e.target.value }))}>
-                    {statusChoices(TRAILER_STATUS, "available").map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+                    {statusChoices(TRAILER_STATUS, "available").map(item => <option key={item.value} value={item.value}>{asLabel(item.label)}</option>)}
                   </select>
                 </label>
               </div>
               {error && <p className="vh-note danger" role="alert">{error}</p>}
             </div>
             <footer className="vh-panel-foot">
-              <button className="vh-btn primary" type="submit" disabled={busy}>{busy ? "Adding…" : "Add trailer"}</button>
+              <button className="vh-btn primary" type="submit" disabled={busy}>{busy ? "Adding…" : "Add Trailer"}</button>
               <button className="vh-btn" type="button" onClick={onClose}>Cancel</button>
             </footer>
           </form>
@@ -377,22 +378,22 @@ function TrailerPanel({ trailer: t, problems, busy, isNew, onClose, onInline, on
           <>
             <div className="vh-panel-body">
               <dl className="vh-figures three">
-                <div><dt>Current job</dt><dd>{t.currentJob || "None"}</dd></div>
-                <div><dt>Total jobs</dt><dd>{t.totalTrips}</dd></div>
+                <div><dt>Current Job</dt><dd>{t.currentJob || "None"}</dd></div>
+                <div><dt>Total Jobs</dt><dd>{t.totalTrips}</dd></div>
                 <div><dt>Capacity</dt><dd>{t.capacityTonnes === "—" ? "—" : `${t.capacityTonnes} t`}</dd></div>
               </dl>
               {(t.dispatchBlockers || []).length > 0 && (
                 <div className="vh-note warning">
-                  <strong>Needs attention</strong>
+                  <strong>Needs Attention</strong>
                   <ul>{t.dispatchBlockers.map(reason => <li key={reason}>{reason}</li>)}</ul>
                 </div>
               )}
               <section className="vh-section">
-                <h3>Legal compliance</h3>
+                <h3>Legal Compliance</h3>
                 <ul className="vh-dates">
                   {[["Annual test (MOT)", t.motExpiry, t.motDaysLeft], ["Safety inspection", t.inspectionDue, t.inspectionDaysLeft]].map(([label, date, days]) => (
                     <li key={label}>
-                      <div><strong>{label}</strong><small>Recorded in Maintenance, Compliance</small></div>
+                      <div><strong>{asLabel(label)}</strong><small>Recorded in Maintenance, Compliance</small></div>
                       <div className="vh-dates-end"><span>{date}</span><small className={`vh-tone ${dueTone(days)}`}>{dueText(days)}</small></div>
                     </li>
                   ))}
@@ -401,28 +402,28 @@ function TrailerPanel({ trailer: t, problems, busy, isNew, onClose, onInline, on
               <section className="vh-section">
                 <div className="vh-section-head">
                   <h3>Trailer</h3>
-                  <span className="vh-save-state" aria-live="polite">{busy ? "Saving…" : "Changes save automatically"}</span>
+                  <span className="vh-save-state" aria-live="polite">{busy ? "Saving…" : "Changes Save Automatically"}</span>
                 </div>
                 <div className="vh-fields">
                   <TextField label="Registration" value={t.registrationNumber} mono transform={x => x.toUpperCase()} problem={problems.registrationNumber} onSave={save("registrationNumber")} />
-                  <TextField label="Trailer code" value={t.trailerCode} mono problem={problems.trailerCode} onSave={save("trailerCode")} />
+                  <TextField label="Trailer Code" value={t.trailerCode} mono problem={problems.trailerCode} onSave={save("trailerCode")} />
                   <label className="vh-field">
                     <span>Type</span>
                     <select className="vh-input" value={t.trailerType} onChange={e => onInline(t, "trailerType", e.target.value)}>
                       {!TRAILER_TYPES.includes(t.trailerType) && <option value={t.trailerType}>{t.trailerType}</option>}
-                      {TRAILER_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
+                      {TRAILER_TYPES.map(type => <option key={type} value={type}>{asLabel(type)}</option>)}
                     </select>
                   </label>
                   <label className="vh-field">
                     <span>Status</span>
                     <select className="vh-input" value={t.status} onChange={e => onInline(t, "status", e.target.value)}>
-                      {statusChoices(TRAILER_STATUS, t.status).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+                      {statusChoices(TRAILER_STATUS, t.status).map(item => <option key={item.value} value={item.value}>{asLabel(item.label)}</option>)}
                     </select>
                     <Problem text={problems.status} />
                   </label>
-                  <TextField label="Capacity (tonnes)" type="number" value={t.capacityTonnes === "—" ? "" : t.capacityTonnes} problem={problems.capacityTonnes} onSave={save("capacityTonnes")} />
-                  <TextField label="Pallet spaces (26 if blank)" type="number" value={t.palletSpaces === "—" ? "" : t.palletSpaces} problem={problems.palletSpaces} onSave={save("palletSpaces")} />
-                  <TextField label="Current location" value={blank(t.currentLocation)} problem={problems.currentLocation} onSave={save("currentLocation")} />
+                  <TextField label="Capacity (Tonnes)" type="number" value={t.capacityTonnes === "—" ? "" : t.capacityTonnes} problem={problems.capacityTonnes} onSave={save("capacityTonnes")} />
+                  <TextField label="Pallet Spaces (26 If Blank)" type="number" value={t.palletSpaces === "—" ? "" : t.palletSpaces} problem={problems.palletSpaces} onSave={save("palletSpaces")} />
+                  <TextField label="Current Location" value={blank(t.currentLocation)} problem={problems.currentLocation} onSave={save("currentLocation")} />
                 </div>
               </section>
             </div>
@@ -492,18 +493,18 @@ export function VehiclesListPage() {
   }), [allVehicles]);
 
   const vehicleCards = [
-    { key: "", label: "All vehicles", value: allVehicles.length, tone: "neutral" },
-    { key: "available", label: "Free to dispatch", value: vehicleCounts.available, tone: "success" },
-    { key: "on_job", label: "On a job", value: vehicleCounts.onJob, tone: "info" },
-    { key: "workshop", label: "Off road", value: vehicleCounts.workshop, tone: vehicleCounts.workshop ? "warning" : "neutral" },
-    { key: "compliance", label: "Do not dispatch", value: vehicleCounts.compliance, tone: vehicleCounts.compliance ? "danger" : "neutral" },
-    { key: "defects", label: "Open defects", value: vehicleCounts.defects, tone: vehicleCounts.defects ? "danger" : "neutral" }
+    { key: "", label: "All Vehicles", value: allVehicles.length, tone: "neutral" },
+    { key: "available", label: "Free to Dispatch", value: vehicleCounts.available, tone: "success" },
+    { key: "on_job", label: "On a Job", value: vehicleCounts.onJob, tone: "info" },
+    { key: "workshop", label: "Off Road", value: vehicleCounts.workshop, tone: vehicleCounts.workshop ? "warning" : "neutral" },
+    { key: "compliance", label: "Do Not Dispatch", value: vehicleCounts.compliance, tone: vehicleCounts.compliance ? "danger" : "neutral" },
+    { key: "defects", label: "Open Defects", value: vehicleCounts.defects, tone: vehicleCounts.defects ? "danger" : "neutral" }
   ];
 
   const trailerCards = [
-    { key: "", label: "All trailers", value: allTrailers.length, tone: "neutral" },
+    { key: "", label: "All Trailers", value: allTrailers.length, tone: "neutral" },
     ...TRAILER_STATUS.map(item => ({ key: item.value, label: item.label, value: allTrailers.filter(t => trailerBucket(t) === item.value).length, tone: item.value === "maintenance" ? "warning" : item.tone })),
-    { key: "blocked", label: "Do not dispatch", value: allTrailers.filter(trailerBlocked).length, tone: allTrailers.some(trailerBlocked) ? "danger" : "neutral" }
+    { key: "blocked", label: "Do Not Dispatch", value: allTrailers.filter(trailerBlocked).length, tone: allTrailers.some(trailerBlocked) ? "danger" : "neutral" }
   ];
 
   const vehicles = useMemo(() => {
@@ -593,10 +594,10 @@ export function VehiclesListPage() {
     const reason = await promptDialog({
       title: `Delete ${vehicle.registrationNumber}?`,
       message: "Only a truck added by mistake, with no jobs or records, can be deleted. A truck that has left the fleet should be marked Stopped instead. The deleted record is kept in the activity report.",
-      label: "Reason for deleting",
+      label: "Reason for Deleting",
       minLength: 5,
       placeholder: "E.g. Added twice by mistake",
-      confirmLabel: "Delete truck",
+      confirmLabel: "Delete Truck",
       tone: "danger"
     });
     if (!reason) return;
@@ -610,7 +611,7 @@ export function VehiclesListPage() {
     } catch (err) {
       const body = err?.response?.data;
       if (body?.code === "VEHICLE_HAS_HISTORY" && vehicle.status !== "stopped") {
-        if (await confirmDialog({ title: `${vehicle.registrationNumber} cannot be deleted`, message: `${body.message}\n\nMark it as Stopped instead? It will no longer be offered for dispatch.`, confirmLabel: "Mark as Stopped" })) {
+        if (await confirmDialog({ title: `${vehicle.registrationNumber} Cannot Be Deleted`, message: `${body.message}\n\nMark it as Stopped instead? It will no longer be offered for dispatch.`, confirmLabel: "Mark as Stopped" })) {
           if (await inlineVehicle(vehicle, "status", "stopped")) setNotice(`${vehicle.registrationNumber} is now Stopped and will not be offered for dispatch.`);
         }
       } else {
@@ -623,12 +624,12 @@ export function VehiclesListPage() {
 
   async function removeTrailer(trailer) {
     const reason = await promptDialog({
-      title: `Delete trailer ${trailer.registrationNumber}?`,
+      title: `Delete Trailer ${trailer.registrationNumber}?`,
       message: "Only a trailer added by mistake, with no jobs or records, can be deleted. The deleted record is kept in the activity report.",
-      label: "Reason for deleting",
+      label: "Reason for Deleting",
       minLength: 5,
       placeholder: "E.g. Added twice by mistake",
-      confirmLabel: "Delete trailer",
+      confirmLabel: "Delete Trailer",
       tone: "danger"
     });
     if (!reason) return;
@@ -642,7 +643,7 @@ export function VehiclesListPage() {
     } catch (err) {
       const body = err?.response?.data;
       if (body?.code === "TRAILER_HAS_HISTORY" && trailer.status !== "maintenance") {
-        if (await confirmDialog({ title: `Trailer ${trailer.registrationNumber} cannot be deleted`, message: `${body.message}\n\nSet it to Maintenance instead?`, confirmLabel: "Set to Maintenance" })) {
+        if (await confirmDialog({ title: `Trailer ${trailer.registrationNumber} Cannot Be Deleted`, message: `${body.message}\n\nSet it to Maintenance instead?`, confirmLabel: "Set to Maintenance" })) {
           if (await inlineTrailer(trailer, "status", "maintenance")) setNotice(`${trailer.registrationNumber} is now in Maintenance.`);
         }
       } else {
@@ -676,7 +677,7 @@ export function VehiclesListPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Fleet management"
+      badge="Fleet Management"
       title="Vehicles"
       highlights={[]}
       hideHeaderIntro
@@ -697,14 +698,14 @@ export function VehiclesListPage() {
           {assetTab === "trailers" ? (
             <button className="vh-btn primary" type="button" onClick={() => setAddingTrailer(true)}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-              Add trailer
+              Add Trailer
             </button>
           ) : (
             <>
-              <button className="vh-btn subtle" type="button" onClick={() => setAddingTrailer(true)}>Add trailer</button>
+              <button className="vh-btn subtle" type="button" onClick={() => setAddingTrailer(true)}>Add Trailer</button>
               <button className="vh-btn primary" type="button" onClick={() => navigate("/admin/vehicles/new")}>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-                Add vehicle
+                Add Vehicle
               </button>
             </>
           )}
@@ -733,7 +734,7 @@ export function VehiclesListPage() {
                 }
               }}
             >
-              <span>{card.label}</span>
+              <span>{asLabel(card.label)}</span>
               <strong>{card.value}</strong>
             </button>
           );
@@ -754,19 +755,19 @@ export function VehiclesListPage() {
           {assetTab === "vehicles" && (
             <>
               <select className="vh-input vh-select" aria-label="Vehicle type" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
-                <option value="">All types</option>
-                {fleetTypes.map(type => <option key={type} value={type}>{type}</option>)}
+                <option value="">All Types</option>
+                {fleetTypes.map(type => <option key={type} value={type}>{asLabel(type)}</option>)}
               </select>
               <div className="vh-segmented" role="tablist" aria-label="Columns">
                 {VIEWS.map(item => (
                   <button key={item.key} className={view === item.key ? "active" : ""} type="button" role="tab" aria-selected={view === item.key} onClick={() => setView(item.key)}>
-                    {item.label}
+                    {asLabel(item.label)}
                   </button>
                 ))}
               </div>
             </>
           )}
-          <button className="vh-btn subtle" disabled={!hasFilters} type="button" onClick={clearFilters}>Clear filters</button>
+          <button className="vh-btn subtle" disabled={!hasFilters} type="button" onClick={clearFilters}>Clear Filters</button>
           <span className="vh-count">
             {assetTab === "vehicles" ? `${vehicles.length} of ${allVehicles.length}` : `${trailers.length} of ${allTrailers.length}`}
           </span>
@@ -787,7 +788,7 @@ export function VehiclesListPage() {
                       <th>Type</th>
                       <th>Status</th>
                       <th>Location</th>
-                      <th>Next service</th>
+                      <th>Next Service</th>
                       <th className="num">Jobs</th>
                       <th>Defects</th>
                     </>
@@ -796,9 +797,9 @@ export function VehiclesListPage() {
                     <>
                       <th>MOT</th>
                       <th>Insurance</th>
-                      <th>Road tax</th>
-                      <th>Safety inspection</th>
-                      <th>Other certificates</th>
+                      <th>Road Tax</th>
+                      <th>Safety Inspection</th>
+                      <th>Other Certificates</th>
                       <th>Compliance</th>
                     </>
                   )}
@@ -806,10 +807,10 @@ export function VehiclesListPage() {
                     <>
                       <th>Status</th>
                       <th className="num">Odometer</th>
-                      <th>Last service</th>
-                      <th>Next service</th>
+                      <th>Last Service</th>
+                      <th>Next Service</th>
                       <th>Defects</th>
-                      <th>Last job</th>
+                      <th>Last Job</th>
                     </>
                   )}
                   <th aria-label="Open" />
@@ -838,12 +839,12 @@ export function VehiclesListPage() {
                       {view === "fleet" && (
                         <>
                           <td className="nowrap">{v.truckType}</td>
-                          <td><Badge tone={status.tone}>{status.label}</Badge></td>
+                          <td><Badge tone={status.tone}>{asLabel(status.label)}</Badge></td>
                           <td className="vh-location" title={blank(v.currentLocation)}>{blank(v.currentLocation) || <span className="vh-muted">Unknown</span>}</td>
                           <td><DueCell date={v.nextServiceDue} days={v.nextServiceDaysLeft} /></td>
                           <td className="num">
-                            <span className="vh-cell-main">{v.openTrips} open</span>
-                            <small>{v.totalTrips} total</small>
+                            <span className="vh-cell-main">{v.openTrips} Open</span>
+                            <small>{v.totalTrips} Total</small>
                           </td>
                           <td>
                             {v.openDefects > 0
@@ -855,30 +856,30 @@ export function VehiclesListPage() {
 
                       {view === "compliance" && (
                         <>
-                          <td><DueCell date={v.motExpiry} days={v.motDaysLeft} emptyLabel="No record" /></td>
-                          <td><DueCell date={v.insuranceExpiry} days={v.insuranceDaysLeft} emptyLabel="No record" /></td>
-                          <td><DueCell date={v.roadTaxExpiry} days={v.roadTaxDaysLeft} emptyLabel="No record" /></td>
-                          <td><DueCell date={v.inspectionDue} days={v.inspectionDaysLeft} emptyLabel="No record" /></td>
+                          <td><DueCell date={v.motExpiry} days={v.motDaysLeft} emptyLabel="No Record" /></td>
+                          <td><DueCell date={v.insuranceExpiry} days={v.insuranceDaysLeft} emptyLabel="No Record" /></td>
+                          <td><DueCell date={v.roadTaxExpiry} days={v.roadTaxDaysLeft} emptyLabel="No Record" /></td>
+                          <td><DueCell date={v.inspectionDue} days={v.inspectionDaysLeft} emptyLabel="No Record" /></td>
                           <td>
                             {otherCerts.length
                               ? otherCerts.map(([label, date, days]) => (
-                                <small key={label} className={`vh-tone ${dueTone(days)}`}>{label} · {date}</small>
+                                <small key={label} className={`vh-tone ${dueTone(days)}`}>{asLabel(label)} · {date}</small>
                               ))
-                              : <span className="vh-muted">None recorded</span>}
+                              : <span className="vh-muted">None Recorded</span>}
                           </td>
                           <td>
                             <Badge tone={v.complianceTone || "neutral"}>{v.complianceStatus}</Badge>
                             {(v.complianceReasons || []).slice(0, 2).map(reason => <small key={reason}>{reason}</small>)}
-                            {(v.complianceReasons || []).length > 2 && <small>+{v.complianceReasons.length - 2} more</small>}
+                            {(v.complianceReasons || []).length > 2 && <small>+{v.complianceReasons.length - 2} More</small>}
                           </td>
                         </>
                       )}
 
                       {view === "workshop" && (
                         <>
-                          <td><Badge tone={status.tone}>{status.label}</Badge></td>
+                          <td><Badge tone={status.tone}>{asLabel(status.label)}</Badge></td>
                           <td className="num">{v.odometerReading}</td>
-                          <td className="nowrap">{blank(v.lastServiceDone) || <span className="vh-muted">No record</span>}</td>
+                          <td className="nowrap">{blank(v.lastServiceDone) || <span className="vh-muted">No Record</span>}</td>
                           <td><DueCell date={v.nextServiceDue} days={v.nextServiceDaysLeft} /></td>
                           <td>
                             {v.openDefects > 0
@@ -897,8 +898,8 @@ export function VehiclesListPage() {
                     <td colSpan="9">
                       {hasFilters ? "No vehicles match these filters." : "No vehicles yet."}
                       {hasFilters
-                        ? <button className="vh-link-btn" type="button" onClick={clearFilters}>Clear filters</button>
-                        : <button className="vh-link-btn" type="button" onClick={() => navigate("/admin/vehicles/new")}>Add your first vehicle</button>}
+                        ? <button className="vh-link-btn" type="button" onClick={clearFilters}>Clear Filters</button>
+                        : <button className="vh-link-btn" type="button" onClick={() => navigate("/admin/vehicles/new")}>Add Your First Vehicle</button>}
                     </td>
                   </tr>
                 )}
@@ -913,8 +914,8 @@ export function VehiclesListPage() {
                   <th className="num">Capacity</th>
                   <th>Status</th>
                   <th>MOT</th>
-                  <th>Safety inspection</th>
-                  <th>Current job</th>
+                  <th>Safety Inspection</th>
+                  <th>Current Job</th>
                   <th>Location</th>
                   <th className="num">Jobs</th>
                   <th aria-label="Open" />
@@ -936,9 +937,9 @@ export function VehiclesListPage() {
                       </td>
                       <td className="nowrap">{t.trailerType}</td>
                       <td className="num">{t.capacityTonnes === "—" ? "—" : `${t.capacityTonnes} t`}</td>
-                      <td><Badge tone={status.tone}>{status.label}</Badge></td>
-                      <td><DueCell date={t.motExpiry} days={t.motDaysLeft} emptyLabel="No record" /></td>
-                      <td><DueCell date={t.inspectionDue} days={t.inspectionDaysLeft} emptyLabel="No record" /></td>
+                      <td><Badge tone={status.tone}>{asLabel(status.label)}</Badge></td>
+                      <td><DueCell date={t.motExpiry} days={t.motDaysLeft} emptyLabel="No Record" /></td>
+                      <td><DueCell date={t.inspectionDue} days={t.inspectionDaysLeft} emptyLabel="No Record" /></td>
                       <td>{t.currentJob ? <span className="vh-job">{t.currentJob}</span> : <span className="vh-muted">None</span>}</td>
                       <td className="vh-location">{blank(t.currentLocation) || <span className="vh-muted">Unknown</span>}</td>
                       <td className="num">{t.totalTrips}</td>
@@ -951,8 +952,8 @@ export function VehiclesListPage() {
                     <td colSpan="10">
                       {hasFilters ? "No trailers match these filters." : "No trailers yet."}
                       {hasFilters
-                        ? <button className="vh-link-btn" type="button" onClick={clearFilters}>Clear filters</button>
-                        : <button className="vh-link-btn" type="button" onClick={() => setAddingTrailer(true)}>Add your first trailer</button>}
+                        ? <button className="vh-link-btn" type="button" onClick={clearFilters}>Clear Filters</button>
+                        : <button className="vh-link-btn" type="button" onClick={() => setAddingTrailer(true)}>Add Your First Trailer</button>}
                     </td>
                   </tr>
                 )}

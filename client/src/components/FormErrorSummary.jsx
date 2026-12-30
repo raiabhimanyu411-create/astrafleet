@@ -15,7 +15,7 @@ export function FormErrorSummary({ errors = {}, general = "", labels = {}, onPic
     <div className="state-card error af-error-summary" role="alert">
       <span className="state-dot error" />
       <div>
-        <strong>{title}</strong>
+        <strong>{asLabel(title, 14)}</strong>
         {general && <p>{general}</p>}
         {items.length > 0 && (
           <ul>
@@ -32,4 +32,5 @@ export function FormErrorSummary({ errors = {}, general = "", labels = {}, onPic
       </div>
     </div>
   );
-}
+}import { asLabel } from "../utils/titleCase";
+

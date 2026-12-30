@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useCallback, useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -12,7 +13,7 @@ import { apiErrorMessage } from "../../../utils/apiError";
 function DetailBlock({ label, value }) {
   return (
     <div>
-      <span>{label}</span>
+      <span>{asLabel(label)}</span>
       <strong>{value || "—"}</strong>
     </div>
   );
@@ -127,29 +128,29 @@ export function TrackingVehicleDetailPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="GPS / live tracking"
-      title={vehicle?.registrationNumber || "Vehicle tracking"}
+      badge="GPS / Live Tracking"
+      title={vehicle?.registrationNumber || "Vehicle Tracking"}
       description={vehicle ? `${vehicle.currentLocation || "Location unknown"} · ${vehicle.statusLabel}` : "Update location, speed, status, and GPS ping data."}
       highlights={[]}
     >
       <div className="af-page">
         <div className="af-back-row">
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/tracking")}>
-            ← Back to tracking
+            ← Back to Tracking
           </button>
         </div>
 
         {loading && (
           <div className="state-card">
             <span className="state-dot loading" />
-            <div><strong>Loading...</strong><p>Loading vehicle tracking</p></div>
+            <div><strong>Loading...</strong><p>Loading Vehicle Tracking</p></div>
           </div>
         )}
 
         {error && (
           <div className="state-card error">
             <span className="state-dot error" />
-            <div><strong>Load error</strong><p>{error}</p></div>
+            <div><strong>Load Error</strong><p>{error}</p></div>
           </div>
         )}
 
@@ -158,19 +159,19 @@ export function TrackingVehicleDetailPage() {
             <div className="content-card" style={{ marginBottom: 16 }}>
               <div className="section-head">
                 <div>
-                  <span className="card-label">Tracking status</span>
+                  <span className="card-label">Tracking Status</span>
                   <h2 style={{ margin: "4px 0 0", fontSize: "1.35rem" }}>{vehicle.registrationNumber}</h2>
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                   <StatusPill tone={vehicle.tone}>{vehicle.statusLabel}</StatusPill>
                   <StatusPill tone={vehicle.stale ? "warning" : "success"}>
-                    {vehicle.stale ? "Location out of date" : "Location up to date"}
+                    {vehicle.stale ? "Location Out of Date" : "Location Up to Date"}
                   </StatusPill>
                 </div>
               </div>
 
               <p className="af-sub" style={{ marginTop: 12 }}>
-                Status follows jobs and Maintenance. To change it by hand, use <strong>Update location by hand</strong> below.
+                Status follows jobs and Maintenance. To change it by hand, use <strong>Update Location by Hand</strong> below.
               </p>
             </div>
 
@@ -179,17 +180,17 @@ export function TrackingVehicleDetailPage() {
                 <div className="section-head">
                   <div>
                     <span className="card-label">Vehicle</span>
-                    <h2>Live position</h2>
+                    <h2>Live Position</h2>
                   </div>
                 </div>
                 <div className="detail-grid">
-                  <DetailBlock label="Fleet code" value={vehicle.fleetCode} />
+                  <DetailBlock label="Fleet Code" value={vehicle.fleetCode} />
                   <DetailBlock label="Model" value={vehicle.modelName} />
                   <DetailBlock label="Type" value={vehicle.truckType} />
                   <DetailBlock label="Speed" value={vehicle.speed} />
                   <DetailBlock label="GPS Accuracy" value={vehicle.accuracyLabel} />
-                  <div className="detail-wide"><DetailBlock label="Current location" value={vehicle.currentLocation || "Location unknown"} /></div>
-                  <div className="detail-wide"><DetailBlock label="Last ping" value={vehicle.lastPingMinutes != null ? `${ageText(vehicle.lastPingMinutes)} · ${vehicle.lastPingAt}` : "No ping data"} /></div>
+                  <div className="detail-wide"><DetailBlock label="Current Location" value={vehicle.currentLocation || "Location Unknown"} /></div>
+                  <div className="detail-wide"><DetailBlock label="Last Ping" value={vehicle.lastPingMinutes != null ? `${ageText(vehicle.lastPingMinutes)} · ${vehicle.lastPingAt}` : "No ping data"} /></div>
                 </div>
               </article>
 
@@ -197,14 +198,14 @@ export function TrackingVehicleDetailPage() {
                 <div className="section-head">
                   <div>
                     <span className="card-label">Assignment</span>
-                    <h2>Trip and driver</h2>
+                    <h2>Trip and Driver</h2>
                   </div>
                 </div>
                 <div className="detail-grid">
                   <DetailBlock label="Driver" value={vehicle.driver?.name} />
                   <DetailBlock label="Phone" value={vehicle.driver?.phone} />
                   <DetailBlock label="Trip" value={vehicle.trip?.code} />
-                  <DetailBlock label="Trip status" value={vehicle.trip?.status} />
+                  <DetailBlock label="Trip Status" value={vehicle.trip?.status} />
                   <div className="detail-wide"><DetailBlock label="Lane" value={vehicle.trip?.lane} /></div>
                   <DetailBlock label="Departure" value={vehicle.trip?.departure} />
                   <DetailBlock label="ETA" value={vehicle.trip && `${vehicle.trip.eta}${vehicle.trip.etaLabel ? ` at ${vehicle.trip.etaLabel}` : ""}${vehicle.trip.etaBasis === "gps" ? ` (by GPS${vehicle.trip.etaMiles != null ? `, ${vehicle.trip.etaMiles} mi to go` : ""}${vehicle.trip.etaLate ? ", late" : ""})` : vehicle.trip.etaBasis === "driver" ? ` (driver's own time${vehicle.trip.etaLate ? ", late" : ""})` : ""}`} />
@@ -215,11 +216,11 @@ export function TrackingVehicleDetailPage() {
             <div className="content-card tracking-map-card" style={{ marginBottom: 16 }}>
               <div className="section-head">
                 <div>
-                  <span className="card-label">Driver GPS map</span>
-                  <h2>{vehicle.driver?.name ? `${vehicle.driver.name} live position` : "Vehicle live position"}</h2>
+                  <span className="card-label">Driver GPS Map</span>
+                  <h2>{vehicle.driver?.name ? `${vehicle.driver.name} Live Position` : "Vehicle Live Position"}</h2>
                 </div>
                 <StatusPill tone={vehicle.stale ? "warning" : vehicle.latitude != null ? "success" : "neutral"}>
-                  {vehicle.latitude != null ? (vehicle.stale ? "Location out of date" : "Live location") : "No GPS marker"}
+                  {vehicle.latitude != null ? (vehicle.stale ? "Location Out of Date" : "Live Location") : "No GPS Marker"}
                 </StatusPill>
               </div>
 
@@ -229,13 +230,13 @@ export function TrackingVehicleDetailPage() {
                     <VehiclePositionMap latitude={vehicle.latitude} longitude={vehicle.longitude} label={vehicle.registrationNumber} />
                     <div className="tracking-map-overlay">
                       <strong>{vehicle.registrationNumber}</strong>
-                      <span>{vehicle.currentLocation || "Location unknown"}</span>
-                      <span>{vehicle.speed !== "—" && `${vehicle.speed} · `}{vehicle.accuracyLabel} · {vehicle.lastPingMinutes != null ? ageText(vehicle.lastPingMinutes) : "No GPS yet"}</span>
+                      <span>{vehicle.currentLocation || "Location Unknown"}</span>
+                      <span>{vehicle.speed !== "—" && `${vehicle.speed} · `}{vehicle.accuracyLabel} · {vehicle.lastPingMinutes != null ? ageText(vehicle.lastPingMinutes) : "No GPS Yet"}</span>
                     </div>
                   </div>
                   <div className="tracking-map-actions">
                     <a className="af-submit-btn driver-nav-link" href={openVehicleMapUrl(vehicle)} rel="noreferrer" target="_blank">
-                      Open in Google maps
+                      Open in Google Maps
                     </a>
                   </div>
                 </>
@@ -247,16 +248,16 @@ export function TrackingVehicleDetailPage() {
             <div className="content-card">
               <div className="section-head">
                 <div>
-                  <span className="card-label">Manual GPS update</span>
-                  <h2>Update location by hand</h2>
+                  <span className="card-label">Manual GPS Update</span>
+                  <h2>Update Location by Hand</h2>
                 </div>
-                <StatusPill tone="neutral">Changes only what you type</StatusPill>
+                <StatusPill tone="neutral">Changes Only What You Type</StatusPill>
               </div>
 
               <form className="af-form" onSubmit={handleSubmit}>
                 <div className="af-grid-3">
                   <label className="af-field">
-                    <span className="af-label">Current location</span>
+                    <span className="af-label">Current Location</span>
                     <input className="af-input" value={fields.current_location || ""} onChange={e => set("current_location", e.target.value)} placeholder="E.g. M6 Northbound, Stoke-on-Trent" />
                   </label>
                   <label className="af-field">
@@ -264,11 +265,11 @@ export function TrackingVehicleDetailPage() {
                     <input className="af-input" type="number" min="0" max="120" step="1" value={fields.speed_mph} onChange={e => set("speed_mph", e.target.value)} />
                   </label>
                   <label className="af-field">
-                    <span className="af-label">Vehicle status</span>
+                    <span className="af-label">Vehicle Status</span>
                     <select className="af-select" value={fields.status} onChange={e => set("status", e.target.value)}>
                       <option value="available">Available</option>
                       <option value="planned">Planned</option>
-                      <option value="in_transit">In transit</option>
+                      <option value="in_transit">In Transit</option>
                       <option value="maintenance">Maintenance</option>
                       <option value="stopped">Stopped</option>
                     </select>
@@ -290,7 +291,7 @@ export function TrackingVehicleDetailPage() {
                 {submitError && (
                   <div className="state-card error">
                     <span className="state-dot error" />
-                    <div><strong>Update error</strong><p>{submitError}</p></div>
+                    <div><strong>Update Error</strong><p>{submitError}</p></div>
                   </div>
                 )}
 
@@ -300,7 +301,7 @@ export function TrackingVehicleDetailPage() {
                   </button>
                   {vehicle.trip?.id && (
                     <button className="header-action-button" type="button" onClick={() => navigate(`/admin/trips/${vehicle.trip.id}`)}>
-                      Open trip
+                      Open Trip
                     </button>
                   )}
                 </div>

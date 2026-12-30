@@ -1,3 +1,4 @@
+import { asLabel } from "../utils/titleCase";
 import { useEffect, useId, useRef, useState } from "react";
 import "./AppDialog.css";
 
@@ -87,21 +88,21 @@ function Field({ field, value, error, onChange, autoFocus }) {
     <div className={`ad-field${error ? " has-error" : ""}`}>
       {field.type === "choice" ? (
         <fieldset className="ad-choices" aria-describedby={describedBy}>
-          <legend>{field.label}{field.required && <span className="ad-req" aria-hidden="true"> *</span>}</legend>
+          <legend>{asLabel(field.label)}{field.required && <span className="ad-req" aria-hidden="true"> *</span>}</legend>
           {field.options.map((option, index) => (
             <label className={`ad-choice${value === option.value ? " selected" : ""}`} key={option.value}>
               <input type="radio" name={field.name} value={option.value} checked={value === option.value} autoFocus={autoFocus && index === 0} onChange={() => onChange(option.value)} />
-              <span>{option.label}</span>
+              <span>{asLabel(option.label)}</span>
             </label>
           ))}
         </fieldset>
       ) : (
         <>
-          <label htmlFor={id}>{field.label}{field.required && <span className="ad-req" aria-hidden="true"> *</span>}</label>
+          <label htmlFor={id}>{asLabel(field.label)}{field.required && <span className="ad-req" aria-hidden="true"> *</span>}</label>
           {field.type === "select" ? (
             <select {...common}>
               {field.options.map((option) => (
-                <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>
+                <option key={option.value} value={option.value} disabled={option.disabled}>{asLabel(option.label)}</option>
               ))}
             </select>
           ) : field.type === "textarea" ? (
@@ -191,7 +192,7 @@ function Dialog({ request, onClose }) {
         onSubmit={submit}
         noValidate
       >
-        <h2 id={titleId}>{request.title}</h2>
+        <h2 id={titleId}>{asLabel(request.title, 14)}</h2>
         {request.message && <p className="ad-message" id={messageId}>{request.message}</p>}
         {fields.map((field, index) => (
           <Field

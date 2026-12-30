@@ -12,12 +12,12 @@ export async function withComplianceOverride(send) {
     const data = err?.response?.data;
     if (data?.code !== "COMPLIANCE_BLOCKED") throw err;
     const reason = await promptDialog({
-      title: "Dispatch despite a compliance warning?",
+      title: "Dispatch Despite a Compliance Warning?",
       message: `${data.message.replace(/^Do not dispatch\. /, "").replace(/ An admin override needs a written reason\.$/, "")}\n\nThis override is logged with your name and shown to the Transport Manager.`,
-      label: "Override reason",
+      label: "Override Reason",
       placeholder: "E.g. Inspection done today, sheet not uploaded yet",
       minLength: 5,
-      confirmLabel: "Dispatch anyway",
+      confirmLabel: "Dispatch Anyway",
       tone: "danger"
     });
     if (!reason) throw err;

@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getJobHistory } from "../../../api/jobApi";
 import { ukNow } from "../../../utils/ukJobTime";
@@ -47,12 +48,12 @@ export function lateReasonFor(job, reasons, key) {
 }
 
 function Place({ place }) {
-  return <b title={place.address}>{place.label}{place.address ? ` (${extractUkPostcode(place.address)})` : ""}</b>;
+  return <b title={place.address}>{asLabel(place.label)}{place.address ? ` (${extractUkPostcode(place.address)})` : ""}</b>;
 }
 function Fact({ label, value, note, tone }) {
-  return <div className={`job-live-fact${tone ? ` ${tone}` : ""}`}><span>{label}</span><strong>{value}</strong>{note && <small>{note}</small>}</div>;
+  return <div className={`job-live-fact${tone ? ` ${tone}` : ""}`}><span>{asLabel(label)}</span><strong>{value}</strong>{note && <small>{note}</small>}</div>;
 }
-const BASIS = { gps: "By the truck's GPS", driver: "Driver's own time", delay: "Plan plus the delay so far", plan: "By the plan" };
+const BASIS = { gps: "By the Truck's GPS", driver: "Driver's Own Time", delay: "Plan plus the delay so far", plan: "By the Plan" };
 
 // One look: where the truck is going, when it gets there and leaves, how late, and why.
 export function JobLive({ job, live, onAddReason }) {
@@ -64,8 +65,8 @@ export function JobLive({ job, live, onAddReason }) {
       <div className="job-live-line">
         {live.state === "going" && <span>{live.from ? <>Going from <Place place={live.from} /> to <Place place={live.to} /></> : <>Going to <Place place={live.to} /></>}{live.leftAt && <small>Left at {clock(live.leftAt)}</small>}</span>}
         {live.state === "at" && <span>Now at <Place place={live.to} />{live.next && <> · next <Place place={live.next} /></>}</span>}
-        {live.state === "waiting" && <span>Not started yet · first stop <Place place={live.to} />{!job.driverAssigned && <small>No driver assigned</small>}</span>}
-        <span className={`job-live-state ${late ? "late" : "ok"}`}>{late ? `${fmtDelay(live.lateMins)} late` : live.state === "waiting" ? "On plan" : "On time"}</span>
+        {live.state === "waiting" && <span>Not started yet · first stop <Place place={live.to} />{!job.driverAssigned && <small>No Driver Assigned</small>}</span>}
+        <span className={`job-live-state ${late ? "late" : "ok"}`}>{late ? `${fmtDelay(live.lateMins)} Late` : live.state === "waiting" ? "On Plan" : "On Time"}</span>
       </div>
       <div className="job-live-facts">
         {live.state === "at"
@@ -74,13 +75,13 @@ export function JobLive({ job, live, onAddReason }) {
         <Fact label="Leaves" value={live.leave ? `${live.arrivalPassed ? "after " : ""}${clock(live.leave)}` : "—"} note={live.plannedDeparture && `Planned ${clock(live.plannedDeparture)}`} />
         {live.finish && <Fact label={live.finishLabel} value={clock(live.finish)} note="Expected" />}
         {gps && <Fact label="Last GPS" tone={gps.fresh ? "" : "old"} value={gps.ageMins < 1 ? "Just now" : `${fmtDelay(gps.ageMins)} ago`}
-          note={<>{gps.place && `${gps.place} · `}{gps.miles != null && (gps.byRoad ? `${gps.miles} mi to go · ` : `About ${gps.miles} mi away, straight line · `)}<a href={`https://www.google.com/maps?q=${gps.latitude},${gps.longitude}`} target="_blank" rel="noreferrer">Open map</a></>} />}
+          note={<>{gps.place && `${gps.place} · `}{gps.miles != null && (gps.byRoad ? `${gps.miles} mi to go · ` : `About ${gps.miles} mi away, straight line · `)}<a href={`https://www.google.com/maps?q=${gps.latitude},${gps.longitude}`} target="_blank" rel="noreferrer">Open Map</a></>} />}
       </div>
       {late && <div className="job-live-why">
         {live.reason
-          ? <span><strong>Why late</strong> {live.reason.text} <small>{live.reason.by}, {clock(live.reason.at)}{live.reason.pointLabel ? `, ${live.reason.pointLabel}` : ""}</small></span>
-          : <span><strong>Why late</strong> No reason given yet</span>}
-        <button className="header-action-button" type="button" onClick={onAddReason}>{live.reason ? "New reason" : "Add reason"}</button>
+          ? <span><strong>Why Late</strong> {live.reason.text} <small>{live.reason.by}, {clock(live.reason.at)}{live.reason.pointLabel ? `, ${live.reason.pointLabel}` : ""}</small></span>
+          : <span><strong>Why Late</strong> No reason given yet</span>}
+        <button className="header-action-button" type="button" onClick={onAddReason}>{live.reason ? "New Reason" : "Add Reason"}</button>
       </div>}
     </div>
   );
@@ -93,13 +94,13 @@ function Line({ entry }) {
   const who = entry.source === "gps" ? "GPS" : entry.by || SOURCE[entry.source];
   return (
     <li className={entry.tone}>
-      <time dateTime={entry.at || undefined}>{entry.at ? <><b>{entry.at.slice(11, entry.exact ? 19 : 16)}</b><small>{day(entry.at)}{year(entry.at)}</small></> : <small>Time not recorded</small>}</time>
+      <time dateTime={entry.at || undefined}>{entry.at ? <><b>{entry.at.slice(11, entry.exact ? 19 : 16)}</b><small>{day(entry.at)}{year(entry.at)}</small></> : <small>Time Not Recorded</small>}</time>
       <span className="job-history-dot" aria-hidden="true" />
       <div>
-        <strong>{entry.label}</strong> {entry.lateMins != null && entry.kind !== "late_reason" && <DelayTag mins={entry.lateMins} />}
+        <strong>{asLabel(entry.label)}</strong> {entry.lateMins != null && entry.kind !== "late_reason" && <DelayTag mins={entry.lateMins} />}
         {entry.reason && <p className="job-history-reason">Reason: {entry.reason}</p>}
         {shown.map((change, index) => <p key={index}>{change.what}: {change.from != null && <><s>{change.from}</s> → </>}{change.to ?? "removed"}</p>)}
-        {more > 0 && <button type="button" onClick={() => setOpen(true)}>{more} more change{more === 1 ? "" : "s"}</button>}
+        {more > 0 && <button type="button" onClick={() => setOpen(true)}>{more} More Change{more === 1 ? "" : "s"}</button>}
         {entry.receivedAt && <p className="job-history-muted">No signal then, received {clock(entry.receivedAt)}</p>}
       </div>
       <span className="job-history-who">{who}</span>
@@ -114,11 +115,11 @@ export function JobHistory({ monitor, status }) {
   const entries = [...(data?.history || [])].reverse(), shown = all ? entries : entries.slice(0, SHORT_LIST);
   return (
     <div className="relay-driver-progress job-history">
-      <div className="relay-driver-progress-head"><span className="card-label">Job history</span>{status}</div>
+      <div className="relay-driver-progress-head"><span className="card-label">Job History</span>{status}</div>
       {failed && <p className="job-history-muted">The history could not be loaded. <button type="button" onClick={reload}>Try again</button></p>}
       {!data && !failed && <p className="job-history-muted">Loading…</p>}
       {data && <ol className={all ? "all" : ""}>{shown.map(entry => <Line key={entry.id} entry={entry} />)}</ol>}
-      {entries.length > SHORT_LIST && <button type="button" className="job-history-more" aria-expanded={all} onClick={() => setAll(value => !value)}>{all ? "Show less" : `Show all ${entries.length}`}</button>}
+      {entries.length > SHORT_LIST && <button type="button" className="job-history-more" aria-expanded={all} onClick={() => setAll(value => !value)}>{all ? "Show Less" : `Show All ${entries.length}`}</button>}
       {data && !data.complete && <p className="job-history-muted">This job is older than the full history: earlier office changes were not saved here.</p>}
     </div>
   );

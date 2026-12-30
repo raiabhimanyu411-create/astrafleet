@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useMemo, useRef, useState } from "react";
 import { createJob, getJobFormData } from "../../../api/jobApi";
 import { csvRowsToJobs, downloadJobCsvTemplate } from "../../../utils/jobCsvImport";
@@ -26,7 +27,7 @@ function validate(row, rows, existingJobs) {
 }
 
 function Cell({ value, change, error, type = "text", options }) {
-  return options ? <select className={error ? "import-cell-error" : ""} title={error || ""} aria-invalid={Boolean(error)} value={value} onChange={event => change(event.target.value)}><option value="">Unassigned</option>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+  return options ? <select className={error ? "import-cell-error" : ""} title={error || ""} aria-invalid={Boolean(error)} value={value} onChange={event => change(event.target.value)}><option value="">Unassigned</option>{options.map(option => <option key={option.value} value={option.value}>{asLabel(option.label)}</option>)}</select>
     : <input className={error ? "import-cell-error" : ""} title={error || ""} type={type} value={value} onChange={event => change(event.target.value)} />;
 }
 
@@ -76,16 +77,16 @@ export function ImportJobsModal({ existingJobs = [], onClose, onComplete }) {
   ];
 
   return <div className="relay-modal-overlay" onClick={onClose}><section className="jobs-import-modal" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true">
-    <header className="jobs-import-head"><div><h2>Import jobs from CSV</h2><p>Upload, check and edit every row before creating jobs.</p></div><button type="button" onClick={onClose}>✕</button></header>
-    <div className="jobs-import-toolbar"><input ref={fileRef} hidden type="file" accept=".csv,text/csv" onChange={selectFile} /><button className="af-submit-btn" type="button" onClick={() => fileRef.current?.click()}>Choose CSV</button><button className="header-action-button" type="button" onClick={downloadJobCsvTemplate}>Download template</button><span>{fileName || "No file selected"}</span></div>
+    <header className="jobs-import-head"><div><h2>Import Jobs from CSV</h2><p>Upload, check and edit every row before creating jobs.</p></div><button type="button" onClick={onClose}>✕</button></header>
+    <div className="jobs-import-toolbar"><input ref={fileRef} hidden type="file" accept=".csv,text/csv" onChange={selectFile} /><button className="af-submit-btn" type="button" onClick={() => fileRef.current?.click()}>Choose CSV</button><button className="header-action-button" type="button" onClick={downloadJobCsvTemplate}>Download Template</button><span>{fileName || "No File Selected"}</span></div>
     {message && <div className="jobs-import-message">{message}</div>}
-    {rows.length > 0 && <><div className="jobs-import-summary"><strong>{rows.length} rows</strong><span className="valid">{validCount} ready</span><span className={errorCount ? "invalid" : ""}>{errorCount} need attention</span><small>Red fields must be corrected. Assignments are optional; a driver, truck or trailer name that is not found is shown in red.</small></div>
+    {rows.length > 0 && <><div className="jobs-import-summary"><strong>{rows.length} Rows</strong><span className="valid">{validCount} Ready</span><span className={errorCount ? "invalid" : ""}>{errorCount} Need Attention</span><small>Red fields must be corrected. Assignments are optional; a driver, truck or trailer name that is not found is shown in red.</small></div>
       <div className="jobs-import-grid-wrap"><table className="jobs-import-grid"><thead><tr><th>Row</th>{columns.map(column => <th key={column[0]}>{column[1]}</th>)}<th>Driver</th><th>Vehicle</th><th>Trailer</th><th>Priority</th><th>Status</th><th /></tr></thead><tbody>{rows.map((row, index) => <tr key={row._key} className={row._status === "created" ? "created" : Object.keys(errors[index]).length ? "invalid" : ""}>
         <td>{row._sourceRow}</td>{columns.map(([field,, type]) => <td key={field}><Cell type={type} value={row[field]} error={errors[index][field]} change={value => edit(index, field, value)} /></td>)}
         <td><Cell value={row.driver_id} options={drivers} error={errors[index].driver_id} change={value => edit(index, "driver_id", value)} /></td><td><Cell value={row.vehicle_id} options={vehicles} error={errors[index].vehicle_id} change={value => edit(index, "vehicle_id", value)} /></td><td><Cell value={row.trailer_id} options={trailers} error={errors[index].trailer_id} change={value => edit(index, "trailer_id", value)} /></td>
         <td><select className={errors[index].priority_level ? "import-cell-error" : ""} value={row.priority_level} onChange={event => edit(index, "priority_level", event.target.value)}><option value="standard">Standard</option><option value="priority">Priority</option><option value="critical">Critical</option></select></td>
         <td className="jobs-import-status">{row._status === "created" ? "✓ Created" : errors[index].server || Object.values(errors[index])[0] || "Ready"}</td><td><button className="jobs-import-remove" type="button" onClick={() => setRows(current => current.filter((_, i) => i !== index))}>Remove</button></td>
       </tr>)}</tbody></table></div></>}
-    <footer className="jobs-import-actions"><button className="header-action-button" type="button" onClick={onClose}>Close</button><button className="af-submit-btn" disabled={creating || !validCount} type="button" onClick={submit}>{creating ? "Creating jobs…" : `Create ${validCount} valid job${validCount === 1 ? "" : "s"}`}</button></footer>
+    <footer className="jobs-import-actions"><button className="header-action-button" type="button" onClick={onClose}>Close</button><button className="af-submit-btn" disabled={creating || !validCount} type="button" onClick={submit}>{creating ? "Creating Jobs…" : `Create ${validCount} Valid Job${validCount === 1 ? "" : "s"}`}</button></footer>
   </section></div>;
 }

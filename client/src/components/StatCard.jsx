@@ -1,3 +1,4 @@
+import { asLabel } from "../utils/titleCase";
 import { Link } from "react-router-dom";
 import { StatusPill } from "./StatusPill";
 
@@ -23,7 +24,7 @@ export function StatCard({ item, active = false, onClick, to }) {
         {item.change && <StatusPill tone={tone}>{item.change}</StatusPill>}
       </div>
       <div className="stat-card-body">
-        <span className="card-label">{item.label}</span>
+        <span className="card-label">{asLabel(item.label)}</span>
         <strong>{item.value}</strong>
       </div>
       <p className="stat-card-description">

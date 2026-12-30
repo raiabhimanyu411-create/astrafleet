@@ -9,8 +9,8 @@ export function AdminDriversPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge={data?.header?.badge || "Driver management"}
-      title={data?.header?.title || "Driver onboarding and compliance"}
+      badge={data?.header?.badge || "Driver Management"}
+      title={data?.header?.title || "Driver Onboarding and Compliance"}
       description={
         data?.header?.description ||
         "Handle onboarding, document expiry, shift readiness, and trip allocation approvals in one place."
@@ -32,7 +32,7 @@ export function AdminDriversPage() {
               <span className="card-label">Onboarding Queue</span>
               <h2>Drivers Waiting For Release</h2>
             </div>
-            <StatusPill tone="warning">Review lane</StatusPill>
+            <StatusPill tone="warning">Review Lane</StatusPill>
           </div>
 
           <div className="data-rows">
@@ -58,7 +58,7 @@ export function AdminDriversPage() {
               <span className="card-label">Document Expiry</span>
               <h2>Compliance Watchlist</h2>
             </div>
-            <StatusPill tone="danger">Expiry risk</StatusPill>
+            <StatusPill tone="danger">Expiry Risk</StatusPill>
           </div>
 
           <div className="data-rows">
@@ -86,7 +86,7 @@ export function AdminDriversPage() {
               <span className="card-label">Trip Allocation Approvals</span>
               <h2>Driver-To-Trip Assignments</h2>
             </div>
-            <StatusPill tone="neutral">Allocation desk</StatusPill>
+            <StatusPill tone="neutral">Allocation Desk</StatusPill>
           </div>
 
           <div className="data-rows">

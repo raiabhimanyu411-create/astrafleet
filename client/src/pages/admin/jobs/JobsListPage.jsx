@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PunctualityPill } from "./punctuality";
 import { JobAlerts } from "./JobAlerts";
@@ -27,7 +28,7 @@ import { confirmDialog, promptDialog, toast } from "../../../components/AppDialo
 import { apiErrorMessage } from "../../../utils/apiError";
 
 const STATUS_OPTIONS = [
-  { value: "", label: "All statuses" },
+  { value: "", label: "All Statuses" },
   { value: "planned", label: "Planned" },
   { value: "loading", label: "Loading" },
   { value: "active", label: "Active" },
@@ -38,15 +39,15 @@ const STATUS_OPTIONS = [
 ];
 
 const PRIORITY_OPTIONS = [
-  { value: "", label: "All priorities" },
+  { value: "", label: "All Priorities" },
   { value: "standard", label: "Standard" },
   { value: "priority", label: "Priority" },
   { value: "critical", label: "Critical" }
 ];
 
 const SORT_OPTIONS = [
-  { value: "date_asc", label: "Start date ↑" },
-  { value: "date_desc", label: "Start date ↓" },
+  { value: "date_asc", label: "Start Date ↑" },
+  { value: "date_desc", label: "Start Date ↓" },
   { value: "freight_desc", label: "Freight (High–Low)" },
   { value: "freight_asc", label: "Freight (Low–High)" },
   { value: "driver", label: "Driver A–Z" },
@@ -55,8 +56,8 @@ const SORT_OPTIONS = [
 ];
 
 const DRIVER_STATUS_LABEL = {
-  offered: "Offered", accepted: "Accepted", arrived_pickup: "At pickup",
-  loaded: "Loaded", in_transit: "In transit", arrived_drop: "At drop",
+  offered: "Offered", accepted: "Accepted", arrived_pickup: "At Pickup",
+  loaded: "Loaded", in_transit: "In Transit", arrived_drop: "At Drop",
   delivered: "Delivered", failed_delivery: "Failed", declined: "Declined"
 };
 
@@ -68,10 +69,10 @@ const DRIVER_STATUS_TONE = {
 
 const JOB_TABS = [
   { key: "upcoming", label: "Upcoming" },
-  { key: "overdue", label: "Overdue / missed" },
-  { key: "intransit", label: "In transit" },
+  { key: "overdue", label: "Overdue / Missed" },
+  { key: "intransit", label: "In Transit" },
   { key: "completed", label: "Completed" },
-  { key: "history", label: "All jobs" }
+  { key: "history", label: "All Jobs" }
 ];
 
 const TAB_STATUSES = {
@@ -84,7 +85,7 @@ const TAB_STATUSES = {
 };
 
 const STATUS_LABEL = {
-  planned: "Planned", loading: "Loading", active: "In transit", completed: "Completed",
+  planned: "Planned", loading: "Loading", active: "In Transit", completed: "Completed",
   blocked: "Blocked", failed: "Failed", cancelled: "Cancelled"
 };
 
@@ -249,12 +250,12 @@ function JobDetailsModal({ job, onClose }) {
     <div className="relay-modal-overlay" onClick={onClose}>
       <div className="rjd-modal" onClick={e => e.stopPropagation()}>
         <div className="rjd-modal-head">
-          <span className="rjd-modal-title">Job {job.code} details</span>
+          <span className="rjd-modal-title">Job {job.code} Details</span>
           <button className="rjd-modal-close" type="button" onClick={onClose}>✕</button>
         </div>
 
         <div className="rjd-tabs">
-          <button className={tab === "payout" ? "active" : ""} type="button" onClick={() => setTab("payout")}>Cost & contribution</button>
+          <button className={tab === "payout" ? "active" : ""} type="button" onClick={() => setTab("payout")}>Cost & Contribution</button>
           <button className={tab === "notes" ? "active" : ""} type="button" onClick={() => setTab("notes")}>Notes</button>
           <button className={tab === "shipment" ? "active" : ""} type="button" onClick={() => setTab("shipment")}>Shipment Details</button>
         </div>
@@ -279,7 +280,7 @@ function JobDetailsModal({ job, onClose }) {
                     </tbody>
                   </table>
                   <div className={`rjd-payout-pl ${job.isProfitable === true ? "profit" : job.isProfitable === false ? "loss" : ""}`}>
-                    <span>{job.isProfitable == null ? "Contribution unavailable" : `${job.economics.basis === "actual" ? "Actual" : "Estimated"} Contribution ${job.isProfitable ? "Profit" : "Loss"}`}</span>
+                    <span>{job.isProfitable == null ? "Contribution Unavailable" : `${job.economics.basis === "actual" ? "Actual" : "Estimated"} Contribution ${job.isProfitable ? "Profit" : "Loss"}`}</span>
                     <strong>
                       {job.profitLossValue !== null && job.profitLossValue !== undefined
                         ? `${job.profitLossValue >= 0 ? "+" : "-"}£${Math.abs(job.profitLossValue).toFixed(2)}`
@@ -300,7 +301,7 @@ function JobDetailsModal({ job, onClose }) {
                     </tr>
                     <tr className="rjd-payout-total">
                       <td></td>
-                      <td><strong>Estimated payout</strong></td>
+                      <td><strong>Estimated Payout</strong></td>
                       <td><strong>{job.freight || "—"}</strong></td>
                     </tr>
                   </tbody>
@@ -313,7 +314,7 @@ function JobDetailsModal({ job, onClose }) {
             <div className="rjd-notes-tab">
               {!showForm && (
                 <button className="rjd-add-note-btn" type="button" onClick={() => setShowForm(true)}>
-                  + Add a note
+                  + Add a Note
                 </button>
               )}
               {showForm && (
@@ -324,7 +325,7 @@ function JobDetailsModal({ job, onClose }) {
                   </div>
                   <input
                     className="rjd-note-author-input"
-                    placeholder="Your name"
+                    placeholder="Your Name"
                     value={authorName}
                     onChange={e => setAuthorName(e.target.value)}
                     required
@@ -352,7 +353,7 @@ function JobDetailsModal({ job, onClose }) {
                   <div className="relay-note-item" key={note.id}>
                     <div className="relay-note-header">
                       <strong>{note.author_name}</strong>
-                      <span>{note.createdAtLabel || "Time not recorded"}</span>
+                      <span>{note.createdAtLabel || "Time Not Recorded"}</span>
                     </div>
                     <p>{note.note_text}</p>
                   </div>
@@ -364,7 +365,7 @@ function JobDetailsModal({ job, onClose }) {
           {tab === "shipment" && (
             <table className="rjd-shipment-table">
               <thead>
-                <tr><th>ID</th><th>Reference #&apos;s</th><th>Special services</th></tr>
+                <tr><th>ID</th><th>Reference #'S</th><th>Special Services</th></tr>
               </thead>
               <tbody>
                 <tr>
@@ -422,7 +423,7 @@ function JobNotesSection({ jobId }) {
           <div className="relay-note-item" key={note.id}>
             <div className="relay-note-header">
               <strong>{note.author_name}</strong>
-              <span>{note.createdAtLabel || "Time not recorded"}</span>
+              <span>{note.createdAtLabel || "Time Not Recorded"}</span>
             </div>
             <p>{note.note_text}</p>
           </div>
@@ -431,7 +432,7 @@ function JobNotesSection({ jobId }) {
       <form className="relay-note-form" onSubmit={submit}>
         <input
           className="relay-note-author"
-          placeholder="Your name"
+          placeholder="Your Name"
           value={authorName}
           onChange={e => setAuthorName(e.target.value)}
           required
@@ -620,14 +621,14 @@ export function JobsListPage() {
 
   async function assign(job, payload, busyKey, problem = "") {
     if (problem && !(await confirmDialog({
-      title: "The goods do not fit this trailer", message: `This trailer is ${problem}. Use it anyway?`, confirmLabel: "Use it anyway", cancelLabel: "Choose another"
+      title: "The Goods Do Not Fit This Trailer", message: `This trailer is ${problem}. Use it anyway?`, confirmLabel: "Use It Anyway", cancelLabel: "Choose Another"
     }))) return;
     const collectionPassed = job.departureRaw && job.departureRaw < ukNow();
     if (payload.driver_id && ["planned", "loading"].includes(job.status) && collectionPassed &&
       !(await confirmDialog({
-        title: `Collection time for ${job.code} has passed`,
+        title: `Collection Time for ${job.code} Has Passed`,
         message: `It was planned for ${fmtTimeFull(job.departureRaw)}. Assign the driver anyway? You may want to agree a new time with the customer first.`,
-        confirmLabel: "Assign anyway"
+        confirmLabel: "Assign Anyway"
       }))) return;
     setError("");
     setBusyId(`${busyKey}-${job.id}`);
@@ -658,7 +659,7 @@ export function JobsListPage() {
         label: "Reason",
         placeholder: status === "failed" ? "E.g. Site closed on arrival, customer rebooking for Monday" : "E.g. Customer cancelled the order",
         minLength: 3,
-        confirmLabel: status === "failed" ? "Mark failed" : "Cancel job",
+        confirmLabel: status === "failed" ? "Mark Failed" : "Cancel Job",
         tone: "danger"
       });
       if (!reason) return;
@@ -750,12 +751,12 @@ export function JobsListPage() {
     ]);
   }
 
-  const weekLabel = weekRange ? fmtWeekLabel(weekRange.start, weekRange.end) : "All weeks";
+  const weekLabel = weekRange ? fmtWeekLabel(weekRange.start, weekRange.end) : "All Weeks";
 
   const ATTENTION_CHIPS = [
-    { key: "eta_risk",    label: "ETA risk",     tone: "danger"  },
+    { key: "eta_risk",    label: "ETA Risk",     tone: "danger"  },
     { key: "unassigned",  label: "Unassigned",   tone: "warning" },
-    { key: "pod_pending", label: "POD pending",  tone: "warning" },
+    { key: "pod_pending", label: "POD Pending",  tone: "warning" },
     { key: "blocked",     label: "Blocked",      tone: "danger"  },
     { key: "critical",    label: "Critical",     tone: "danger"  }
   ];
@@ -783,7 +784,7 @@ export function JobsListPage() {
                 aria-selected={tab === item.key}
                 onClick={() => { setTab(item.key); setAttentionFilter(""); }}
               >
-                {item.label}
+                {asLabel(item.label)}
                 <span className={`jb-tab-count${item.key === "intransit" && tabCounts.intransit ? " live" : ""}`}>{tabCounts[item.key]}</span>
               </button>
             ))}
@@ -803,7 +804,7 @@ export function JobsListPage() {
             </button>
             <button className="jb-btn primary" type="button" onClick={() => navigate("/admin/jobs/new")}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-              New job
+              New Job
             </button>
           </div>
         </div>
@@ -825,7 +826,7 @@ export function JobsListPage() {
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen(open => !open)}
           >
-            {filtersOpen ? "Hide filters" : "Filters"}{activeFilterCount ? ` · ${activeFilterCount}` : ""}
+            {filtersOpen ? "Hide Filters" : "Filters"}{activeFilterCount ? ` · ${activeFilterCount}` : ""}
           </button>
 
           {["upcoming", "intransit"].includes(tab) && (
@@ -837,7 +838,7 @@ export function JobsListPage() {
           )}
           {["upcoming", "intransit"].includes(tab) && (weekOffset != null || selectedDate) && (
             <button type="button" className="header-action-button" onClick={() => { setSelectedDate(""); setWeekOffset(null); }}>
-              All weeks
+              All Weeks
             </button>
           )}
 
@@ -850,27 +851,27 @@ export function JobsListPage() {
           />
 
           <select className="jb-input" aria-label="Status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-            {STATUS_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+            {STATUS_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{asLabel(opt.label)}</option>)}
           </select>
 
           <select className="jb-input" aria-label="Priority" value={priorityFilter} onChange={e => setPriorityFilter(e.target.value)}>
-            {PRIORITY_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+            {PRIORITY_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{asLabel(opt.label)}</option>)}
           </select>
 
           <select className="jb-input" aria-label="Sort by" value={sortBy} onChange={e => setSortBy(e.target.value)}>
-            {SORT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>Sort: {opt.label}</option>)}
+            {SORT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>Sort: {asLabel(opt.label)}</option>)}
           </select>
 
           <label className="jb-switch">
             <input type="checkbox" role="switch" checked={showUnassignedOnly} onChange={() => setShowUnassignedOnly(v => !v)} />
             <span className="jb-switch-track" aria-hidden="true"><span /></span>
-            Unassigned only
+            Unassigned Only
           </label>
         </div>
 
         {/* ── Attention filters + result count ── */}
         <div className={`jb-attention${filtersOpen ? " open" : ""}`}>
-          <span className="jb-attention-label">Needs attention</span>
+          <span className="jb-attention-label">Needs Attention</span>
           {ATTENTION_CHIPS.map(chip => {
             const count = attentionCounts[chip.key];
             return (
@@ -881,13 +882,13 @@ export function JobsListPage() {
                 aria-pressed={attentionFilter === chip.key}
                 onClick={() => toggleAttention(chip.key)}
               >
-                {chip.label}
+                {asLabel(chip.label)}
                 <strong>{count}</strong>
               </button>
             );
           })}
           {hasActiveFilters && (
-            <button className="jb-link-btn" type="button" onClick={clearAllFilters}>Clear filters</button>
+            <button className="jb-link-btn" type="button" onClick={clearAllFilters}>Clear Filters</button>
           )}
           <span className="jb-results">{loading ? "Loading…" : `${jobs.length} ${jobs.length === 1 ? "job" : "jobs"}`}</span>
         </div>
@@ -898,7 +899,7 @@ export function JobsListPage() {
             Showing every open job, and finished jobs from the last {data.history.days} days.{" "}
             {data.history.olderFinished.toLocaleString("en-GB")} older finished {data.history.olderFinished === 1 ? "job is" : "jobs are"} not loaded.{" "}
             <button type="button" className="jb-link-button" onClick={() => { allHistoryRef.current = true; setAllHistory(true); setLoading(true); load(); }}>
-              Load all history
+              Load All History
             </button>
           </p>
         )}
@@ -911,7 +912,7 @@ export function JobsListPage() {
               <span>Job</span>
               <span>Route</span>
               <span>Distance</span>
-              <span>Truck · trailer</span>
+              <span>Truck · Trailer</span>
               <span>Driver</span>
               <span>Status</span>
               <span className="jb-right">Freight</span>
@@ -923,7 +924,7 @@ export function JobsListPage() {
               <p>
                 {hasActiveFilters
                   ? "No jobs match your current filters."
-                  : tab === "upcoming" ? (weekRange ? "No upcoming jobs this week. Use All weeks to see later ones." : "No upcoming jobs.")
+                  : tab === "upcoming" ? (weekRange ? "No upcoming jobs this week. Use All Weeks to see later ones." : "No upcoming jobs.")
                   : tab === "overdue" ? "No overdue jobs. Every planned job is still ahead of its collection date."
                   : tab === "intransit" ? "No jobs currently in transit."
                   : tab === "completed" ? "No completed jobs."
@@ -994,7 +995,7 @@ export function JobsListPage() {
               const actual = atStart ? point.actualDeparture : point.actualArrival;
               const stay = !atStart && point.plannedArrival && point.plannedDeparture ? ukMinutes(point.plannedArrival, point.plannedDeparture) : null;
               return {
-                key: point.key, label: atStart ? "Leave collection" : point.kind === "return" ? "Back to yard" : point.label,
+                key: point.key, label: atStart ? "Leave Collection" : point.kind === "return" ? "Back to Yard" : point.label,
                 time: fmtTimeFull(time), done: Boolean(actual),
                 address: routeTimelinePoints[index]?.title,
                 note: [actual ? "Actual" : !atStart && point.driverEta ? "Driver's time" : "Plan", stay > 0 ? `${fmtMins(stay)} there` : ""].filter(Boolean).join(" · ")
@@ -1033,7 +1034,7 @@ export function JobsListPage() {
                     >
                       {job.code}
                     </button>
-                    <small>{job.customer || "No customer"}</small>
+                    <small>{job.customer || "No Customer"}</small>
                     {(job.reference || job.loadId) && (
                       <small className="jb-refs">
                         {job.reference && <>Ref {job.reference}</>}
@@ -1057,17 +1058,17 @@ export function JobsListPage() {
                           {routeFirst.arrival.kind === "Actual" && <em> · actual</em>}
                         </small>
                       </>
-                    ) : <span className="jb-muted">Route not set</span>}
+                    ) : <span className="jb-muted">Route Not Set</span>}
                   </div>
 
                   <div className="jb-cell jb-num">
                     <span>{job.distanceKm ? `${Math.round(job.distanceKm * 0.621371)} mi` : "—"}</span>
-                    <small>{job.totalJobDurationMins ? fmtMins(job.totalJobDurationMins) : job.etaHours ? `${job.etaHours}h route` : ""}</small>
+                    <small>{job.totalJobDurationMins ? fmtMins(job.totalJobDurationMins) : job.etaHours ? `${job.etaHours}h Route` : ""}</small>
                   </div>
 
                   <div className="jb-cell">
-                    <span>{job.vehicleAssigned ? job.vehicle : <em className="jb-missing">No truck</em>}</span>
-                    <small>{job.trailerAssigned ? job.trailerCode : "No trailer"}</small>
+                    <span>{job.vehicleAssigned ? job.vehicle : <em className="jb-missing">No Truck</em>}</span>
+                    <small>{job.trailerAssigned ? job.trailerCode : "No Trailer"}</small>
                   </div>
 
                   <div className="jb-cell">
@@ -1080,9 +1081,9 @@ export function JobsListPage() {
                     <span className="jb-flags">
                       {job.priority !== "standard" && <span className={`jb-flag ${PRIORITY_TONE[job.priority] || "neutral"}`}>{job.priority}</span>}
                       {job.missed && <span className="jb-flag danger">Missed</span>}
-                      {job.complianceIssues?.length > 0 && <span className="jb-flag danger" title={job.complianceIssues.join("\n")}>Do not dispatch</span>}
-                      {hasGap && <span className="jb-flag warning">Assignment gap</span>}
-                      {podPending && <span className="jb-flag warning">POD pending</span>}
+                      {job.complianceIssues?.length > 0 && <span className="jb-flag danger" title={job.complianceIssues.join("\n")}>Do Not Dispatch</span>}
+                      {hasGap && <span className="jb-flag warning">Assignment Gap</span>}
+                      {podPending && <span className="jb-flag warning">POD Pending</span>}
                       {job.hasDriverEtaUpdate && <span className="jb-flag info">Driver ETA {job.etaTime}</span>}
                     </span>
                     {!job.missed && <PunctualityPill summary={job.punctuality?.summary} />}
@@ -1092,13 +1093,13 @@ export function JobsListPage() {
                     <span>{job.freight}</span>
                     {["failed", "cancelled"].includes(job.status) ? (
                       // A job that did not deliver has no contribution to show; a green "+£" here misleads.
-                      <small className="jb-muted">Not delivered</small>
+                      <small className="jb-muted">Not Delivered</small>
                     ) : job.profitLoss && (
                       <small className={job.isProfitable ? "profit" : "loss"}>
                         {job.isProfitable ? "+" : "−"}{job.profitLoss.replace(/^[-−]/, "")} {job.economics?.basis === "actual" ? "" : "est."}
                       </small>
                     )}
-                    {!["failed", "cancelled"].includes(job.status) && !job.profitLoss && job.economics && <small className="jb-muted">P&amp;L unavailable</small>}
+                    {!["failed", "cancelled"].includes(job.status) && !job.profitLoss && job.economics && <small className="jb-muted">P&L Unavailable</small>}
                   </div>
 
                   <div className="jb-row-actions">
@@ -1119,7 +1120,7 @@ export function JobsListPage() {
                     <button
                       className="jb-icon-btn"
                       type="button"
-                      title="Notes and details"
+                      title="Notes and Details"
                       aria-label="Notes and details"
                       onClick={e => { e.stopPropagation(); setNotesModalJob(job); }}
                     >
@@ -1155,7 +1156,7 @@ export function JobsListPage() {
                           <Fragment key={step.key}>
                             {index > 0 && <div className="relay-time-calc-arrow">→</div>}
                             <div className={`relay-time-calc-item${step.done ? " done" : ""}`} title={step.address}>
-                              <span className="relay-time-calc-label">{step.label}</span>
+                              <span className="relay-time-calc-label">{asLabel(step.label)}</span>
                               <strong>{step.time}</strong>
                               <small>{step.note}</small>
                             </div>
@@ -1183,12 +1184,12 @@ export function JobsListPage() {
                         <div className="relay-economics-col">
                           <span className="relay-economics-label">Fuel Cost</span>
                           <strong>{fmtGBP(job.economics.fuelCost)}</strong>
-                          <small>{job.economics.fuelSource === "receipts" ? "Driver fuel receipts" : `${fmtGBP(job.economics.fuelCostPerMile)}/mi estimate${job.economics.fuelReceipts > 0 ? `. Receipts £${job.economics.fuelReceipts.toFixed(2)} do not match these miles` : ""}`}</small>
+                          <small>{job.economics.fuelSource === "receipts" ? "Driver Fuel Receipts" : `${fmtGBP(job.economics.fuelCostPerMile)}/mi Estimate${job.economics.fuelReceipts > 0 ? `. Receipts £${job.economics.fuelReceipts.toFixed(2)} do not match these miles` : ""}`}</small>
                         </div>
                         <div className="relay-economics-col">
                           <span className="relay-economics-label">Driver Cost</span>
                           <strong>{fmtGBP(job.economics.driverCost)}</strong>
-                          <small>{fmtMins(job.economics.totalMins)} {job.economics.durationSource === "actual" ? "actual" : "planned"} time{job.economics.actualTimeRejected ? " (recorded times impossible)" : ""}</small>
+                          <small>{fmtMins(job.economics.totalMins)} {job.economics.durationSource === "actual" ? "actual" : "planned"} Time{job.economics.actualTimeRejected ? " (recorded times impossible)" : ""}</small>
                         </div>
                         <div className="relay-economics-col">
                           <span className="relay-economics-label">Fleet Cost</span>
@@ -1215,14 +1216,14 @@ export function JobsListPage() {
                           <strong>{job.freight}</strong>
                         </div>
                         <div className={`relay-economics-col profit-col ${job.isProfitable === true ? "profit" : job.isProfitable === false ? "loss" : ""}`}>
-                          <span className="relay-economics-label">{`${job.economics.basis === "actual" ? "Actual" : "Est."} ${job.isProfitable ? "Contribution Profit" : job.isProfitable === false ? "Contribution Loss" : ""}`.trim() || "Contribution unavailable"}</span>
+                          <span className="relay-economics-label">{`${job.economics.basis === "actual" ? "Actual" : "Est."} ${job.isProfitable ? "Contribution Profit" : job.isProfitable === false ? "Contribution Loss" : ""}`.trim() || "Contribution Unavailable"}</span>
                           <strong>
                             {job.profitLossValue !== null
                               ? `${job.profitLossValue >= 0 ? "+" : "-"}${fmtGBP(Math.abs(job.profitLossValue))}`
                               : "—"}
                           </strong>
                           {job.profitLossValue !== null && (
-                            <small>{job.isProfitable ? "In profit" : "At a loss"}</small>
+                            <small>{job.isProfitable ? "In Profit" : "At a Loss"}</small>
                           )}
                         </div>
                       </div>
@@ -1239,7 +1240,7 @@ export function JobsListPage() {
                     <div className="relay-bottom-bar">
                       <div className="relay-bottom-left">
                         {/* £ payout icon */}
-                        <button className="relay-bottom-icon-btn" type="button" title="Estimated payout"
+                        <button className="relay-bottom-icon-btn" type="button" title="Estimated Payout"
                           onClick={() => setNotesModalJob({ ...job, _openTab: "payout" })}>
                           <svg viewBox="0 0 20 20" fill="none" width="18" height="18">
                             <circle cx="10" cy="10" r="8.5" stroke="currentColor" strokeWidth="1.5"/>
@@ -1247,7 +1248,7 @@ export function JobsListPage() {
                           </svg>
                         </button>
                         {/* 📍 details icon */}
-                        <button className="relay-bottom-icon-btn" type="button" title="View route map" aria-label="View route map"
+                        <button className="relay-bottom-icon-btn" type="button" title="View Route Map" aria-label="View route map"
                           onClick={() => setRouteMapJob(job)}>
                           <svg viewBox="0 0 20 20" fill="none" width="18" height="18">
                             <path d="M10 2a5.5 5.5 0 0 1 5.5 5.5c0 3.5-5.5 10-5.5 10S4.5 11 4.5 7.5A5.5 5.5 0 0 1 10 2z" stroke="currentColor" strokeWidth="1.5"/>
@@ -1255,7 +1256,7 @@ export function JobsListPage() {
                           </svg>
                         </button>
                         {/* 💬 notes icon */}
-                        <button className="relay-bottom-icon-btn" type="button" title="Job notes"
+                        <button className="relay-bottom-icon-btn" type="button" title="Job Notes"
                           onClick={() => setNotesModalJob(job)}>
                           <svg viewBox="0 0 20 20" fill="none" width="18" height="18">
                             <path d="M17 2H3a1 1 0 00-1 1v11a1 1 0 001 1h2v3l4-3h8a1 1 0 001-1V3a1 1 0 00-1-1z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
@@ -1273,7 +1274,7 @@ export function JobsListPage() {
                         )}
                         <button className="relay-bottom-link" type="button"
                           onClick={() => navigate(`/admin/jobs/${job.id}`)}>
-                          View all shipment details
+                          View All Shipment Details
                         </button>
                       </div>
                       <div className="relay-bottom-right">
@@ -1286,7 +1287,7 @@ export function JobsListPage() {
                         {(isActive || isLoading) && (
                           <button className="relay-bottom-delay-btn" type="button"
                             onClick={() => setDelayTarget(job)}>
-                            Report delay
+                            Report Delay
                           </button>
                         )}
                         {!isBlocked && !isCompleted && !["cancelled", "failed"].includes(job.status) && (
@@ -1416,7 +1417,7 @@ export function JobsListPage() {
                 value={replaceVehicleId}
                 onChange={e => setReplaceVehicleId(e.target.value)}
               >
-                <option value="">Select an available truck</option>
+                <option value="">Select an Available Truck</option>
                 {(data?.vehicles || [])
                   .filter(v => v.status === "available" && !v.busy_trip_id && Number(v.id) !== Number(replaceTarget.vehicleId))
                   .map(v => (
@@ -1436,7 +1437,7 @@ export function JobsListPage() {
                 style={{ resize: "vertical" }}
               />
               {replaceTarget.started && <>
-                <label className="relay-modal-label" style={{ marginTop: 12 }} htmlFor="replace-place">Meeting place</label>
+                <label className="relay-modal-label" style={{ marginTop: 12 }} htmlFor="replace-place">Meeting Place</label>
                 <input id="replace-place" className="af-input" placeholder="E.g. Keele services, M6 northbound" value={replacePlace} onChange={e => setReplacePlace(e.target.value)} />
                 <p className="af-hint">Sent to the driver. The job carries on from the next stop.</p>
               </>}

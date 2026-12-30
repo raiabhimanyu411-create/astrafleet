@@ -26,9 +26,9 @@ export function delayTone(delayMins, graceMins = 15) {
 export function DelayTag({ mins, overdue, graceMins = 15 }) {
   if (overdue) return <span className="af-delay-tag overdue">Overdue {fmtDelay(overdue.mins)}</span>;
   const tone = delayTone(mins, graceMins);
-  if (tone === "late") return <span className="af-delay-tag late">+{fmtDelay(mins)} late</span>;
-  if (tone === "early") return <span className="af-delay-tag early">{fmtDelay(mins)} early</span>;
-  if (tone === "ontime") return <span className="af-delay-tag ontime">On time</span>;
+  if (tone === "late") return <span className="af-delay-tag late">+{fmtDelay(mins)} Late</span>;
+  if (tone === "early") return <span className="af-delay-tag early">{fmtDelay(mins)} Early</span>;
+  if (tone === "ontime") return <span className="af-delay-tag ontime">On Time</span>;
   return null;
 }
 
@@ -36,7 +36,7 @@ export function PunctualityPill({ summary }) {
   const worst = summary?.worstPoint;
   if (!worst) return null;
   const text = worst.state === "overdue" ? `Overdue at ${worst.label} · ${fmtDelay(worst.mins)}` : `Late at ${worst.label} · +${fmtDelay(worst.mins)}`;
-  return <span className={`af-punctuality-pill ${worst.state}`} title={summary.lateCount > 1 ? `${summary.lateCount} points behind plan` : undefined}>{text}</span>;
+  return <span className={`af-punctuality-pill ${worst.state}`} title={summary.lateCount > 1 ? `${summary.lateCount} Points Behind Plan` : undefined}>{text}</span>;
 }
 
 export function PointWarnings({ point }) {

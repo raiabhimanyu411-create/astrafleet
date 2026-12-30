@@ -1,3 +1,4 @@
+import { asLabel } from "../utils/titleCase";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -14,7 +15,7 @@ import { SeverityIcon } from "./SeverityIcon";
 const SEVERITY = {
   danger: { label: "Urgent", duration: null, sound: "critical" },
   warning: { label: "Warning", duration: 15000, sound: "notification" },
-  message: { label: "Driver message", duration: 8000, sound: "message" },
+  message: { label: "Driver Message", duration: 8000, sound: "message" },
   success: { label: "Success", duration: 5000, sound: null },
   info: { label: "Info", duration: 6000, sound: null }
 };
@@ -98,16 +99,16 @@ function Flashbar({ items, onOpen, onAcknowledge, onDismiss }) {
         <article className="af-flash" key={item.toastId} role="alert">
           <span className="af-flash-icon"><SeverityIcon type="danger" /></span>
           <div className="af-flash-copy">
-            <strong>{item.title}</strong>
+            <strong>{asLabel(item.title, 14)}</strong>
             {item.body && <p>{item.body}</p>}
           </div>
           <div className="af-flash-actions">
             {item.kind === "summary" ? (
-              <button className="af-flash-btn primary" onClick={() => onOpen(item)} type="button">Review all</button>
+              <button className="af-flash-btn primary" onClick={() => onOpen(item)} type="button">Review All</button>
             ) : (
               <>
-                {item.link && <button className="af-flash-btn" onClick={() => onOpen(item)} type="button">View details</button>}
-                <button className="af-flash-btn primary" onClick={() => onAcknowledge(item)} type="button">I&apos;m on it</button>
+                {item.link && <button className="af-flash-btn" onClick={() => onOpen(item)} type="button">View Details</button>}
+                <button className="af-flash-btn primary" onClick={() => onAcknowledge(item)} type="button">I'm on It</button>
               </>
             )}
             <button className="af-flash-close" aria-label="Close alert" title="Close: it stays in the bell and on the Alerts page" onClick={() => onDismiss(item.toastId)} type="button"><CloseIcon /></button>
@@ -116,7 +117,7 @@ function Flashbar({ items, onOpen, onAcknowledge, onDismiss }) {
       ))}
       {items.length > 1 && (
         <button className="af-flash-toggle" onClick={() => setExpanded(value => !value)} type="button">
-          {expanded ? "Collapse" : `Show ${hidden} more urgent alert${hidden === 1 ? "" : "s"}`}
+          {expanded ? "Collapse" : `Show ${hidden} More Urgent Alert${hidden === 1 ? "" : "s"}`}
         </button>
       )}
     </section>
@@ -132,8 +133,8 @@ function Toast({ toast, onOpen, onMarkRead, onDismiss }) {
     <article className={`af-toast ${severity}`} role="status">
       <span className="af-toast-icon"><SeverityIcon type={severity} /></span>
       <div className="af-toast-copy">
-        <span className="af-toast-source">{toast.source || config.label}</span>
-        <strong>{toast.title}</strong>
+        <span className="af-toast-source">{asLabel(toast.source || config.label)}</span>
+        <strong>{asLabel(toast.title, 14)}</strong>
         {toast.body && <p>{toast.body}</p>}
         <div className="af-toast-actions">
           {(isMessage || toast.link) && (
@@ -142,7 +143,7 @@ function Toast({ toast, onOpen, onMarkRead, onDismiss }) {
             </button>
           )}
           {!isMessage && (
-            <button className="af-toast-btn" onClick={() => onMarkRead(toast)} type="button">Mark as read</button>
+            <button className="af-toast-btn" onClick={() => onMarkRead(toast)} type="button">Mark as Read</button>
           )}
         </div>
       </div>
@@ -266,7 +267,7 @@ export function GlobalAdminNotifier() {
             kind: "summary",
             type: "danger",
             title: `${waiting.length} urgent problems, nobody is on them yet`,
-            body: `Latest: ${waiting[0].title}`,
+            body: `Latest: ${asLabel(waiting[0].title, 14)}`,
             link: "/admin/alerts?view=urgent"
           }, { silent: true });
         }
@@ -300,7 +301,7 @@ export function GlobalAdminNotifier() {
         body: message.body,
         link: `/admin/drivers/${message.driverId}`,
         driverId: message.driverId,
-        source: "Driver chat"
+        source: "Driver Chat"
       });
     }
 
@@ -363,8 +364,8 @@ export function GlobalAdminNotifier() {
         <aside className="af-toast-region" aria-label="Notifications" aria-live="polite">
           {(overflow > 0 || toasts.length > 1) && (
             <div className="af-toast-stack-head">
-              <span>{overflow > 0 ? `+${overflow} more notification${overflow === 1 ? "" : "s"}` : `${toasts.length} notifications`}</span>
-              <button onClick={dismissAllToasts} type="button">Dismiss all</button>
+              <span>{overflow > 0 ? `+${overflow} More Notification${overflow === 1 ? "" : "s"}` : `${toasts.length} Notifications`}</span>
+              <button onClick={dismissAllToasts} type="button">Dismiss All</button>
             </div>
           )}
           {visibleToasts.map(toast => (

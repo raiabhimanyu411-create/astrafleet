@@ -1,3 +1,4 @@
+import { asLabel, titleCase } from "../../utils/titleCase";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getRealtimeSocket } from "../../api/realtime";
@@ -9,18 +10,18 @@ import { ukNow } from "../../utils/ukJobTime";
 import { apiErrorMessage } from "../../utils/apiError";
 
 const actionLabels = {
-  login: "Signed in",
-  logout: "Signed out",
-  view: "Opened page",
-  password_reset: "Password reset",
+  login: "Signed In",
+  logout: "Signed Out",
+  view: "Opened Page",
+  password_reset: "Password Reset",
   create: "Added",
   update: "Updated",
-  status_update: "Status changed",
-  payment_recorded: "Payment recorded",
-  payment_removed: "Payment removed",
+  status_update: "Status Changed",
+  payment_recorded: "Payment Recorded",
+  payment_removed: "Payment Removed",
   delete: "Deleted",
   restore: "Restored",
-  access_update: "Access changed"
+  access_update: "Access Changed"
 };
 
 const actionTone = {
@@ -36,16 +37,16 @@ const actionTone = {
 };
 
 const moduleNames = {
-  employee_portal: "Employee portal",
+  employee_portal: "Employee Portal",
   employees: "Employees",
   trips: "Dispatch",
-  tracking: "Live tracking",
+  tracking: "Live Tracking",
   session: "Sign-in"
 };
 
 const sentence = (text) => {
   const clean = String(text || "").replaceAll("_", " ").trim();
-  return clean ? clean[0].toUpperCase() + clean.slice(1) : "—";
+  return clean ? titleCase(clean) : "—";
 };
 const moduleName = (module) => moduleNames[module] || sentence(module);
 const actionName = (action) => actionLabels[action] || sentence(action);
@@ -212,8 +213,8 @@ export function AdminActivityPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Activity report"
-      title="Activity report"
+      badge="Activity Report"
+      title="Activity Report"
       hideHeaderIntro
       description="Track logins, created records, updates, deletes, and deletion reasons across assigned panels."
       highlights={[
@@ -227,47 +228,47 @@ export function AdminActivityPage() {
       {actionError && (
         <div className="state-card error" style={{ marginBottom: 16 }}>
           <span className="state-dot error" />
-          <div><strong>Action error</strong><p>{actionError}</p></div>
+          <div><strong>Action Error</strong><p>{actionError}</p></div>
         </div>
       )}
 
       {filters.eventId && (
         <div className="activity-focus-banner">
           <span>Showing the activity from your notification{visibleLogs[0] ? ` · ${actionName(visibleLogs[0].action)} ${recordName(visibleLogs[0])}` : ""}.</span>
-          <button className="header-action-button" type="button" onClick={showAllActivity}>Show all activity</button>
+          <button className="header-action-button" type="button" onClick={showAllActivity}>Show All Activity</button>
         </div>
       )}
 
       <section className="activity-quick-grid">
         {(data?.summary || []).map(item => (
           <article className={`activity-quick-card ${item.tone || "neutral"}`} key={item.label}>
-            <span>{item.label}</span>
+            <span>{asLabel(item.label)}</span>
             <strong>{item.value}</strong>
-            <p>{item.change}</p>
+            <p>{asLabel(item.change)}</p>
           </article>
         ))}
       </section>
 
       <section className="content-card activity-filter-card">
         <select aria-label="Employee" className="af-select" value={filters.employeeId} onChange={e => updateFilter("employeeId", e.target.value)}>
-          <option value="">All employees</option>
+          <option value="">All Employees</option>
           {(data?.employees || []).map(employee => (
             <option key={employee.id} value={employee.id}>{employee.name} · {employee.email}</option>
           ))}
         </select>
         <select aria-label="Module" className="af-select" value={filters.module} onChange={e => updateFilter("module", e.target.value)}>
-          <option value="">All areas</option>
+          <option value="">All Areas</option>
           {(data?.modules || []).map(module => <option key={module} value={module}>{moduleName(module)}</option>)}
         </select>
         <select aria-label="Action" className="af-select" value={filters.action} onChange={e => updateFilter("action", e.target.value)}>
-          <option value="">All actions</option>
+          <option value="">All Actions</option>
           {(data?.actions || []).map(action => <option key={action} value={action}>{actionName(action)}</option>)}
         </select>
         <select aria-label="Risk" className="af-select" value={filters.risk} onChange={e => updateFilter("risk", e.target.value)}>
-          <option value="">All risk levels</option>
-          <option value="critical">Critical activity</option>
-          <option value="deleted">Deleted only</option>
-          <option value="restored">Restored only</option>
+          <option value="">All Risk Levels</option>
+          <option value="critical">Critical Activity</option>
+          <option value="deleted">Deleted Only</option>
+          <option value="restored">Restored Only</option>
         </select>
         <input aria-label="From date" className="af-input" type="date" value={filters.from} onChange={e => updateFilter("from", e.target.value)} />
         <input aria-label="To date" className="af-input" type="date" value={filters.to} onChange={e => updateFilter("to", e.target.value)} />
@@ -275,12 +276,12 @@ export function AdminActivityPage() {
         <button className="header-action-button" type="button" onClick={() => {
           if (focusEventId) setSearchParams({});
           setFilters(current => ({ ...current, eventId: "", from: daysAgoIso(6), to: todayIso() }));
-        }}>7 days</button>
+        }}>7 Days</button>
         <button className="header-action-button" type="button" onClick={exportActivity}>Export CSV</button>
         <button className="header-action-button" disabled={!hasFilters} type="button" onClick={clearFilters}>Clear</button>
         <label className="activity-views-toggle">
           <input type="checkbox" checked={showViews} onChange={e => setShowViews(e.target.checked)} />
-          <span>Show page views</span>
+          <span>Show Page Views</span>
         </label>
       </section>
 
@@ -298,10 +299,10 @@ export function AdminActivityPage() {
         <div className="section-head">
           <div>
             <span className="card-label">Actions</span>
-            <h2>Changes and sign-ins</h2>
+            <h2>Changes and Sign-Ins</h2>
           </div>
           <div className="activity-head-actions">
-            <StatusPill tone="neutral">{visibleLogs.length} events</StatusPill>
+            <StatusPill tone="neutral">{visibleLogs.length} Events</StatusPill>
             <button className="header-action-button" type="button" onClick={() => load(false)}>Refresh</button>
           </div>
         </div>
@@ -314,8 +315,8 @@ export function AdminActivityPage() {
                 <th>Area</th>
                 <th>Action</th>
                 <th>Record</th>
-                <th>Changes / reason</th>
-                <th>Tamper check</th>
+                <th>Changes / Reason</th>
+                <th>Tamper Check</th>
                 <th>Control</th>
               </tr>
             </thead>
@@ -331,7 +332,7 @@ export function AdminActivityPage() {
                     {log.reason && <p className="activity-reason"><strong>Reason:</strong> {log.reasonCategory ? `${log.reasonCategory.replaceAll("_", " ")} · ` : ""}{log.reason}</p>}
                     <ChangeList changes={log.details?.changes} />
                     <RelatedDetails details={log.details} />
-                    {!log.reason && !log.details?.changes && <small>No field changes recorded</small>}
+                    {!log.reason && !log.details?.changes && <small>No Field Changes Recorded</small>}
                   </td>
                   <td>{log.hashVerified ? <small title={`Hash ${log.entryHash}`}>Verified</small> : <small>—</small>}</td>
                   <td>
@@ -363,9 +364,9 @@ export function AdminActivityPage() {
         <div className="section-head">
           <div>
             <span className="card-label">Sessions</span>
-            <h2>Login duration report</h2>
+            <h2>Login Duration Report</h2>
           </div>
-          <StatusPill tone="neutral">{data?.sessions?.length || 0} sessions</StatusPill>
+          <StatusPill tone="neutral">{data?.sessions?.length || 0} Sessions</StatusPill>
         </div>
         <div className="activity-table-shell" tabIndex={0} role="region" aria-label="Activity table (scrolls sideways)">
           <table className="activity-session-table">
@@ -374,7 +375,7 @@ export function AdminActivityPage() {
                 <th>Employee</th>
                 <th>Role</th>
                 <th>Login</th>
-                <th>Last activity</th>
+                <th>Last Activity</th>
                 <th>Logout</th>
                 <th>Duration</th>
                 <th>Status</th>

@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { deleteDriver, getDrivers, setDriverArchived, updateDriverInline } from "../../../api/driverApi";
@@ -9,7 +10,7 @@ import "./DriversListPage.css";
 import { confirmDialog } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
 
-const SHIFT_LABEL = { ready: "Ready", on_trip: "On a job", rest: "Resting" };
+const SHIFT_LABEL = { ready: "Ready", on_trip: "On a Job", rest: "Resting" };
 const SHIFT_TONE = { ready: "success", on_trip: "info", rest: "neutral" };
 function exportCsv(name, rows) {
   const csv = rows
@@ -59,7 +60,7 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
             <span className="dv-avatar large" aria-hidden="true">{initials(d.fullName)}</span>
             <div>
               <h2 id="dv-panel-title">{d.fullName}</h2>
-              <p>{d.employeeCode || "No code"} · Driver since {d.since}</p>
+              <p>{d.employeeCode || "No Code"} · Driver since {d.since}</p>
               <div className="dv-head-badges">
                 {d.archived
                   ? <Badge tone="neutral">Archived {d.archivedAt !== "—" ? d.archivedAt : ""}</Badge>
@@ -82,15 +83,15 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
           )}
 
           <dl className="dv-figures">
-            <div><dt>Open jobs</dt><dd>{d.openTrips}</dd></div>
-            <div><dt>Total jobs</dt><dd>{d.totalTrips}</dd></div>
-            <div><dt>Unread messages</dt><dd className={d.unreadMessages ? "danger" : ""}>{d.unreadMessages}</dd></div>
+            <div><dt>Open Jobs</dt><dd>{d.openTrips}</dd></div>
+            <div><dt>Total Jobs</dt><dd>{d.totalTrips}</dd></div>
+            <div><dt>Unread Messages</dt><dd className={d.unreadMessages ? "danger" : ""}>{d.unreadMessages}</dd></div>
           </dl>
 
           <section className="dv-section">
             <div className="dv-section-head">
               <h3>Contact</h3>
-              <span className="dv-save-state" aria-live="polite">{busy ? "Saving…" : "Changes save automatically"}</span>
+              <span className="dv-save-state" aria-live="polite">{busy ? "Saving…" : "Changes Save Automatically"}</span>
             </div>
             <div className="dv-fields">
               <label className="dv-field">
@@ -102,16 +103,16 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
                 <input className="dv-input" type="tel" defaultValue={blank(d.phone)} disabled={d.archived} onBlur={saveText("phone", blank(d.phone))} />
               </label>
               <div className="dv-field">
-                <span>Driver app login</span>
+                <span>Driver App Login</span>
                 <p className="dv-static">
-                  {d.hasLogin ? d.email : "No login yet"}
+                  {d.hasLogin ? d.email : "No Login Yet"}
                   <button className="dv-link-btn" type="button" onClick={() => navigate(`/admin/drivers/${d.id}/edit`)}>
-                    {d.hasLogin ? "Reset password" : "Create login"}
+                    {d.hasLogin ? "Reset Password" : "Create Login"}
                   </button>
                 </p>
               </div>
               <div className="dv-field">
-                <span>Assigned truck</span>
+                <span>Assigned Truck</span>
                 <p className="dv-static">{d.assignedVehicle}</p>
               </div>
             </div>
@@ -124,12 +125,12 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
                 {d.shiftStatus === "on_trip" ? (
                   <div className="dv-field">
                     <span>Shift</span>
-                    <p className="dv-static">On a job{d.currentJob ? `: ${d.currentJob}` : ""}</p>
+                    <p className="dv-static">On a Job{d.currentJob ? `: ${d.currentJob}` : ""}</p>
                   </div>
                 ) : <label className="dv-field">
                   <span>Shift</span>
                   <select className="dv-input" value={d.shiftStatus} onChange={e => onInline(d, "shiftStatus", e.target.value)}>
-                    {Object.entries(SHIFT_LABEL).filter(([value]) => value !== "on_trip").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {Object.entries(SHIFT_LABEL).filter(([value]) => value !== "on_trip").map(([value, label]) => <option key={value} value={value}>{asLabel(label)}</option>)}
                   </select>
                 </label>}
               </div>
@@ -140,7 +141,7 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
 
         <footer className="dv-panel-foot">
           <button className="dv-btn primary" type="button" onClick={() => onMessage(d)}>Message</button>
-          <button className="dv-btn" type="button" onClick={() => navigate(`/admin/drivers/${d.id}`)}>Full profile</button>
+          <button className="dv-btn" type="button" onClick={() => navigate(`/admin/drivers/${d.id}`)}>Full Profile</button>
           <button className="dv-btn" type="button" onClick={() => navigate(`/admin/drivers/${d.id}/edit`)}>Edit</button>
           <span className="dv-foot-spacer" />
           <button className="dv-btn" type="button" disabled={busy} onClick={() => onArchive(d, !d.archived)}>
@@ -233,9 +234,9 @@ export function DriversListPage() {
   }), [activeDrivers]);
 
   const summaryCards = [
-    { key: "", label: "Active drivers", value: activeDrivers.length, tone: "neutral" },
-    { key: "ready", label: "Ready to dispatch", value: counts.ready, tone: "success" },
-    { key: "on_trip", label: "On a job", value: counts.onTrip, tone: "info" }
+    { key: "", label: "Active Drivers", value: activeDrivers.length, tone: "neutral" },
+    { key: "ready", label: "Ready to Dispatch", value: counts.ready, tone: "success" },
+    { key: "on_trip", label: "On a Job", value: counts.onTrip, tone: "info" }
   ];
 
   const drivers = useMemo(() => {
@@ -276,8 +277,8 @@ export function DriversListPage() {
 
   async function archive(driver, archived) {
     const confirmed = await confirmDialog(archived
-      ? { title: `Archive ${driver.fullName}?`, message: "They will be signed out, removed from dispatch and unassigned from planned jobs. Their history is kept.", confirmLabel: "Archive driver", tone: "danger" }
-      : { title: `Restore ${driver.fullName}?`, message: "They can sign in and be put on a job again.", confirmLabel: "Restore driver" });
+      ? { title: `Archive ${driver.fullName}?`, message: "They will be signed out, removed from dispatch and unassigned from planned jobs. Their history is kept.", confirmLabel: "Archive Driver", tone: "danger" }
+      : { title: `Restore ${driver.fullName}?`, message: "They can sign in and be put on a job again.", confirmLabel: "Restore Driver" });
     if (!confirmed) return;
     setError("");
     setBusyId(driver.id);
@@ -294,7 +295,7 @@ export function DriversListPage() {
   }
 
   async function remove(driver) {
-    if (!(await confirmDialog({ title: `Delete ${driver.fullName} permanently?`, message: "This also removes their driver app login. This cannot be undone.", confirmLabel: "Delete driver", tone: "danger" }))) return;
+    if (!(await confirmDialog({ title: `Delete ${driver.fullName} Permanently?`, message: "This also removes their driver app login. This cannot be undone.", confirmLabel: "Delete Driver", tone: "danger" }))) return;
     setError("");
     setBusyId(driver.id);
     try {
@@ -305,7 +306,7 @@ export function DriversListPage() {
     } catch (err) {
       const body = err?.response?.data;
       if (body?.code === "DRIVER_HAS_HISTORY" && !driver.archived) {
-        if (await confirmDialog({ title: `${driver.fullName} cannot be deleted`, message: `${body.message}\n\nArchive them instead? Their history is kept.`, confirmLabel: "Archive instead" })) {
+        if (await confirmDialog({ title: `${driver.fullName} Cannot Be Deleted`, message: `${body.message}\n\nArchive them instead? Their history is kept.`, confirmLabel: "Archive Instead" })) {
           setBusyId(null);
           try {
             const res = await setDriverArchived(driver.id, true);
@@ -348,7 +349,7 @@ export function DriversListPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Driver management"
+      badge="Driver Management"
       title="Drivers"
       highlights={[]}
       hideHeaderIntro
@@ -368,7 +369,7 @@ export function DriversListPage() {
           {view === "drivers" && <button className="dv-btn subtle" type="button" onClick={exportDrivers}>Export</button>}
           <button className="dv-btn primary" type="button" onClick={() => navigate("/admin/drivers/new")}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-            Add driver
+            Add Driver
           </button>
         </div>
       </div>
@@ -378,7 +379,7 @@ export function DriversListPage() {
 
       {view === "messages" ? (
         <section className="dv-card dv-messages">
-          <DriverChatWidget key={chatDriverId || "all"} initialDriverId={chatDriverId} title="Driver messages" />
+          <DriverChatWidget key={chatDriverId || "all"} initialDriverId={chatDriverId} title="Driver Messages" />
         </section>
       ) : (
         <>
@@ -393,7 +394,7 @@ export function DriversListPage() {
                   aria-pressed={active}
                   onClick={() => { setShowArchived(false); setFilter(card.key); }}
                 >
-                  <span>{card.label}</span>
+                  <span>{asLabel(card.label)}</span>
                   <strong>{card.value}</strong>
                 </button>
               );
@@ -416,7 +417,7 @@ export function DriversListPage() {
                 <span className="dv-switch-track" aria-hidden="true"><span /></span>
                 Archived ({archivedCount})
               </label>
-              <button className="dv-btn subtle" disabled={!hasFilters} type="button" onClick={clearFilters}>Clear filters</button>
+              <button className="dv-btn subtle" disabled={!hasFilters} type="button" onClick={clearFilters}>Clear Filters</button>
               <span className="dv-count">{drivers.length} {drivers.length === 1 ? "driver" : "drivers"}</span>
             </div>
 
@@ -452,7 +453,7 @@ export function DriversListPage() {
                       </td>
                       <td>
                         <span className="dv-cell-main">{blank(d.phone) || "—"}</span>
-                        <small>{d.hasLogin ? d.email : "No app login"}</small>
+                        <small>{d.hasLogin ? d.email : "No App Login"}</small>
                       </td>
                       <td>
                         {d.archived
@@ -460,8 +461,8 @@ export function DriversListPage() {
                           : <Badge tone={SHIFT_TONE[d.shiftStatus]}>{SHIFT_LABEL[d.shiftStatus] || d.shiftStatus}</Badge>}
                       </td>
                       <td className="num">
-                        <span className="dv-cell-main">{d.openTrips} open</span>
-                        <small>{d.totalTrips} total</small>
+                        <span className="dv-cell-main">{d.openTrips} Open</span>
+                        <small>{d.totalTrips} Total</small>
                       </td>
                       <td className="dv-msg-cell">
                         <button
@@ -486,8 +487,8 @@ export function DriversListPage() {
                       <td colSpan="6">
                         {hasFilters ? "No drivers match these filters." : "No drivers yet."}
                         {hasFilters
-                          ? <button className="dv-link-btn" type="button" onClick={clearFilters}>Clear filters</button>
-                          : <button className="dv-link-btn" type="button" onClick={() => navigate("/admin/drivers/new")}>Add your first driver</button>}
+                          ? <button className="dv-link-btn" type="button" onClick={clearFilters}>Clear Filters</button>
+                          : <button className="dv-link-btn" type="button" onClick={() => navigate("/admin/drivers/new")}>Add Your First Driver</button>}
                       </td>
                     </tr>
                   )}

@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { assetStateText } from "../../../utils/complianceOverride";
 import { DEFAULT_PALLET_SPACES } from "../../../utils/jobGoods";
 import { clashFor } from "../../../utils/schedule";
@@ -23,7 +24,7 @@ function AssetSelect({ label, value, items, job, name, state, problem, disabled,
   ].filter(([, list]) => list.length);
   return (
     <div className="relay-dispatch-field">
-      <label htmlFor={`qd-${label}-${job.id}`}>{label}</label>
+      <label htmlFor={`qd-${label}-${job.id}`}>{asLabel(label)}</label>
       <select id={`qd-${label}-${job.id}`} className={`jobs-planner-select ${className}`} disabled={disabled} value={value || ""} onChange={event => onPick(event.target.value ? Number(event.target.value) : null, rows.find(row => String(row.item.id) === event.target.value))}>
         <option value="" disabled={job.started && label !== "Trailer"}>{empty}</option>
         {groups.map(([title, list]) => (
@@ -73,7 +74,7 @@ export function QuickDispatch({ job, drivers, vehicles, trailers, busyId, tones,
         <div className="relay-dispatch-field">
           <label htmlFor={`qd-status-${job.id}`}>Status</label>
           <select id={`qd-status-${job.id}`} className="jobs-planner-select compact" disabled={job.status === "completed" || busyId === job.id} value={job.status} onChange={event => onStatus(event.target.value)}>
-            {nextStatuses(job).map(status => <option key={status} value={status}>{status}</option>)}
+            {nextStatuses(job).map(status => <option key={status} value={status}>{asLabel(status)}</option>)}
           </select>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { createJob, estimateJobRoute, getJobById, getJobFormData, getLastJobOfClient, updateJob } from "../../../api/jobApi";
@@ -129,10 +130,10 @@ function addressLines(value) {
 
 // Names as they appear on screen, for the error summary.
 const LABELS = {
-  client_name: "Client name", goods: "Goods", pickup_address: "Collection address",
-  planned_departure: "Collection arrival", loading_done_time: "Collection departure", drop_address: "Delivery address",
-  delivery_arrival_time: "Delivery arrival", delivery_departure_time: "Delivery departure",
-  loading_duration_mins: "Loading duration", unloading_duration_mins: "Unloading duration", stops: "Extra stops"
+  client_name: "Client Name", goods: "Goods", pickup_address: "Collection Address",
+  planned_departure: "Collection Arrival", loading_done_time: "Collection Departure", drop_address: "Delivery Address",
+  delivery_arrival_time: "Delivery Arrival", delivery_departure_time: "Delivery Departure",
+  loading_duration_mins: "Loading Duration", unloading_duration_mins: "Unloading Duration", stops: "Extra Stops"
 };
 
 // Longest loading or unloading time accepted without a second look (a typo in a date can otherwise add days).
@@ -343,7 +344,7 @@ export function JobFormPage() {
   const places = [
     { key: "pickup", label: "Collection", address: fields.pickup_address, kind: "pickup" },
     { key: "drop-1", label: "Stop 1", address: fields.drop_address, kind: "drop" },
-    ...stops.map((stop, index) => ({ key: stop.uid, label: isReturn(stop) ? "Our yard" : `Stop ${index + 2}`, address: stop.address, kind: isReturn(stop) ? "return" : "drop" }))
+    ...stops.map((stop, index) => ({ key: stop.uid, label: isReturn(stop) ? "Our Yard" : `Stop ${index + 2}`, address: stop.address, kind: isReturn(stop) ? "return" : "drop" }))
   ];
   // Priced goods lines add up to the freight; without prices the freight box is typed.
   const pricedGoods = goods.some(line => line.price !== "");
@@ -590,10 +591,10 @@ export function JobFormPage() {
 
     if (lateDeliveryWarning) {
       const ok = await confirmDialog({
-        title: "Check the delivery date",
+        title: "Check the Delivery Date",
         message: `${lateDeliveryWarning}${costCalc ? ` Estimated cost with these times: ${fmtGBP(costCalc.totalCost)}.` : ""}`,
-        confirmLabel: "Save anyway",
-        cancelLabel: "Fix the date"
+        confirmLabel: "Save Anyway",
+        cancelLabel: "Fix the Date"
       });
       if (!ok) {
         formErrors.focusField("delivery_arrival_time");
@@ -699,8 +700,8 @@ export function JobFormPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Job management"
-      title={isEdit ? "Edit job" : "Add job"}
+      badge="Job Management"
+      title={isEdit ? "Edit Job" : "Add Job"}
       description={isEdit ? "" : "Client, route, times and goods. Miles, times and cost are worked out for you."}
       highlights={[]}
     >
@@ -714,19 +715,19 @@ export function JobFormPage() {
         {loadErr && (
           <div className="state-card error" style={{ marginBottom: 20 }}>
             <span className="state-dot error" />
-            <div><strong>Load error</strong><p>{loadErr}</p></div>
+            <div><strong>Load Error</strong><p>{loadErr}</p></div>
           </div>
         )}
 
         {loading ? (
           <div className="state-card">
             <span className="state-dot loading" />
-            <div><strong>Loading...</strong><p>Fetching form data</p></div>
+            <div><strong>Loading...</strong><p>Fetching Form Data</p></div>
           </div>
         ) : closedStatus ? (
           <form className="af-form" onSubmit={saveClosed} noValidate ref={formErrors.formRef}>
             <div className="af-section">
-              <p className="af-section-title">This job is {closedStatus}</p>
+              <p className="af-section-title">This Job Is {asLabel(closedStatus)}</p>
               <p className="af-hint" style={{ margin: "0 0 16px" }}>
                 {closedStatus === "completed" ? "Its addresses, times, goods and freight are locked, because they are already used for profit and invoices." : "Set it back to Planned on the Jobs page to change anything else."} The reference and load ID can still be corrected.
               </p>
@@ -742,30 +743,30 @@ export function JobFormPage() {
             <FormErrorSummary errors={fieldErrors} general={formErrors.general} labels={LABELS} onPick={formErrors.focusField} />
             <div className="af-actions">
               <button type="button" className="header-action-button" onClick={() => navigate(`/admin/jobs/${id}`)}>Cancel</button>
-              <button type="submit" className="af-submit-btn" disabled={submitting}>{submitting ? "Saving..." : "Save changes →"}</button>
+              <button type="submit" className="af-submit-btn" disabled={submitting}>{submitting ? "Saving..." : "Save Changes →"}</button>
             </div>
           </form>
         ) : (
           <form className="af-form job-form" onSubmit={handleSubmit} noValidate ref={formErrors.formRef}>
             <div className="af-section">
               <div className="job-form-client">
-                <Field label="Customer account">
+                <Field label="Customer Account">
                   <select className="af-select" value={fields.customer_id} onChange={e => handleCustomerChange(e.target.value)}>
-                    <option value="">No account / enter manually</option>
+                    <option value="">No Account / Enter Manually</option>
                     {formData.customers.map(c => <option key={c.id} value={c.id}>{c.company_name}</option>)}
                   </select>
                 </Field>
-                <Field label="Client name" required error={fieldErrors.client_name}>
+                <Field label="Client Name" required error={fieldErrors.client_name}>
                   <input className="af-input" type="text" placeholder="E.g. Northline Retail" value={fields.client_name} name="client_name" onChange={e => set("client_name", e.target.value)} />
                 </Field>
                 {!isEdit && (
                   <button className="header-action-button" type="button" disabled={!fields.client_name.trim() || copying} title="Fills the addresses, goods and prices of this client's last job. You only add the new times." onClick={copyLastJob}>
-                    {copying ? "Copying…" : "Copy last job"}
+                    {copying ? "Copying…" : "Copy Last Job"}
                   </button>
                 )}
               </div>
               {selectedCustomer && (
-                <p className="af-hint job-form-contact">{selectedCustomer.contact_name || "Contact not set"} · {selectedCustomer.phone || "Phone not set"} · {selectedCustomer.email || "Email not set"}</p>
+                <p className="af-hint job-form-contact">{selectedCustomer.contact_name || "Contact Not Set"} · {selectedCustomer.phone || "Phone Not Set"} · {selectedCustomer.email || "Email Not Set"}</p>
               )}
               {creditWarning && <p className="job-form-credit" role="status">{creditWarning}</p>}
               <div className="job-form-small">
@@ -778,13 +779,13 @@ export function JobFormPage() {
                 <Field label="Freight (£, excl. VAT)">
                   <input className="af-input" type="number" min="0" step="0.01" placeholder="1800.00" value={freightText} readOnly={pricedGoods} title={pricedGoods ? "Added up from the goods below" : undefined} name="freight_amount" onChange={e => set("freight_amount", e.target.value)} />
                 </Field>
-                <Field label="Tolls & charges (£)">
+                <Field label="Tolls & Charges (£)">
                   <input className="af-input" type="number" min="0" step="0.01" placeholder="ULEZ, Dartford" value={fields.planned_charges_gbp} name="planned_charges_gbp" onChange={e => set("planned_charges_gbp", e.target.value)} />
                 </Field>
-                <Field label="Loading (minutes)" error={fieldErrors.loading_duration_mins}>
+                <Field label="Loading (Minutes)" error={fieldErrors.loading_duration_mins}>
                   <input className="af-input" type="number" min="15" max="720" step="15" placeholder="90" value={fields.loading_duration_mins} name="loading_duration_mins" onChange={e => handleLoadingMins(e.target.value)} />
                 </Field>
-                <Field label="Unloading (minutes)" error={fieldErrors.unloading_duration_mins}>
+                <Field label="Unloading (Minutes)" error={fieldErrors.unloading_duration_mins}>
                   <input className="af-input" type="number" min="15" max="720" step="15" placeholder="90" value={fields.unloading_duration_mins} name="unloading_duration_mins" onChange={e => set("unloading_duration_mins", e.target.value)} />
                 </Field>
               </div>
@@ -795,15 +796,15 @@ export function JobFormPage() {
                 <p className="af-section-title">Route <small>UK times. Blank delivery times are worked out for you.</small></p>
                 <div className="job-stop-tools">
                   <label className="job-yard-tick">
-                    <input type="checkbox" checked={backToYard} onChange={toggleYard} /> Come back to our yard
+                    <input type="checkbox" checked={backToYard} onChange={toggleYard} /> Come Back to Our Yard
                   </label>
-                  <button type="button" className="header-action-button" onClick={addStop}>+ Add stop</button>
+                  <button type="button" className="header-action-button" onClick={addStop}>+ Add Stop</button>
                 </div>
               </div>
               <datalist id="job-pickup-addresses">{pickupOptions.map((address, index) => <option key={index} value={address} />)}</datalist>
               <datalist id="job-drop-addresses">{dropOptions.map((address, index) => <option key={index} value={address} />)}</datalist>
               <div className="job-route">
-                <div className="job-route-row head" aria-hidden="true"><span /><span>Address with postcode</span><span>Arrival</span><span>Departure</span><span /></div>
+                <div className="job-route-row head" aria-hidden="true"><span /><span>Address with Postcode</span><span>Arrival</span><span>Departure</span><span /></div>
                 <RouteRow
                   badge="C" name="Collection" address={fields.pickup_address} addressName="pickup_address" list="job-pickup-addresses" required
                   arrival={fields.planned_departure} arrivalName="planned_departure" departure={fields.loading_done_time} departureName="loading_done_time"
@@ -832,20 +833,20 @@ export function JobFormPage() {
               {fieldErrors.stops && <p className="af-field-error" role="alert">{fieldErrors.stops}</p>}
 
               <div className="job-form-distance">
-                <span>Distance <strong>{distanceMiles ? `${Math.round(distanceMiles * 10) / 10} mi` : estimateBusy ? "Working out…" : "—"}</strong></span>
-                <span>ETA <strong>{estimatedTravelMins ? `${fmtMins(estimatedTravelMins)} travel${routeEstimate?.breakMins ? ` (incl. ${routeEstimate.breakMins} min driver break)` : ""}` : "—"}</strong></span>
+                <span>Distance <strong>{distanceMiles ? `${Math.round(distanceMiles * 10) / 10} mi` : estimateBusy ? "Working Out…" : "—"}</strong></span>
+                <span>ETA <strong>{estimatedTravelMins ? `${fmtMins(estimatedTravelMins)} Travel${routeEstimate?.breakMins ? ` (incl. ${routeEstimate.breakMins} min driver break)` : ""}` : "—"}</strong></span>
                 {lastDelivery ? (
                   <>
-                    <span>First delivery <strong>{etaPreview ? formatUkWall(etaPreview) : "—"}</strong></span>
-                    <span>Last delivery <strong>{formatUkWall(lastDelivery)}</strong></span>
+                    <span>First Delivery <strong>{etaPreview ? formatUkWall(etaPreview) : "—"}</strong></span>
+                    <span>Last Delivery <strong>{formatUkWall(lastDelivery)}</strong></span>
                   </>
-                ) : <span>Suggested delivery <strong>{etaPreview ? formatUkWall(etaPreview) : "—"}</strong></span>}
+                ) : <span>Suggested Delivery <strong>{etaPreview ? formatUkWall(etaPreview) : "—"}</strong></span>}
                 {routeEstimate?.pickupPostcode && <span className="job-form-postcodes">{[routeEstimate.pickupPostcode, routeEstimate.dropPostcode, ...(routeEstimate.stopPostcodes || [])].filter(Boolean).join(" → ")}</span>}
                 <span className="job-form-distance-actions">
                   {timesDiffer && (
-                    <button className="header-action-button" type="button" onClick={suggestTimes}>Use suggested times</button>
+                    <button className="header-action-button" type="button" onClick={suggestTimes}>Use Suggested Times</button>
                   )}
-                  <button className="header-action-button" type="button" disabled={estimateBusy} onClick={calculateRouteEstimate}>{estimateBusy ? "Calculating…" : validStops.length > 0 ? "Calculate with stops" : "Calculate"}</button>
+                  <button className="header-action-button" type="button" disabled={estimateBusy} onClick={calculateRouteEstimate}>{estimateBusy ? "Calculating…" : validStops.length > 0 ? "Calculate with Stops" : "Calculate"}</button>
                 </span>
               </div>
               {estimateErr && <p className="af-field-error" role="alert">{estimateErr}</p>}
@@ -860,18 +861,18 @@ export function JobFormPage() {
               {lateDeliveryWarning && (
                 <div className="state-card error" role="alert" style={{ marginTop: 12 }}>
                   <span className="state-dot error" />
-                  <div><strong>Delivery date looks wrong</strong><p>{lateDeliveryWarning}</p></div>
+                  <div><strong>Delivery Date Looks Wrong</strong><p>{lateDeliveryWarning}</p></div>
                 </div>
               )}
 
               {costCalc && (
                 <details className="job-form-cost" open>
                   <summary>
-                    <span>Total time <strong>{fmtMins(estimatedTotalMins ?? fallbackTotalMins)}</strong></span>
+                    <span>Total Time <strong>{fmtMins(estimatedTotalMins ?? fallbackTotalMins)}</strong></span>
                     <span>Cost <strong>{fmtGBP(costCalc.totalCost)}</strong></span>
-                    <span>Suggested price <strong>{fmtGBP(costCalc.suggestedPrice)}</strong></span>
+                    <span>Suggested Price <strong>{fmtGBP(costCalc.suggestedPrice)}</strong></span>
                     {freightText !== "" && <span className={profitLoss >= 0 ? "good" : "bad"}>{profitLoss >= 0 ? "Profit" : "Loss"} <strong>{fmtGBP(Math.abs(profitLoss))}</strong></span>}
-                    <em className="when-closed">Show the calculation</em><em className="when-open">Hide the calculation</em>
+                    <em className="when-closed">Show the Calculation</em><em className="when-open">Hide the Calculation</em>
                   </summary>
                   <div className="job-economics-grid">
                     <div className="job-economics-row">
@@ -894,7 +895,7 @@ export function JobFormPage() {
                     )}
                     {costCalc.chargesCost > 0 && (
                       <div className="job-economics-row">
-                        <span>Tolls & charges</span>
+                        <span>Tolls & Charges</span>
                         <strong>{fmtGBP(costCalc.chargesCost)}</strong>
                       </div>
                     )}
@@ -905,7 +906,7 @@ export function JobFormPage() {
                       </div>
                     )}
                     <div className="job-economics-row total">
-                      <span>Total cost</span>
+                      <span>Total Cost</span>
                       <strong>{fmtGBP(costCalc.totalCost)}</strong>
                     </div>
                     <div className="job-economics-row suggested">
@@ -914,7 +915,7 @@ export function JobFormPage() {
                     </div>
                     {freightText !== "" && (
                       <div className={`job-economics-row profit ${profitLoss >= 0 ? "profit-pos" : "profit-neg"}`}>
-                        <span>Estimated contribution {profitLoss >= 0 ? "profit" : "loss"}</span>
+                        <span>Estimated Contribution {profitLoss >= 0 ? "profit" : "loss"}</span>
                         <strong>{profitLoss >= 0 ? "+" : "-"}{fmtGBP(Math.abs(profitLoss))}</strong>
                       </div>
                     )}
@@ -933,7 +934,7 @@ export function JobFormPage() {
                 Cancel
               </button>
               <button type="submit" className="af-submit-btn" disabled={submitting}>
-                {submitting ? "Saving..." : isEdit ? "Save changes →" : "Create job →"}
+                {submitting ? "Saving..." : isEdit ? "Save Changes →" : "Create Job →"}
               </button>
             </div>
           </form>

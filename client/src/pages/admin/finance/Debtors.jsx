@@ -24,7 +24,7 @@ export function DebtorsTable({ debtors, search, onOpenInvoices }) {
       {error && <p className="billing-modal-error" role="alert">{error}</p>}
       <div className="finance-table-shell">
         <table className="finance-table">
-          <thead><tr><th>Customer</th><th>Owes us</th><th>Overdue</th><th>Phone</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Customer</th><th>Owes Us</th><th>Overdue</th><th>Phone</th><th>Actions</th></tr></thead>
           <tbody>
             {list.slice(0, rows).map(item => (
               <tr key={item.key}>
@@ -39,7 +39,7 @@ export function DebtorsTable({ debtors, search, onOpenInvoices }) {
           </tbody>
         </table>
       </div>
-      {list.length > rows && <div className="finance-more"><span>Showing {rows} of {list.length}</span><button className="header-action-button" type="button" onClick={() => setRows(count => count + 100)}>Show more</button></div>}
+      {list.length > rows && <div className="finance-more"><span>Showing {rows} of {list.length}</span><button className="header-action-button" type="button" onClick={() => setRows(count => count + 100)}>Show More</button></div>}
       {statement && (
         <div className="modal-backdrop" role="presentation">
           <div className="reason-modal statement-modal" role="dialog" aria-modal="true" aria-labelledby="statement-title">
@@ -48,7 +48,7 @@ export function DebtorsTable({ debtors, search, onOpenInvoices }) {
             <div className="finance-table-shell"><StatementTable statement={statement} className="finance-table" /></div>
             <div className="reason-modal-footer">
               <button className="header-action-button" type="button" onClick={() => setStatement(null)}>Close</button>
-              <button className="af-submit-btn" type="button" onClick={() => print()}>Print / save PDF</button>
+              <button className="af-submit-btn" type="button" onClick={() => print()}>Print / Save PDF</button>
             </div>
           </div>
         </div>

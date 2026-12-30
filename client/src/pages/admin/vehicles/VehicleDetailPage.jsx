@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -15,7 +16,7 @@ import { apiErrorMessage } from "../../../utils/apiError";
 function DetailField({ label, value, tone }) {
   return (
     <div className="fl-field">
-      <span className="fl-field-label">{label}</span>
+      <span className="fl-field-label">{asLabel(label)}</span>
       {tone ? (
         <StatusPill tone={tone}>{value || "—"}</StatusPill>
       ) : (
@@ -33,12 +34,12 @@ function ExpiryField({ label, expiry, tone, daysLeft, lastDone, source }) {
     : "";
   return (
     <div className={`vehicle-detail-expiry ${tone || "neutral"}`}>
-      <span className="fl-field-label">{label}</span>
+      <span className="fl-field-label">{asLabel(label)}</span>
       {lastDone && lastDone !== "—" && <small className="vehicle-detail-last-done">Done {lastDone}</small>}
       <strong>
         {expiry}{suffix}
       </strong>
-      {source && <small className="vehicle-detail-expiry-source">{source}</small>}
+      {source && <small className="vehicle-detail-expiry-source">{asLabel(source)}</small>}
     </div>
   );
 }
@@ -89,7 +90,7 @@ export function VehicleDetailPage() {
 
   useEffect(() => { load(); }, [id]);
 
-  const STATUS_WORDS = { available: "available", maintenance: "in maintenance", stopped: "stopped" };
+  const STATUS_WORDS = { available: "Available", maintenance: "In Maintenance", stopped: "Stopped" };
   async function handleStatusChange(newStatus) {
     const ok = await confirmDialog({
       title: `Mark ${data?.registrationNumber || "this truck"} as ${STATUS_WORDS[newStatus]}?`,
@@ -127,7 +128,7 @@ export function VehicleDetailPage() {
   }
 
   async function handleDeleteDoc(docId) {
-    if (!(await confirmDialog({ title: "Remove this document?", confirmLabel: "Remove", tone: "danger" }))) return;
+    if (!(await confirmDialog({ title: "Remove This Document?", confirmLabel: "Remove", tone: "danger" }))) return;
     try {
       await deleteVehicleDocument(id, docId);
       load();
@@ -153,7 +154,7 @@ export function VehicleDetailPage() {
 
   async function handleDeleteMaint(recId) {
     const reason = await promptDialog({
-      title: "Remove this maintenance record?", message: "The removed record is kept in the activity report.", label: "Reason for removing",
+      title: "Remove This Maintenance Record?", message: "The removed record is kept in the activity report.", label: "Reason for Removing",
       minLength: 5, placeholder: "E.g. Entered twice by mistake", confirmLabel: "Remove", tone: "danger"
     });
     if (!reason) return;
@@ -211,8 +212,8 @@ export function VehicleDetailPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Fleet management"
-      title={data?.registrationNumber || "Vehicle profile"}
+      badge="Fleet Management"
+      title={data?.registrationNumber || "Vehicle Profile"}
       description="Full vehicle profile with UK compliance, documents, maintenance history, and inspections."
       highlights={[]}
       className="vehicles-page-shell"
@@ -220,11 +221,11 @@ export function VehicleDetailPage() {
       <div className="af-page">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/vehicles")}>
-            ← Back to vehicles
+            ← Back to Vehicles
           </button>
           {data && (
             <button className="af-submit-btn" type="button" onClick={() => navigate(`/admin/vehicles/${id}/edit`)}>
-              Edit vehicle
+              Edit Vehicle
             </button>
           )}
         </div>
@@ -237,7 +238,7 @@ export function VehicleDetailPage() {
             <div className="content-card" style={{ marginBottom: 14 }}>
               <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginBottom: 18, flexWrap: "wrap" }}>
                 <div>
-                  <span className="card-label">Vehicle profile</span>
+                  <span className="card-label">Vehicle Profile</span>
                   <h2 style={{ margin: "6px 0 4px", fontSize: "1.3rem" }}>{data.registrationNumber}</h2>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
                     <span style={{ fontFamily: "monospace", fontSize: "var(--fs-12)", background: "#F0FBFF", color: "#0F6CBD", padding: "3px 10px", borderRadius: 999, fontWeight: 700 }}>
@@ -246,14 +247,14 @@ export function VehicleDetailPage() {
                     {/* A blocked truck shows one status, "Do not dispatch", never "available" beside it. */}
                     {data.complianceTone === "danger" && ["available", "planned"].includes(data.status) ? (
                       <span title={(data.dispatchBlockers || []).join("\n") || undefined}>
-                        <StatusPill tone="danger">Do not dispatch</StatusPill>
+                        <StatusPill tone="danger">Do Not Dispatch</StatusPill>
                       </span>
                     ) : (
                       <>
                         <StatusPill tone={data.statusTone}>{data.status.replace("_", " ")}</StatusPill>
                         <span title={(data.dispatchBlockers || []).join("\n") || undefined}>
                           <StatusPill tone={data.complianceTone}>
-                            {data.complianceTone === "danger" ? "Do not dispatch" : data.complianceTone === "warning" ? "Expiry soon" : "Compliance OK"}
+                            {data.complianceTone === "danger" ? "Do Not Dispatch" : data.complianceTone === "warning" ? "Expiry Soon" : "Compliance OK"}
                           </StatusPill>
                         </span>
                       </>
@@ -279,12 +280,12 @@ export function VehicleDetailPage() {
                 <DetailField label="Make"              value={data.make} />
                 <DetailField label="Model"             value={data.model} />
                 <DetailField label="Type"              value={data.truckType} />
-                <DetailField label="Fuel type"         value={data.fuelType} />
+                <DetailField label="Fuel Type"         value={data.fuelType} />
                 <DetailField label="Capacity"          value={data.capacityTonnes ? `${data.capacityTonnes} tonnes` : "—"} />
                 <DetailField label="Odometer"          value={data.odometerReading ? `${Number(data.odometerReading).toLocaleString("en-GB")} km` : "—"} />
                 <DetailField label="Year"              value={data.yearOfManufacture} />
                 <DetailField label="Colour"            value={data.colour} />
-                <div className="detail-wide"><DetailField label="Current location" value={data.currentLocation} /></div>
+                <div className="detail-wide"><DetailField label="Current Location" value={data.currentLocation} /></div>
               </div>
             </div>
 
@@ -292,22 +293,22 @@ export function VehicleDetailPage() {
             <div className="content-card" style={{ marginBottom: 14 }}>
               <div className="section-head">
                 <div>
-                  <span className="card-label">Vehicle compliance</span>
-                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>MOT / fitness, insurance, permit, pollution and tax</h2>
+                  <span className="card-label">Vehicle Compliance</span>
+                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>MOT / Fitness, Insurance, Permit, Pollution and Tax</h2>
                 </div>
                 <StatusPill tone={data.complianceTone}>
-                  {data.complianceTone === "danger" ? "Action required" : data.complianceTone === "warning" ? "Expiring soon" : "All current"}
+                  {data.complianceTone === "danger" ? "Action Required" : data.complianceTone === "warning" ? "Expiring Soon" : "All Current"}
                 </StatusPill>
               </div>
               <div className="detail-grid">
-                <ExpiryField label="MOT expiry"       expiry={data.mot.expiry}       tone={data.mot.tone}       daysLeft={data.mot.daysLeft} lastDone={data.mot.lastDone} source={data.mot.source} />
-                <ExpiryField label="Fitness expiry"   expiry={data.fitness?.expiry}  tone={data.fitness?.tone}  daysLeft={data.fitness?.daysLeft} />
-                <ExpiryField label="Insurance expiry" expiry={data.insurance.expiry} tone={data.insurance.tone} daysLeft={data.insurance.daysLeft} lastDone={data.insurance.lastDone} source={data.insurance.source} />
-                <ExpiryField label="Permit expiry"    expiry={data.permit?.expiry}   tone={data.permit?.tone}   daysLeft={data.permit?.daysLeft} />
-                <ExpiryField label="Pollution expiry" expiry={data.pollution?.expiry} tone={data.pollution?.tone} daysLeft={data.pollution?.daysLeft} />
-                <ExpiryField label="Road tax expiry"  expiry={data.roadTax.expiry}   tone={data.roadTax.tone}   daysLeft={data.roadTax.daysLeft} lastDone={data.roadTax.lastDone} source={data.roadTax.source} />
-                <ExpiryField label="Safety inspection due" expiry={data.safetyInspection.inspectionDue} tone={data.safetyInspection.inspectionDaysLeft === null ? "danger" : data.safetyInspection.inspectionDaysLeft < 0 ? "danger" : data.safetyInspection.inspectionDaysLeft < 14 ? "warning" : "success"} daysLeft={data.safetyInspection.inspectionDaysLeft} source={data.safetyInspection.inspectionDueRaw ? "Maintenance, Compliance" : "Not recorded. Add it in Maintenance, Compliance"} />
-                <ExpiryField label="Next service due" expiry={data.nextServiceDue}   tone={data.nextServiceTone} daysLeft={null} />
+                <ExpiryField label="MOT Expiry"       expiry={data.mot.expiry}       tone={data.mot.tone}       daysLeft={data.mot.daysLeft} lastDone={data.mot.lastDone} source={data.mot.source} />
+                <ExpiryField label="Fitness Expiry"   expiry={data.fitness?.expiry}  tone={data.fitness?.tone}  daysLeft={data.fitness?.daysLeft} />
+                <ExpiryField label="Insurance Expiry" expiry={data.insurance.expiry} tone={data.insurance.tone} daysLeft={data.insurance.daysLeft} lastDone={data.insurance.lastDone} source={data.insurance.source} />
+                <ExpiryField label="Permit Expiry"    expiry={data.permit?.expiry}   tone={data.permit?.tone}   daysLeft={data.permit?.daysLeft} />
+                <ExpiryField label="Pollution Expiry" expiry={data.pollution?.expiry} tone={data.pollution?.tone} daysLeft={data.pollution?.daysLeft} />
+                <ExpiryField label="Road Tax Expiry"  expiry={data.roadTax.expiry}   tone={data.roadTax.tone}   daysLeft={data.roadTax.daysLeft} lastDone={data.roadTax.lastDone} source={data.roadTax.source} />
+                <ExpiryField label="Safety Inspection Due" expiry={data.safetyInspection.inspectionDue} tone={data.safetyInspection.inspectionDaysLeft === null ? "danger" : data.safetyInspection.inspectionDaysLeft < 0 ? "danger" : data.safetyInspection.inspectionDaysLeft < 14 ? "warning" : "success"} daysLeft={data.safetyInspection.inspectionDaysLeft} source={data.safetyInspection.inspectionDueRaw ? "Maintenance, Compliance" : "Not recorded. Add it in Maintenance, Compliance"} />
+                <ExpiryField label="Next Service Due" expiry={data.nextServiceDue}   tone={data.nextServiceTone} daysLeft={null} />
               </div>
             </div>
 
@@ -316,35 +317,35 @@ export function VehicleDetailPage() {
               <div className="section-head">
                 <div>
                   <span className="card-label">Documents</span>
-                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Compliance documents & certificates</h2>
+                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Compliance Documents & Certificates</h2>
                 </div>
                 <button className="header-action-button" type="button" onClick={() => { setDocForm(emptyDoc); setEditDocId(null); setShowDocForm(true); }}>
-                  + Add document
+                  + Add Document
                 </button>
               </div>
 
               {showDocForm && (
                 <form onSubmit={handleSaveDoc} style={formStyle}>
-                  <p style={formTitle}>{editDocId ? "Edit document" : "Add new document"}</p>
+                  <p style={formTitle}>{editDocId ? "Edit Document" : "Add New Document"}</p>
                   <div className="af-grid-3" style={{ gap: 12 }}>
                     <label className="af-field">
-                      <span className="af-label">Document type</span>
+                      <span className="af-label">Document Type</span>
                       <select className="af-select" value={docForm.document_type} onChange={e => setDocForm(p => ({ ...p, document_type: e.target.value }))}>
-                        {DOC_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                        {DOC_TYPES.map(t => <option key={t} value={t}>{asLabel(t)}</option>)}
                       </select>
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Document number</span>
+                      <span className="af-label">Document Number</span>
                       <input className="af-input" type="text" placeholder="Reference or certificate number" value={docForm.document_number} onChange={e => setDocForm(p => ({ ...p, document_number: e.target.value }))} />
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Expiry date <span style={{ color: "#C62828" }}>*</span></span>
+                      <span className="af-label">Expiry Date <span style={{ color: "#C62828" }}>*</span></span>
                       <input className="af-input" type="date" value={docForm.expiry_date} onChange={e => setDocForm(p => ({ ...p, expiry_date: e.target.value }))} required />
                     </label>
                   </div>
                   <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                     <button type="submit" className="af-submit-btn" style={{ height: 34, padding: "0 18px", fontSize: "var(--fs-12)" }} disabled={savingDoc}>
-                      {savingDoc ? "Saving..." : "Save document"}
+                      {savingDoc ? "Saving..." : "Save Document"}
                     </button>
                     <button type="button" className="header-action-button" onClick={() => setShowDocForm(false)}>Cancel</button>
                   </div>
@@ -359,11 +360,11 @@ export function VehicleDetailPage() {
                     <div className="data-row" key={doc.id}>
                       <div>
                         <strong>{doc.type}</strong>
-                        <p>{doc.number || "No number"}</p>
+                        <p>{doc.number || "No Number"}</p>
                       </div>
                       <div>
                         <span style={{ color: doc.expiryTone === "danger" ? "#C62828" : doc.expiryTone === "warning" ? "#8D6605" : "#0F141A" }}>{doc.expiry}</span>
-                        <p>{doc.daysLeft !== null ? (doc.daysLeft < 0 ? `Expired ${Math.abs(doc.daysLeft)}d ago` : `${doc.daysLeft}d remaining`) : "—"}</p>
+                        <p>{doc.daysLeft !== null ? (doc.daysLeft < 0 ? `Expired ${Math.abs(doc.daysLeft)}d Ago` : `${doc.daysLeft}d Remaining`) : "—"}</p>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <StatusPill tone={doc.statusTone}>{doc.status}</StatusPill>
@@ -382,30 +383,30 @@ export function VehicleDetailPage() {
               <div className="section-head">
                 <div>
                   <span className="card-label">Maintenance</span>
-                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Service & repair history</h2>
+                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Service & Repair History</h2>
                 </div>
                 <button className="header-action-button" type="button" onClick={() => setShowMaintForm(v => !v)}>
-                  {showMaintForm ? "Cancel" : "+ Log service"}
+                  {showMaintForm ? "Cancel" : "+ Log Service"}
                 </button>
               </div>
 
               {showMaintForm && (
                 <form onSubmit={handleSaveMaint} style={formStyle}>
-                  <p style={formTitle}>Log maintenance record</p>
+                  <p style={formTitle}>Log Maintenance Record</p>
                   <div className="af-grid-3" style={{ gap: 12 }}>
                     <label className="af-field">
-                      <span className="af-label">Service date <span style={{ color: "#C62828" }}>*</span></span>
+                      <span className="af-label">Service Date <span style={{ color: "#C62828" }}>*</span></span>
                       <input className="af-input" type="date" max={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" })} value={maintForm.service_date} onChange={e => setMaintForm(p => ({ ...p, service_date: e.target.value }))} required />
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Service type <span style={{ color: "#C62828" }}>*</span></span>
+                      <span className="af-label">Service Type <span style={{ color: "#C62828" }}>*</span></span>
                       <select className="af-select" value={maintForm.service_type} onChange={e => setMaintForm(p => ({ ...p, service_type: e.target.value }))} required>
-                        <option value="">Select maintenance type</option>
-                        {MAINTENANCE_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
+                        <option value="">Select Maintenance Type</option>
+                        {MAINTENANCE_TYPES.map(type => <option key={type} value={type}>{asLabel(type)}</option>)}
                       </select>
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Garage / workshop</span>
+                      <span className="af-label">Garage / Workshop</span>
                       <input className="af-input" type="text" placeholder="E.g. City Truck Centre" value={maintForm.garage_name} onChange={e => setMaintForm(p => ({ ...p, garage_name: e.target.value }))} />
                     </label>
                     <label className="af-field">
@@ -413,21 +414,21 @@ export function VehicleDetailPage() {
                       <input className="af-input" type="number" placeholder="0.00" step="0.01" min="0" value={maintForm.cost_gbp} onChange={e => setMaintForm(p => ({ ...p, cost_gbp: e.target.value }))} />
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Mileage at service</span>
+                      <span className="af-label">Mileage at Service</span>
                       <input className="af-input" type="number" placeholder="E.g. 85000" value={maintForm.mileage} onChange={e => setMaintForm(p => ({ ...p, mileage: e.target.value }))} />
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Next due</span>
+                      <span className="af-label">Next Due</span>
                       <input className="af-input" type="date" value={maintForm.next_due_date} onChange={e => setMaintForm(p => ({ ...p, next_due_date: e.target.value }))} />
                     </label>
                   </div>
                   <div className="af-field" style={{ marginTop: 12 }}>
-                    <label className="af-label">Description / notes</label>
+                    <label className="af-label">Description / Notes</label>
                     <textarea className="af-input" style={{ minHeight: 60, resize: "vertical" }} placeholder="Work carried out..." value={maintForm.description} onChange={e => setMaintForm(p => ({ ...p, description: e.target.value }))} />
                   </div>
                   <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                     <button type="submit" className="af-submit-btn" style={{ height: 34, padding: "0 18px", fontSize: "var(--fs-12)" }} disabled={savingMaint}>
-                      {savingMaint ? "Saving..." : "Save record"}
+                      {savingMaint ? "Saving..." : "Save Record"}
                     </button>
                   </div>
                 </form>
@@ -448,7 +449,7 @@ export function VehicleDetailPage() {
                         <p>Mileage: {m.mileage}</p>
                       </div>
                       <div>
-                        <span style={{ fontSize: "0.8rem", color: "#5F6B7A" }}>Next due: {m.nextDue}</span>
+                        <span style={{ fontSize: "0.8rem", color: "#5F6B7A" }}>Next Due: {m.nextDue}</span>
                         <button className="header-action-button danger" style={{ marginTop: 4, height: 24, padding: "0 8px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleDeleteMaint(m.id)}>Remove</button>
                       </div>
                     </div>
@@ -462,26 +463,26 @@ export function VehicleDetailPage() {
               <div className="section-head">
                 <div>
                   <span className="card-label">Inspections</span>
-                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Vehicle inspection log</h2>
+                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Vehicle Inspection Log</h2>
                 </div>
                 <button className="header-action-button" type="button" onClick={() => setShowInspForm(v => !v)}>
-                  {showInspForm ? "Cancel" : "+ Log inspection"}
+                  {showInspForm ? "Cancel" : "+ Log Inspection"}
                 </button>
               </div>
 
               {showInspForm && (
                 <form onSubmit={handleSaveInsp} style={formStyle}>
-                  <p style={formTitle}>Log inspection</p>
+                  <p style={formTitle}>Log Inspection</p>
                   <p style={{ margin: "-6px 0 12px", fontSize: 13, color: "var(--subtle)" }}>For quick checks. The safety inspection that dispatch needs is recorded in Maintenance → Compliance.</p>
                   <div className="af-grid-3" style={{ gap: 12 }}>
                     <label className="af-field">
-                      <span className="af-label">Inspection date <span style={{ color: "#C62828" }}>*</span></span>
+                      <span className="af-label">Inspection Date <span style={{ color: "#C62828" }}>*</span></span>
                       <input className="af-input" type="date" max={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" })} value={inspForm.inspection_date} onChange={e => setInspForm(p => ({ ...p, inspection_date: e.target.value }))} required />
                     </label>
                     <label className="af-field">
                       <span className="af-label">Type</span>
                       <select className="af-select" value={inspForm.inspection_type} onChange={e => setInspForm(p => ({ ...p, inspection_type: e.target.value }))}>
-                        {INSPECTION_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                        {INSPECTION_TYPES.map(t => <option key={t} value={t}>{asLabel(t)}</option>)}
                       </select>
                     </label>
                     <label className="af-field">
@@ -493,21 +494,21 @@ export function VehicleDetailPage() {
                       </select>
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Inspector name <span style={{ color: "#C62828" }}>*</span></span>
+                      <span className="af-label">Inspector Name <span style={{ color: "#C62828" }}>*</span></span>
                       <input className="af-input" type="text" placeholder="E.g. John Smith" value={inspForm.inspector_name} onChange={e => setInspForm(p => ({ ...p, inspector_name: e.target.value }))} required />
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Next inspection due</span>
+                      <span className="af-label">Next Inspection Due</span>
                       <input className="af-input" type="date" value={inspForm.next_due} onChange={e => setInspForm(p => ({ ...p, next_due: e.target.value }))} />
                     </label>
                   </div>
                   <div className="af-field" style={{ marginTop: 12 }}>
-                    <label className="af-label">{inspForm.result === "fail" ? "What failed" : "Notes"}{inspForm.result === "fail" && <span style={{ color: "#C62828" }}> *</span>}</label>
+                    <label className="af-label">{inspForm.result === "fail" ? "What Failed" : "Notes"}{inspForm.result === "fail" && <span style={{ color: "#C62828" }}> *</span>}</label>
                     <textarea className="af-input" required={inspForm.result === "fail"} style={{ minHeight: 60, resize: "vertical" }} placeholder={inspForm.result === "fail" ? "What failed. The vehicle goes off the road until this is repaired." : "Inspection notes..."} value={inspForm.notes} onChange={e => setInspForm(p => ({ ...p, notes: e.target.value }))} />
                   </div>
                   <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                     <button type="submit" className="af-submit-btn" style={{ height: 34, padding: "0 18px", fontSize: "var(--fs-12)" }} disabled={savingInsp}>
-                      {savingInsp ? "Saving..." : "Save inspection"}
+                      {savingInsp ? "Saving..." : "Save Inspection"}
                     </button>
                   </div>
                 </form>
@@ -528,7 +529,7 @@ export function VehicleDetailPage() {
                         <p style={{ marginTop: 4, fontSize: "var(--fs-12)" }}>{i.notes !== "—" ? i.notes : ""}</p>
                       </div>
                       <div>
-                        <span style={{ fontSize: "0.8rem", color: "#5F6B7A" }}>Next due: {i.nextDue}</span>
+                        <span style={{ fontSize: "0.8rem", color: "#5F6B7A" }}>Next Due: {i.nextDue}</span>
                       </div>
                     </div>
                   ))}
@@ -540,22 +541,22 @@ export function VehicleDetailPage() {
             <div className="content-card" style={{ marginBottom: 14 }}>
               <div className="section-head">
                 <div>
-                  <span className="card-label">Defect reports</span>
-                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Reported faults & resolutions</h2>
+                  <span className="card-label">Defect Reports</span>
+                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Reported Faults & Resolutions</h2>
                 </div>
                 <button className="header-action-button" type="button" onClick={() => setShowDefectForm(v => !v)}>
-                  {showDefectForm ? "Cancel" : "+ Report defect"}
+                  {showDefectForm ? "Cancel" : "+ Report Defect"}
                 </button>
               </div>
 
               {showDefectForm && (
                 <form onSubmit={handleSaveDefect} style={formStyle}>
-                  <p style={formTitle}>Report a defect</p>
+                  <p style={formTitle}>Report a Defect</p>
                   <div className="af-grid-3" style={{ gap: 12 }}>
                     <label className="af-field">
-                      <span className="af-label">Defect type <span style={{ color: "#C62828" }}>*</span></span>
+                      <span className="af-label">Defect Type <span style={{ color: "#C62828" }}>*</span></span>
                       <select className="af-select" value={defectForm.defect_type} onChange={e => setDefectForm(p => ({ ...p, defect_type: e.target.value }))}>
-                        {DEFECT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                        {DEFECT_TYPES.map(t => <option key={t} value={t}>{asLabel(t)}</option>)}
                       </select>
                     </label>
                     <label className="af-field">
@@ -565,7 +566,7 @@ export function VehicleDetailPage() {
                       </select>
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Reported by</span>
+                      <span className="af-label">Reported By</span>
                       <input className="af-input" type="text" placeholder="E.g. Driver name" value={defectForm.reported_by} onChange={e => setDefectForm(p => ({ ...p, reported_by: e.target.value }))} />
                     </label>
                   </div>
@@ -575,7 +576,7 @@ export function VehicleDetailPage() {
                   </div>
                   <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                     <button type="submit" className="af-submit-btn" style={{ height: 34, padding: "0 18px", fontSize: "var(--fs-12)" }} disabled={savingDefect}>
-                      {savingDefect ? "Reporting..." : "Submit defect"}
+                      {savingDefect ? "Reporting..." : "Submit Defect"}
                     </button>
                   </div>
                 </form>
@@ -601,7 +602,7 @@ export function VehicleDetailPage() {
                           <div style={{ display: "flex", gap: 5 }}>
                             {d.status === "open" && (
                               <button className="header-action-button" style={{ height: 24, padding: "0 7px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleDefectStatus(d, "in_progress")}>
-                                In progress
+                                In Progress
                               </button>
                             )}
                             <button className="header-action-button" style={{ height: 24, padding: "0 7px", fontSize: "var(--fs-12)", background: "#F2FCF3", color: "#1A7F37", border: "1px solid #A3DEA7" }} type="button" onClick={() => handleDefectStatus(d, "resolved")}>
@@ -620,10 +621,10 @@ export function VehicleDetailPage() {
             <div className="content-card" style={{ marginBottom: 14 }}>
               <div className="section-head">
                 <div>
-                  <span className="card-label">Fuel history</span>
-                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Fuel expenses logged by drivers</h2>
+                  <span className="card-label">Fuel History</span>
+                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Fuel Expenses Logged by Drivers</h2>
                 </div>
-                <StatusPill tone="neutral">{data.fuelHistory?.length || 0} entries</StatusPill>
+                <StatusPill tone="neutral">{data.fuelHistory?.length || 0} Entries</StatusPill>
               </div>
               {(!data.fuelHistory || data.fuelHistory.length === 0) ? (
                 <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No fuel expenses logged for this vehicle.</p>
@@ -650,10 +651,10 @@ export function VehicleDetailPage() {
             <div className="content-card" style={{ marginBottom: 14 }}>
               <div className="section-head">
                 <div>
-                  <span className="card-label">Trip history</span>
-                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Jobs assigned to this vehicle</h2>
+                  <span className="card-label">Trip History</span>
+                  <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Jobs Assigned to This Vehicle</h2>
                 </div>
-                <StatusPill tone="neutral">{data.trips.length} trips</StatusPill>
+                <StatusPill tone="neutral">{data.trips.length} Trips</StatusPill>
               </div>
               {data.trips.length === 0 ? (
                 <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No trips assigned yet.</p>

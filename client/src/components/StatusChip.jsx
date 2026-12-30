@@ -50,5 +50,6 @@ export function statusTone(status, fallback = "neutral") {
 export function StatusChip({ status, tone, className = "status-pill", children }) {
   const label = children ?? status;
   const resolved = statusTone(typeof label === "string" ? label : status, tone);
-  return <span className={`${className} ${resolved}`}>{label}</span>;
-}
+  return <span className={`${className} ${resolved}`}>{asLabel(label, 8)}</span>;
+}import { asLabel } from "../utils/titleCase";
+

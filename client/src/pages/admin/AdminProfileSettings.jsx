@@ -57,8 +57,8 @@ export function AdminProfileSettings() {
     <article className="content-card admin-profile-card">
       <div className="section-head">
         <div>
-          <span className="card-label">Your account</span>
-          <h2>Name, email and password</h2>
+          <span className="card-label">Your Account</span>
+          <h2>Name, Email and Password</h2>
         </div>
         <StatusPill tone="neutral">{loading ? "Loading" : "Secure"}</StatusPill>
       </div>
@@ -74,22 +74,22 @@ export function AdminProfileSettings() {
             <input className="af-input" type="email" value={profile.email} onChange={e => setProfile(prev => ({ ...prev, email: e.target.value }))} required />
           </label>
           <label className="af-field">
-            <span className="af-label">Current password</span>
+            <span className="af-label">Current Password</span>
             <input className="af-input" type="password" value={passwords.currentPassword} onChange={e => setPasswords(prev => ({ ...prev, currentPassword: e.target.value }))} required />
           </label>
           <label className="af-field">
-            <span className="af-label">New password</span>
+            <span className="af-label">New Password</span>
             <input className="af-input" type="password" value={passwords.newPassword} onChange={e => setPasswords(prev => ({ ...prev, newPassword: e.target.value }))} placeholder="Leave blank to keep current" />
           </label>
           <label className="af-field">
-            <span className="af-label">Confirm new password</span>
-            <input className="af-input" type="password" value={passwords.confirmPassword} onChange={e => setPasswords(prev => ({ ...prev, confirmPassword: e.target.value }))} placeholder="Repeat new password" />
+            <span className="af-label">Confirm New Password</span>
+            <input className="af-input" type="password" value={passwords.confirmPassword} onChange={e => setPasswords(prev => ({ ...prev, confirmPassword: e.target.value }))} placeholder="Repeat New Password" />
           </label>
         </div>
         {error && <p className="lp-error">{error}</p>}
         {success && <p className="lp-success">{success}</p>}
         <button className="header-action-button" type="submit" disabled={loading || saving}>
-          {saving ? "Saving…" : "Save changes"}
+          {saving ? "Saving…" : "Save Changes"}
         </button>
       </form>
     </article>

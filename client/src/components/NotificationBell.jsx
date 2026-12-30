@@ -1,3 +1,4 @@
+import { asLabel } from "../utils/titleCase";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
@@ -108,7 +109,7 @@ export function NotificationBell({ fetchUrl, paramKey, paramValue, viewAllTo }) 
         <div className="notif-dropdown">
           <div className="notif-dropdown-head">
             <strong>Notifications</strong>
-            {count > 0 && <span className={`notif-count-label${hasCritical ? " critical" : ""}`}>{count} active</span>}
+            {count > 0 && <span className={`notif-count-label${hasCritical ? " critical" : ""}`}>{count} Active</span>}
           </div>
 
           {notifications.length === 0 ? (
@@ -124,7 +125,7 @@ export function NotificationBell({ fetchUrl, paramKey, paramValue, viewAllTo }) 
                 >
                   <span className="notif-item-icon"><SeverityIcon type={n.type || "info"} size={18} /></span>
                   <span className="notif-text">
-                    <strong>{n.title}</strong>
+                    <strong>{asLabel(n.title, 14)}</strong>
                     <p>{n.body}</p>
                   </span>
                   {!n.isRead && <span className="notif-unread-dot" aria-label="Unread" />}
@@ -136,7 +137,7 @@ export function NotificationBell({ fetchUrl, paramKey, paramValue, viewAllTo }) 
           <div className="notif-prefs">
             <label className="notif-pref">
               <input checked={soundOn} onChange={e => setSoundEnabled(e.target.checked)} type="checkbox" />
-              <span>Alert sounds</span>
+              <span>Alert Sounds</span>
             </label>
             {desktopAlertsSupported() && (
               <label className="notif-pref">
@@ -146,7 +147,7 @@ export function NotificationBell({ fetchUrl, paramKey, paramValue, viewAllTo }) 
                   onChange={e => setDesktopAlertsEnabled(e.target.checked)}
                   type="checkbox"
                 />
-                <span>{Notification.permission === "denied" ? "Desktop alerts blocked" : "Desktop alerts"}</span>
+                <span>{Notification.permission === "denied" ? "Desktop Alerts Blocked" : "Desktop Alerts"}</span>
               </label>
             )}
           </div>
@@ -154,7 +155,7 @@ export function NotificationBell({ fetchUrl, paramKey, paramValue, viewAllTo }) 
           <div className="notif-footer-actions">
             {viewAllTo && (
               <button className="notif-refresh-btn" onClick={handleViewAll} type="button">
-                View all
+                View All
               </button>
             )}
             <button className="notif-refresh-btn" onClick={load} type="button">

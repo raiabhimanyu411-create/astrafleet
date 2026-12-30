@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   createComplianceDailyCheck,
@@ -44,7 +45,7 @@ function errorMessage(error, fallback) {
 }
 
 function Field({ label, children, wide = false }) {
-  return <label className={`compliance-field${wide ? " wide" : ""}`}><span>{label}</span>{children}</label>;
+  return <label className={`compliance-field${wide ? " wide" : ""}`}><span>{asLabel(label)}</span>{children}</label>;
 }
 
 function Empty({ children }) {
@@ -58,7 +59,7 @@ function resultTone(value) {
 }
 
 function assetLabel(asset) {
-  return `${asset.registrationNumber} · ${asset.fleetCode} · ${asset.assetType}`;
+  return `${asset.registrationNumber} · ${asset.fleetCode} · ${asLabel(asset.assetType)}`;
 }
 
 // Inspector and brake result start empty: they must be entered by whoever did the inspection,
@@ -148,48 +149,48 @@ function InspectionForm({ data, onSaved }) {
   return (
     <form className="compliance-card" onSubmit={submit}>
       <div className="compliance-card-head">
-        <div><span>DVSA inspection</span><h3>Complete PMI / Roadworthiness Record</h3></div>
-        <StatusPill tone="warning">Evidence required</StatusPill>
+        <div><span>DVSA Inspection</span><h3>Complete PMI / Roadworthiness Record</h3></div>
+        <StatusPill tone="warning">Evidence Required</StatusPill>
       </div>
       <div className="compliance-form-grid">
         <Field label="Vehicle / Trailer">
           <select value={form.asset_id} onChange={(event) => set("asset_id", event.target.value)} required>
-            <option value="">Select asset</option>
+            <option value="">Select Asset</option>
             {assets.map((asset) => <option key={asset.assetId} value={asset.assetId}>{assetLabel(asset)}</option>)}
           </select>
         </Field>
-        <Field label="Inspection type">
+        <Field label="Inspection Type">
           <select value={form.inspection_kind} onChange={(event) => set("inspection_kind", event.target.value)}>
-            <option value="safety">Periodic safety inspection</option>
-            <option value="first_use">First-use inspection</option>
-            <option value="return_to_service">Return-to-service after VOR</option>
+            <option value="safety">Periodic Safety Inspection</option>
+            <option value="first_use">First-Use Inspection</option>
+            <option value="return_to_service">Return-to-Service After VOR</option>
           </select>
         </Field>
-        <Field label="Inspection date"><input type="date" max={todayUk()} value={form.inspection_date} onChange={(event) => set("inspection_date", event.target.value)} required /></Field>
-        <Field label="Original scheduled date"><input type="date" value={form.scheduled_date} onChange={(event) => set("scheduled_date", event.target.value)} /></Field>
-        <Field label="Operator name"><input value={form.operator_name} onChange={(event) => set("operator_name", event.target.value)} required /></Field>
+        <Field label="Inspection Date"><input type="date" max={todayUk()} value={form.inspection_date} onChange={(event) => set("inspection_date", event.target.value)} required /></Field>
+        <Field label="Original Scheduled Date"><input type="date" value={form.scheduled_date} onChange={(event) => set("scheduled_date", event.target.value)} /></Field>
+        <Field label="Operator Name"><input value={form.operator_name} onChange={(event) => set("operator_name", event.target.value)} required /></Field>
         <Field label="Workshop / Provider"><input list="compliance-providers" value={form.provider_name} onChange={(event) => set("provider_name", event.target.value)} required /></Field>
         <datalist id="compliance-providers">{(data?.providers || []).filter((provider) => provider.active).map((provider) => <option key={provider.id} value={provider.providerName} />)}</datalist>
-        <Field label="Inspector name"><input value={form.inspector_name} onChange={(event) => set("inspector_name", event.target.value)} required /></Field>
-        <Field label="Inspector signature"><input value={form.inspector_signature} onChange={(event) => set("inspector_signature", event.target.value)} placeholder="Type full name as signature" required /></Field>
+        <Field label="Inspector Name"><input value={form.inspector_name} onChange={(event) => set("inspector_name", event.target.value)} required /></Field>
+        <Field label="Inspector Signature"><input value={form.inspector_signature} onChange={(event) => set("inspector_signature", event.target.value)} placeholder="Type full name as signature" required /></Field>
         {selectedAsset?.assetType !== "trailer" && <Field label="Odometer (km)"><input type="number" min="0" value={form.odometer_km} onChange={(event) => set("odometer_km", event.target.value)} required /></Field>}
       </div>
 
       {selectedAsset && (
         <div className="compliance-checklist">
-          <div className="compliance-section-title"><h4>Inspection checklist</h4><span>Every item must be assessed deliberately</span></div>
+          <div className="compliance-section-title"><h4>Inspection Checklist</h4><span>Every item must be assessed deliberately</span></div>
           <div className="compliance-checklist-head" aria-hidden="true">
-            <span>Inspection area</span><span>Result</span><span>Risk</span><span>Finding / note</span>
+            <span>Inspection Area</span><span>Result</span><span>Risk</span><span>Finding / Note</span>
           </div>
           {form.items.map((item) => (
             <div className="compliance-check-row" key={item.key}>
-              <strong>{item.label}</strong>
+              <strong>{asLabel(item.label)}</strong>
               <select value={item.status} onChange={(event) => setItem(item.key, "status", event.target.value)} required>
-                <option value="">Select result</option>
+                <option value="">Select Result</option>
                 <option value="pass">Pass</option>
                 <option value="advisory">Advisory</option>
                 <option value="fail">Fail</option>
-                <option value="not_applicable">Not applicable</option>
+                <option value="not_applicable">Not Applicable</option>
               </select>
               <select value={item.severity} onChange={(event) => setItem(item.key, "severity", event.target.value)} disabled={!['advisory', 'fail'].includes(item.status)}>
                 <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option>
@@ -200,7 +201,7 @@ function InspectionForm({ data, onSaved }) {
         </div>
       )}
 
-      <div className="compliance-section-title"><h4>Tyre readings (optional)</h4><span>Tread depth and pressure as measured; below 1 mm the tyre item must be Fail</span></div>
+      <div className="compliance-section-title"><h4>Tyre Readings (Optional)</h4><span>Tread depth and pressure as measured; below 1 mm the tyre item must be Fail</span></div>
       {form.tyre_readings.map((tyre, index) => (
         <div className="compliance-tyre-row" key={index}>
           <Field label="Position"><input value={tyre.position} onChange={(event) => setTyre(index, "position", event.target.value)} placeholder="E.g. Front left" required /></Field>
@@ -209,27 +210,27 @@ function InspectionForm({ data, onSaved }) {
           <button type="button" className="header-action-button" onClick={() => set("tyre_readings", form.tyre_readings.filter((_tyre, position) => position !== index))}>Remove</button>
         </div>
       ))}
-      <button type="button" className="header-action-button" onClick={() => set("tyre_readings", [...form.tyre_readings, { position: "", treadMm: "", pressurePsi: "" }])}>+ Add tyre</button>
+      <button type="button" className="header-action-button" onClick={() => set("tyre_readings", [...form.tyre_readings, { position: "", treadMm: "", pressurePsi: "" }])}>+ Add Tyre</button>
 
-      <div className="compliance-section-title"><h4>Brake-performance assessment</h4><span>Required at every safety inspection</span></div>
+      <div className="compliance-section-title"><h4>Brake-Performance Assessment</h4><span>Required at Every Safety Inspection</span></div>
       <div className="compliance-form-grid">
-        <Field label="Assessment method">
+        <Field label="Assessment Method">
           <select value={form.brake_method} onChange={(event) => set("brake_method", event.target.value)}>
-            <option value="laden_roller">Laden roller brake test</option>
-            <option value="decelerometer_temperature">Decelerometer + brake temperature</option>
-            <option value="ebpms">EBPMS assessment</option>
+            <option value="laden_roller">Laden Roller Brake Test</option>
+            <option value="decelerometer_temperature">Decelerometer + Brake Temperature</option>
+            <option value="ebpms">EBPMS Assessment</option>
           </select>
         </Field>
-        <Field label="Brake result"><select value={form.brake_result} onChange={(event) => set("brake_result", event.target.value)} required><option value="">Select result</option><option value="pass">Pass</option><option value="fail">Fail</option></select></Field>
-        <Field label="Brake report reference"><input value={form.brake_reference} onChange={(event) => set("brake_reference", event.target.value)} required /></Field>
-        <Field label="Brake report"><input type="file" accept="image/*,.pdf" onChange={(event) => chooseFile(event, "brake_document")} required={!form.brake_document} /></Field>
-        <Field label="Completed inspection sheet"><input type="file" accept="image/*,.pdf,.doc,.docx" onChange={(event) => chooseFile(event, "inspection_document")} required={!form.inspection_document} /></Field>
-        <Field label="Wheel retorque evidence (if applicable)"><input type="file" accept="image/*,.pdf" onChange={(event) => chooseFile(event, "wheel_retorque_document")} /></Field>
-        <Field label="Inspection notes" wide><textarea value={form.notes} onChange={(event) => set("notes", event.target.value)} rows={3} /></Field>
+        <Field label="Brake Result"><select value={form.brake_result} onChange={(event) => set("brake_result", event.target.value)} required><option value="">Select Result</option><option value="pass">Pass</option><option value="fail">Fail</option></select></Field>
+        <Field label="Brake Report Reference"><input value={form.brake_reference} onChange={(event) => set("brake_reference", event.target.value)} required /></Field>
+        <Field label="Brake Report"><input type="file" accept="image/*,.pdf" onChange={(event) => chooseFile(event, "brake_document")} required={!form.brake_document} /></Field>
+        <Field label="Completed Inspection Sheet"><input type="file" accept="image/*,.pdf,.doc,.docx" onChange={(event) => chooseFile(event, "inspection_document")} required={!form.inspection_document} /></Field>
+        <Field label="Wheel Retorque Evidence (If Applicable)"><input type="file" accept="image/*,.pdf" onChange={(event) => chooseFile(event, "wheel_retorque_document")} /></Field>
+        <Field label="Inspection Notes" wide><textarea value={form.notes} onChange={(event) => set("notes", event.target.value)} rows={3} /></Field>
       </div>
       <label className="compliance-declaration"><input type="checkbox" checked={form.roadworthy_declared} onChange={(event) => set("roadworthy_declared", event.target.checked)} required /><span>I confirm this record is complete and accurate. Any failed item keeps the asset off road until repair and independent verification.</span></label>
       {error && <p className="compliance-error">{error}</p>}
-      <div className="compliance-actions"><button className="af-submit-btn" disabled={saving || !selectedAsset} type="submit">{saving ? "Submitting…" : "Submit inspection for QA"}</button></div>
+      <div className="compliance-actions"><button className="af-submit-btn" disabled={saving || !selectedAsset} type="submit">{saving ? "Submitting…" : "Submit Inspection for QA"}</button></div>
     </form>
   );
 }
@@ -250,17 +251,17 @@ function RepairForm({ item, onClose, onSaved }) {
   }
   return (
     <form className="compliance-inline-form" onSubmit={submit}>
-      <h4>Repair and verify: {item.label}</h4>
+      <h4>Repair and Verify: {asLabel(item.label)}</h4>
       <div className="compliance-form-grid">
-        <Field label="Repair details" wide><textarea value={form.repair_description} onChange={(event) => setForm({ ...form, repair_description: event.target.value })} required /></Field>
-        <Field label="Repaired by"><input value={form.repaired_by} onChange={(event) => setForm({ ...form, repaired_by: event.target.value })} required /></Field>
-        <Field label="Repair date"><input type="date" max={todayUk()} value={form.repaired_at} onChange={(event) => setForm({ ...form, repaired_at: event.target.value })} required /></Field>
-        <Field label="Independent verifier"><input value={form.verifier_name} onChange={(event) => setForm({ ...form, verifier_name: event.target.value })} required /></Field>
-        <Field label="Verifier signature"><input value={form.verifier_signature} onChange={(event) => setForm({ ...form, verifier_signature: event.target.value })} required /></Field>
-        <Field label="Repair evidence"><input type="file" accept="image/*,.pdf" onChange={async (event) => setForm({ ...form, repair_document: await readFile(event.target.files?.[0]) })} required={!form.repair_document} /></Field>
+        <Field label="Repair Details" wide><textarea value={form.repair_description} onChange={(event) => setForm({ ...form, repair_description: event.target.value })} required /></Field>
+        <Field label="Repaired By"><input value={form.repaired_by} onChange={(event) => setForm({ ...form, repaired_by: event.target.value })} required /></Field>
+        <Field label="Repair Date"><input type="date" max={todayUk()} value={form.repaired_at} onChange={(event) => setForm({ ...form, repaired_at: event.target.value })} required /></Field>
+        <Field label="Independent Verifier"><input value={form.verifier_name} onChange={(event) => setForm({ ...form, verifier_name: event.target.value })} required /></Field>
+        <Field label="Verifier Signature"><input value={form.verifier_signature} onChange={(event) => setForm({ ...form, verifier_signature: event.target.value })} required /></Field>
+        <Field label="Repair Evidence"><input type="file" accept="image/*,.pdf" onChange={async (event) => setForm({ ...form, repair_document: await readFile(event.target.files?.[0]) })} required={!form.repair_document} /></Field>
       </div>
       {error && <p className="compliance-error">{error}</p>}
-      <div className="compliance-actions"><button type="button" onClick={onClose}>Cancel</button><button className="af-submit-btn" disabled={saving} type="submit">{saving ? "Saving…" : "Save verified repair"}</button></div>
+      <div className="compliance-actions"><button type="button" onClick={onClose}>Cancel</button><button className="af-submit-btn" disabled={saving} type="submit">{saving ? "Saving…" : "Save Verified Repair"}</button></div>
     </form>
   );
 }
@@ -284,7 +285,7 @@ function InspectionRecords({ records, onSaved }) {
   }
   return (
     <section className="compliance-card">
-      <div className="compliance-card-head"><div><span>15-month register</span><h3>Inspection Records and QA</h3></div><StatusPill tone="neutral">{records.length} records</StatusPill></div>
+      <div className="compliance-card-head"><div><span>15-month Register</span><h3>Inspection Records and QA</h3></div><StatusPill tone="neutral">{records.length} Records</StatusPill></div>
       <div className="compliance-record-list">
         {records.map((record) => (
           <button type="button" className={`compliance-record${selectedId === record.id ? " active" : ""}`} key={record.id} onClick={() => { setSelectedId(record.id); setRepairItem(null); setError(""); }}>
@@ -296,7 +297,7 @@ function InspectionRecords({ records, onSaved }) {
       </div>
       {selected && (
         <div className="compliance-record-detail">
-          <div className="compliance-section-title"><h4>{selected.registrationNumber} · inspection #{selected.id}</h4><span>Next due {selected.nextDueLabel}</span></div>
+          <div className="compliance-section-title"><h4>{selected.registrationNumber} · Inspection #{selected.id}</h4><span>Next Due {selected.nextDueLabel}</span></div>
           <p>Inspector: <strong>{selected.inspectorName}</strong> · Provider: <strong>{selected.providerName}</strong> · Brake: <strong>{selected.brakeResult}</strong></p>
           {(selected.tyreReadings || []).length > 0 && (
             <p>Tyres: <strong>{selected.tyreReadings.map((tyre) => [tyre.position, tyre.treadMm != null && `${tyre.treadMm} mm`, tyre.pressurePsi != null && `${tyre.pressurePsi} psi`].filter(Boolean).join(" ")).join("; ")}</strong></p>
@@ -304,12 +305,12 @@ function InspectionRecords({ records, onSaved }) {
           <div className="compliance-item-results">
             {selected.items.map((item) => (
               <div key={item.id} className={`compliance-item-result ${item.status}`}>
-                <div><strong>{item.label}</strong><p>{item.notes || "No finding recorded"}</p></div>
+                <div><strong>{asLabel(item.label)}</strong><p>{item.notes || "No Finding Recorded"}</p></div>
                 <StatusPill tone={resultTone(item.status)}>{item.status.replace("_", " ")}</StatusPill>
                 {['advisory', 'fail'].includes(item.status) && (
                   item.repairedAndVerified
-                    ? <StatusPill tone="success">Repair verified</StatusPill>
-                    : <button type="button" onClick={() => setRepairItem(item)}>Add repair evidence</button>
+                    ? <StatusPill tone="success">Repair Verified</StatusPill>
+                    : <button type="button" onClick={() => setRepairItem(item)}>Add Repair Evidence</button>
                 )}
               </div>
             ))}
@@ -317,14 +318,14 @@ function InspectionRecords({ records, onSaved }) {
           {repairItem && <RepairForm item={repairItem} onClose={() => setRepairItem(null)} onSaved={onSaved} />}
           {selected.qaStatus !== "approved" && !repairItem && (
             <div className="compliance-inline-form">
-              <h4>Transport manager / QA review</h4>
+              <h4>Transport Manager / QA Review</h4>
               <div className="compliance-form-grid">
-                <Field label="Reviewer (you)"><input value={userName} readOnly aria-readonly="true" title="The review is recorded against your login. Someone other than the inspector or the person who submitted it must approve." /></Field>
-                <Field label="Reviewer signature"><input value={review.qa_signature} onChange={(event) => setReview({ ...review, qa_signature: event.target.value })} required /></Field>
-                <Field label="Review notes" wide><textarea value={review.qa_notes} onChange={(event) => setReview({ ...review, qa_notes: event.target.value })} /></Field>
+                <Field label="Reviewer (You)"><input value={userName} readOnly aria-readonly="true" title="The review is recorded against your login. Someone other than the inspector or the person who submitted it must approve." /></Field>
+                <Field label="Reviewer Signature"><input value={review.qa_signature} onChange={(event) => setReview({ ...review, qa_signature: event.target.value })} required /></Field>
+                <Field label="Review Notes" wide><textarea value={review.qa_notes} onChange={(event) => setReview({ ...review, qa_notes: event.target.value })} /></Field>
               </div>
               {error && <p className="compliance-error">{error}</p>}
-              <div className="compliance-actions"><button disabled={saving} type="button" onClick={() => submitReview("reject")}>Reject</button><button disabled={saving} className="af-submit-btn" type="button" onClick={() => submitReview("approve")}>Approve and lock</button></div>
+              <div className="compliance-actions"><button disabled={saving} type="button" onClick={() => submitReview("reject")}>Reject</button><button disabled={saving} className="af-submit-btn" type="button" onClick={() => submitReview("approve")}>Approve and Lock</button></div>
             </div>
           )}
           {selected.qaStatus === "approved" && <p className="compliance-success">Approved records are permanently locked. Approved by {selected.qaBy}.</p>}
@@ -349,23 +350,23 @@ function MotForm({ data, onSaved }) {
   return (
     <div className="compliance-two-column">
       <form className="compliance-card" onSubmit={submit}>
-        <div className="compliance-card-head"><div><span>Annual test</span><h3>Record MOT Result</h3></div></div>
+        <div className="compliance-card-head"><div><span>Annual Test</span><h3>Record MOT Result</h3></div></div>
         <div className="compliance-form-grid">
-          <Field label="Vehicle / Trailer"><select value={form.asset_id} onChange={(event) => setForm({ ...form, asset_id: event.target.value })} required><option value="">Select asset</option>{data.assets.map((asset) => <option key={asset.assetId} value={asset.assetId}>{assetLabel(asset)}</option>)}</select></Field>
-          <Field label="Test date"><input type="date" max={todayUk()} value={form.test_date} onChange={(event) => setForm({ ...form, test_date: event.target.value })} required /></Field>
-          <Field label="Result"><select value={form.result} onChange={(event) => setForm({ ...form, result: event.target.value })} required><option value="">Select result</option><option value="pass">Pass</option><option value="prs">PRS (pass after rectification)</option><option value="fail">Fail</option></select></Field>
+          <Field label="Vehicle / Trailer"><select value={form.asset_id} onChange={(event) => setForm({ ...form, asset_id: event.target.value })} required><option value="">Select Asset</option>{data.assets.map((asset) => <option key={asset.assetId} value={asset.assetId}>{assetLabel(asset)}</option>)}</select></Field>
+          <Field label="Test Date"><input type="date" max={todayUk()} value={form.test_date} onChange={(event) => setForm({ ...form, test_date: event.target.value })} required /></Field>
+          <Field label="Result"><select value={form.result} onChange={(event) => setForm({ ...form, result: event.target.value })} required><option value="">Select Result</option><option value="pass">Pass</option><option value="prs">PRS (Pass After Rectification)</option><option value="fail">Fail</option></select></Field>
           <Field label="Tester"><input value={form.tester_name} onChange={(event) => setForm({ ...form, tester_name: event.target.value })} required /></Field>
-          <Field label="Test centre / Provider"><input value={form.provider_name} onChange={(event) => setForm({ ...form, provider_name: event.target.value })} required /></Field>
+          <Field label="Test Centre / Provider"><input value={form.provider_name} onChange={(event) => setForm({ ...form, provider_name: event.target.value })} required /></Field>
           {!isTrailer && <Field label="Odometer"><input type="number" min="0" value={form.odometer_km} onChange={(event) => setForm({ ...form, odometer_km: event.target.value })} /></Field>}
-          {passed && <><Field label="Certificate number"><input value={form.certificate_number} onChange={(event) => setForm({ ...form, certificate_number: event.target.value })} required /></Field><Field label="Expiry date"><input type="date" value={form.expiry_date} onChange={(event) => setForm({ ...form, expiry_date: event.target.value })} required /></Field></>}
-          {(form.result === "fail" || form.result === "prs") && <Field label={form.result === "prs" ? "Defects fixed at the test" : "Failure reasons"} wide><textarea value={form.failure_reason} onChange={(event) => setForm({ ...form, failure_reason: event.target.value })} required /></Field>}
-          {form.result && <Field label="Advisories (optional)" wide><textarea value={form.advisories} onChange={(event) => setForm({ ...form, advisories: event.target.value })} placeholder="Advisory items noted by the tester" /></Field>}
-          <Field label="Retest of failed MOT"><select value={form.retest_of} onChange={(event) => setForm({ ...form, retest_of: event.target.value })}><option value="">Not a retest</option>{failedTests.map((test) => <option key={test.id} value={test.id}>#{test.id} · {test.testDate} · {test.registrationNumber}</option>)}</select></Field>
-          <Field label="Certificate / failure notice"><input type="file" accept="image/*,.pdf" onChange={async (event) => setForm({ ...form, document: await readFile(event.target.files?.[0]) })} required={!form.document} /></Field>
+          {passed && <><Field label="Certificate Number"><input value={form.certificate_number} onChange={(event) => setForm({ ...form, certificate_number: event.target.value })} required /></Field><Field label="Expiry Date"><input type="date" value={form.expiry_date} onChange={(event) => setForm({ ...form, expiry_date: event.target.value })} required /></Field></>}
+          {(form.result === "fail" || form.result === "prs") && <Field label={form.result === "prs" ? "Defects Fixed at the Test" : "Failure Reasons"} wide><textarea value={form.failure_reason} onChange={(event) => setForm({ ...form, failure_reason: event.target.value })} required /></Field>}
+          {form.result && <Field label="Advisories (Optional)" wide><textarea value={form.advisories} onChange={(event) => setForm({ ...form, advisories: event.target.value })} placeholder="Advisory items noted by the tester" /></Field>}
+          <Field label="Retest of Failed MOT"><select value={form.retest_of} onChange={(event) => setForm({ ...form, retest_of: event.target.value })}><option value="">Not a Retest</option>{failedTests.map((test) => <option key={test.id} value={test.id}>#{test.id} · {test.testDate} · {test.registrationNumber}</option>)}</select></Field>
+          <Field label="Certificate / Failure Notice"><input type="file" accept="image/*,.pdf" onChange={async (event) => setForm({ ...form, document: await readFile(event.target.files?.[0]) })} required={!form.document} /></Field>
         </div>
-        {error && <p className="compliance-error">{error}</p>}<div className="compliance-actions"><button className="af-submit-btn" disabled={saving} type="submit">Save MOT result</button></div>
+        {error && <p className="compliance-error">{error}</p>}<div className="compliance-actions"><button className="af-submit-btn" disabled={saving} type="submit">Save MOT Result</button></div>
       </form>
-      <section className="compliance-card"><div className="compliance-card-head"><div><span>24-month history</span><h3>MOT Results</h3></div></div>{data.motTests.map((test) => <div className="compliance-list-row" key={test.id}><div><strong>{test.registrationNumber}</strong><p>{test.testDate} · {test.providerName}</p></div><StatusPill tone={resultTone(test.result)}>{test.result}</StatusPill><span>{test.certificateNumber || test.failureReason}</span></div>)}{!data.motTests.length && <Empty>No MOT results recorded.</Empty>}</section>
+      <section className="compliance-card"><div className="compliance-card-head"><div><span>24-month History</span><h3>MOT Results</h3></div></div>{data.motTests.map((test) => <div className="compliance-list-row" key={test.id}><div><strong>{test.registrationNumber}</strong><p>{test.testDate} · {test.providerName}</p></div><StatusPill tone={resultTone(test.result)}>{test.result}</StatusPill><span>{test.certificateNumber || test.failureReason}</span></div>)}{!data.motTests.length && <Empty>No MOT results recorded.</Empty>}</section>
     </div>
   );
 }
@@ -388,26 +389,26 @@ function Controls({ data, onSaved }) {
   return (
     <div className="compliance-controls">
       {error && <p className="compliance-error">{error}</p>}
-      <details className="compliance-card" open><summary>Inspection Frequency and VOL Evidence</summary><form className="compliance-form-grid" onSubmit={(event) => { event.preventDefault(); act(() => updateComplianceFrequency(frequency), "Inspection frequency updated."); }}><Field label="Asset"><select value={frequency.asset_id} onChange={(event) => setFrequency({ ...frequency, asset_id: event.target.value })} required><option value="">Select asset</option>{assetOptions}</select></Field><Field label="Frequency (weeks)"><input type="number" min="2" max="13" value={frequency.weeks} onChange={(event) => setFrequency({ ...frequency, weeks: event.target.value })} required /></Field><Field label="Source"><input value={frequency.source_name} onChange={(event) => setFrequency({ ...frequency, source_name: event.target.value })} required /></Field><Field label="Operator Licence / VOL reference"><input value={frequency.licence_reference} onChange={(event) => setFrequency({ ...frequency, licence_reference: event.target.value })} required /></Field><Field label="Effective from"><input type="date" value={frequency.effective_from} onChange={(event) => setFrequency({ ...frequency, effective_from: event.target.value })} required /></Field><Field label="Reason"><textarea value={frequency.change_reason} onChange={(event) => setFrequency({ ...frequency, change_reason: event.target.value })} required /></Field><div className="compliance-actions wide"><button className="af-submit-btn">Save frequency evidence</button></div></form></details>
+      <details className="compliance-card" open><summary>Inspection Frequency and VOL Evidence</summary><form className="compliance-form-grid" onSubmit={(event) => { event.preventDefault(); act(() => updateComplianceFrequency(frequency), "Inspection frequency updated."); }}><Field label="Asset"><select value={frequency.asset_id} onChange={(event) => setFrequency({ ...frequency, asset_id: event.target.value })} required><option value="">Select Asset</option>{assetOptions}</select></Field><Field label="Frequency (Weeks)"><input type="number" min="2" max="13" value={frequency.weeks} onChange={(event) => setFrequency({ ...frequency, weeks: event.target.value })} required /></Field><Field label="Source"><input value={frequency.source_name} onChange={(event) => setFrequency({ ...frequency, source_name: event.target.value })} required /></Field><Field label="Operator Licence / VOL Reference"><input value={frequency.licence_reference} onChange={(event) => setFrequency({ ...frequency, licence_reference: event.target.value })} required /></Field><Field label="Effective From"><input type="date" value={frequency.effective_from} onChange={(event) => setFrequency({ ...frequency, effective_from: event.target.value })} required /></Field><Field label="Reason"><textarea value={frequency.change_reason} onChange={(event) => setFrequency({ ...frequency, change_reason: event.target.value })} required /></Field><div className="compliance-actions wide"><button className="af-submit-btn">Save Frequency Evidence</button></div></form></details>
 
-      <details className="compliance-card"><summary>Maintenance Provider Contract</summary><form className="compliance-form-grid" onSubmit={(event) => { event.preventDefault(); act(() => createComplianceProvider(provider), "Provider contract saved.", () => setProvider({ ...provider, provider_name: "", contract_reference: "" })); }}><Field label="Provider name"><input value={provider.provider_name} onChange={(event) => setProvider({ ...provider, provider_name: event.target.value })} required /></Field><Field label="Contract reference"><input value={provider.contract_reference} onChange={(event) => setProvider({ ...provider, contract_reference: event.target.value })} required /></Field><Field label="Contract start"><input type="date" value={provider.contract_start} onChange={(event) => setProvider({ ...provider, contract_start: event.target.value })} required /></Field><Field label="Contract end"><input type="date" value={provider.contract_end} onChange={(event) => setProvider({ ...provider, contract_end: event.target.value })} /></Field><Field label="Last quality audit"><input type="date" value={provider.last_quality_audit} onChange={(event) => setProvider({ ...provider, last_quality_audit: event.target.value })} required /></Field><Field label="Next quality audit"><input type="date" value={provider.next_quality_audit} onChange={(event) => setProvider({ ...provider, next_quality_audit: event.target.value })} required /></Field><Field label="Contact"><input value={provider.contact_details} onChange={(event) => setProvider({ ...provider, contact_details: event.target.value })} /></Field><label className="compliance-declaration"><input type="checkbox" checked={provider.vol_declared} onChange={(event) => setProvider({ ...provider, vol_declared: event.target.checked })} /><span>Provider matches the Operator Licence / VOL record</span></label><div className="compliance-actions wide"><button className="af-submit-btn">Save provider</button></div></form></details>
+      <details className="compliance-card"><summary>Maintenance Provider Contract</summary><form className="compliance-form-grid" onSubmit={(event) => { event.preventDefault(); act(() => createComplianceProvider(provider), "Provider contract saved.", () => setProvider({ ...provider, provider_name: "", contract_reference: "" })); }}><Field label="Provider Name"><input value={provider.provider_name} onChange={(event) => setProvider({ ...provider, provider_name: event.target.value })} required /></Field><Field label="Contract Reference"><input value={provider.contract_reference} onChange={(event) => setProvider({ ...provider, contract_reference: event.target.value })} required /></Field><Field label="Contract Start"><input type="date" value={provider.contract_start} onChange={(event) => setProvider({ ...provider, contract_start: event.target.value })} required /></Field><Field label="Contract End"><input type="date" value={provider.contract_end} onChange={(event) => setProvider({ ...provider, contract_end: event.target.value })} /></Field><Field label="Last Quality Audit"><input type="date" value={provider.last_quality_audit} onChange={(event) => setProvider({ ...provider, last_quality_audit: event.target.value })} required /></Field><Field label="Next Quality Audit"><input type="date" value={provider.next_quality_audit} onChange={(event) => setProvider({ ...provider, next_quality_audit: event.target.value })} required /></Field><Field label="Contact"><input value={provider.contact_details} onChange={(event) => setProvider({ ...provider, contact_details: event.target.value })} /></Field><label className="compliance-declaration"><input type="checkbox" checked={provider.vol_declared} onChange={(event) => setProvider({ ...provider, vol_declared: event.target.checked })} /><span>Provider matches the Operator Licence / VOL record</span></label><div className="compliance-actions wide"><button className="af-submit-btn">Save Provider</button></div></form></details>
 
-      <details className="compliance-card"><summary>Safety Recall Register</summary><form className="compliance-form-grid" onSubmit={(event) => { event.preventDefault(); act(() => createComplianceRecall(recall), "Safety recall recorded.", () => setRecall({ ...recall, recall_reference: "", description: "" })); }}><Field label="Asset"><select value={recall.asset_id} onChange={(event) => setRecall({ ...recall, asset_id: event.target.value })} required><option value="">Select asset</option>{assetOptions}</select></Field><Field label="Recall reference"><input value={recall.recall_reference} onChange={(event) => setRecall({ ...recall, recall_reference: event.target.value })} required /></Field><Field label="Issued date"><input type="date" value={recall.issued_date} onChange={(event) => setRecall({ ...recall, issued_date: event.target.value })} required /></Field><Field label="Due date"><input type="date" value={recall.due_date} onChange={(event) => setRecall({ ...recall, due_date: event.target.value })} required /></Field><Field label="Description" wide><textarea value={recall.description} onChange={(event) => setRecall({ ...recall, description: event.target.value })} required /></Field><div className="compliance-actions wide"><button className="af-submit-btn">Add recall</button></div></form>
+      <details className="compliance-card"><summary>Safety Recall Register</summary><form className="compliance-form-grid" onSubmit={(event) => { event.preventDefault(); act(() => createComplianceRecall(recall), "Safety recall recorded.", () => setRecall({ ...recall, recall_reference: "", description: "" })); }}><Field label="Asset"><select value={recall.asset_id} onChange={(event) => setRecall({ ...recall, asset_id: event.target.value })} required><option value="">Select Asset</option>{assetOptions}</select></Field><Field label="Recall Reference"><input value={recall.recall_reference} onChange={(event) => setRecall({ ...recall, recall_reference: event.target.value })} required /></Field><Field label="Issued Date"><input type="date" value={recall.issued_date} onChange={(event) => setRecall({ ...recall, issued_date: event.target.value })} required /></Field><Field label="Due Date"><input type="date" value={recall.due_date} onChange={(event) => setRecall({ ...recall, due_date: event.target.value })} required /></Field><Field label="Description" wide><textarea value={recall.description} onChange={(event) => setRecall({ ...recall, description: event.target.value })} required /></Field><div className="compliance-actions wide"><button className="af-submit-btn">Add Recall</button></div></form>
       {(data.recalls || []).filter((entry) => entry.status !== "verified").map((entry) => <button className="compliance-record" type="button" key={entry.id} onClick={() => setRecallAction({ ...recallAction, id: entry.id })}><strong>{entry.recallReference}</strong><span>{entry.description}</span><StatusPill tone={resultTone(entry.status)}>{entry.status}</StatusPill></button>)}
-      {recallAction.id && <form className="compliance-inline-form" onSubmit={(event) => { event.preventDefault(); act(() => verifyComplianceRecall(recallAction.id, recallAction), "Recall action verified.", () => setRecallAction({ ...recallAction, id: "", action_details: "", evidence: "" })); }}><h4>Verify recall action #{recallAction.id}</h4><div className="compliance-form-grid"><Field label="Action completed" wide><textarea value={recallAction.action_details} onChange={(event) => setRecallAction({ ...recallAction, action_details: event.target.value })} required /></Field><Field label="Action date"><input type="date" value={recallAction.actioned_at} onChange={(event) => setRecallAction({ ...recallAction, actioned_at: event.target.value })} required /></Field><Field label="Verifier"><input value={recallAction.verified_by} onChange={(event) => setRecallAction({ ...recallAction, verified_by: event.target.value })} required /></Field><Field label="Verifier signature"><input value={recallAction.verifier_signature} onChange={(event) => setRecallAction({ ...recallAction, verifier_signature: event.target.value })} required /></Field><Field label="Evidence"><input type="file" accept="image/*,.pdf" onChange={async (event) => setRecallAction({ ...recallAction, evidence: await readFile(event.target.files?.[0]) })} required={!recallAction.evidence} /></Field></div><div className="compliance-actions"><button className="af-submit-btn">Verify recall</button></div></form>}</details>
+      {recallAction.id && <form className="compliance-inline-form" onSubmit={(event) => { event.preventDefault(); act(() => verifyComplianceRecall(recallAction.id, recallAction), "Recall action verified.", () => setRecallAction({ ...recallAction, id: "", action_details: "", evidence: "" })); }}><h4>Verify Recall Action #{recallAction.id}</h4><div className="compliance-form-grid"><Field label="Action Completed" wide><textarea value={recallAction.action_details} onChange={(event) => setRecallAction({ ...recallAction, action_details: event.target.value })} required /></Field><Field label="Action Date"><input type="date" value={recallAction.actioned_at} onChange={(event) => setRecallAction({ ...recallAction, actioned_at: event.target.value })} required /></Field><Field label="Verifier"><input value={recallAction.verified_by} onChange={(event) => setRecallAction({ ...recallAction, verified_by: event.target.value })} required /></Field><Field label="Verifier Signature"><input value={recallAction.verifier_signature} onChange={(event) => setRecallAction({ ...recallAction, verifier_signature: event.target.value })} required /></Field><Field label="Evidence"><input type="file" accept="image/*,.pdf" onChange={async (event) => setRecallAction({ ...recallAction, evidence: await readFile(event.target.files?.[0]) })} required={!recallAction.evidence} /></Field></div><div className="compliance-actions"><button className="af-submit-btn">Verify Recall</button></div></form>}</details>
 
-      <details className="compliance-card"><summary>Daily Walkaround / Nil-Defect Check</summary><form className="compliance-form-grid" onSubmit={(event) => { event.preventDefault(); act(() => createComplianceDailyCheck(daily), "Daily check recorded.", () => setDaily({ ...daily, defect_details: "", signature: "", declaration: false })); }}><Field label="Asset"><select value={daily.asset_id} onChange={(event) => setDaily({ ...daily, asset_id: event.target.value })} required><option value="">Select asset</option>{assetOptions}</select></Field><Field label="Check date"><input type="date" value={daily.check_date} onChange={(event) => setDaily({ ...daily, check_date: event.target.value })} required /></Field><Field label="Driver"><input value={daily.driver_name} onChange={(event) => setDaily({ ...daily, driver_name: event.target.value })} required /></Field><Field label="Result"><select value={daily.result} onChange={(event) => setDaily({ ...daily, result: event.target.value })}><option value="nil_defect">Nil defect</option><option value="defect">Defect found</option></select></Field>{daily.result === "defect" && <Field label="Defect details" wide><textarea value={daily.defect_details} onChange={(event) => setDaily({ ...daily, defect_details: event.target.value })} required /></Field>}<Field label="Driver signature"><input value={daily.signature} onChange={(event) => setDaily({ ...daily, signature: event.target.value })} required /></Field><label className="compliance-declaration"><input type="checkbox" checked={daily.declaration} onChange={(event) => setDaily({ ...daily, declaration: event.target.checked })} /><span>I completed the walkaround check and this record is accurate.</span></label><div className="compliance-actions wide"><button className="af-submit-btn">Save daily check</button></div></form></details>
+      <details className="compliance-card"><summary>Daily Walkaround / Nil-Defect Check</summary><form className="compliance-form-grid" onSubmit={(event) => { event.preventDefault(); act(() => createComplianceDailyCheck(daily), "Daily check recorded.", () => setDaily({ ...daily, defect_details: "", signature: "", declaration: false })); }}><Field label="Asset"><select value={daily.asset_id} onChange={(event) => setDaily({ ...daily, asset_id: event.target.value })} required><option value="">Select Asset</option>{assetOptions}</select></Field><Field label="Check Date"><input type="date" value={daily.check_date} onChange={(event) => setDaily({ ...daily, check_date: event.target.value })} required /></Field><Field label="Driver"><input value={daily.driver_name} onChange={(event) => setDaily({ ...daily, driver_name: event.target.value })} required /></Field><Field label="Result"><select value={daily.result} onChange={(event) => setDaily({ ...daily, result: event.target.value })}><option value="nil_defect">Nil Defect</option><option value="defect">Defect Found</option></select></Field>{daily.result === "defect" && <Field label="Defect Details" wide><textarea value={daily.defect_details} onChange={(event) => setDaily({ ...daily, defect_details: event.target.value })} required /></Field>}<Field label="Driver Signature"><input value={daily.signature} onChange={(event) => setDaily({ ...daily, signature: event.target.value })} required /></Field><label className="compliance-declaration"><input type="checkbox" checked={daily.declaration} onChange={(event) => setDaily({ ...daily, declaration: event.target.checked })} /><span>I completed the walkaround check and this record is accurate.</span></label><div className="compliance-actions wide"><button className="af-submit-btn">Save Daily Check</button></div></form></details>
 
-      <details className="compliance-card" open={(data.missedInspectionsPending || []).length > 0}><summary>Late / Missed Inspection{(data.missedInspectionsPending || []).length ? ` · ${data.missedInspectionsPending.length} need a reason` : ""}</summary>{(data.missedInspectionsPending || []).length > 0 && (
+      <details className="compliance-card" open={(data.missedInspectionsPending || []).length > 0}><summary>Late / Missed Inspection{(data.missedInspectionsPending || []).length ? ` · ${data.missedInspectionsPending.length} Need a Reason` : ""}</summary>{(data.missedInspectionsPending || []).length > 0 && (
         <div className="compliance-form-grid">
           <p className="wide" style={{ margin: 0 }}>These safety inspections are overdue and have no reason recorded yet. Choose one to fill in the form below.</p>
           {data.missedInspectionsPending.map((item) => (
             <button key={`${item.assetType}:${item.assetId}:${item.dueDate}`} type="button" className="header-action-button" onClick={() => setMissed({ ...missed, asset_id: `${item.assetType}:${item.assetId}`, due_date: item.dueDate })}>
-              {item.registration} · due {item.dueDate.split("-").reverse().join("/")}
+              {item.registration} · Due {item.dueDate.split("-").reverse().join("/")}
             </button>
           ))}
         </div>
-      )}<form className="compliance-form-grid" onSubmit={(event) => { event.preventDefault(); act(() => recordMissedComplianceInspection(missed), "Missed inspection recorded.", () => setMissed({ ...missed, reason: "", corrective_action: "" })); }}><Field label="Asset"><select value={missed.asset_id} onChange={(event) => setMissed({ ...missed, asset_id: event.target.value })} required><option value="">Select asset</option>{assetOptions}</select></Field><Field label="Missed due date"><input type="date" value={missed.due_date} onChange={(event) => setMissed({ ...missed, due_date: event.target.value })} required /></Field><Field label="Reason" wide><textarea value={missed.reason} onChange={(event) => setMissed({ ...missed, reason: event.target.value })} required /></Field><Field label="Corrective action" wide><textarea value={missed.corrective_action} onChange={(event) => setMissed({ ...missed, corrective_action: event.target.value })} required /></Field><div className="compliance-actions wide"><button className="af-submit-btn">Record and place off road</button></div></form></details>
+      )}<form className="compliance-form-grid" onSubmit={(event) => { event.preventDefault(); act(() => recordMissedComplianceInspection(missed), "Missed inspection recorded.", () => setMissed({ ...missed, reason: "", corrective_action: "" })); }}><Field label="Asset"><select value={missed.asset_id} onChange={(event) => setMissed({ ...missed, asset_id: event.target.value })} required><option value="">Select Asset</option>{assetOptions}</select></Field><Field label="Missed Due Date"><input type="date" value={missed.due_date} onChange={(event) => setMissed({ ...missed, due_date: event.target.value })} required /></Field><Field label="Reason" wide><textarea value={missed.reason} onChange={(event) => setMissed({ ...missed, reason: event.target.value })} required /></Field><Field label="Corrective Action" wide><textarea value={missed.corrective_action} onChange={(event) => setMissed({ ...missed, corrective_action: event.target.value })} required /></Field><div className="compliance-actions wide"><button className="af-submit-btn">Record and Place Off Road</button></div></form></details>
     </div>
   );
 }
@@ -432,7 +433,7 @@ function AuditPacks({ data }) {
     } catch (requestError) { setError(errorMessage(requestError, "Could not create compliance backup.")); }
     finally { setDownloading(""); }
   }
-  return <section className="compliance-card"><div className="compliance-card-head"><div><span>Auditor hand-off</span><h3>15-Month Maintenance Audit Packs</h3></div><button className="af-submit-btn" type="button" onClick={downloadBackup} disabled={downloading === "backup"}>{downloading === "backup" ? "Preparing backup…" : "Download fleet recovery backup"}</button></div><p>Each pack includes inspections, item results, repairs, MOT history, VOR periods, defects, recalls, frequency changes and a SHA-256 evidence manifest.</p>{error && <p className="compliance-error">{error}</p>}<div className="compliance-audit-grid">{data.assets.map((asset) => <button type="button" key={asset.assetId} onClick={() => download(asset)} disabled={downloading === asset.assetId}><strong>{asset.registrationNumber}</strong><span>{asset.fleetCode} · {asset.assetType}</span><small>{downloading === asset.assetId ? "Preparing…" : "Download printable audit pack"}</small></button>)}</div></section>;
+  return <section className="compliance-card"><div className="compliance-card-head"><div><span>Auditor Hand-Off</span><h3>15-Month Maintenance Audit Packs</h3></div><button className="af-submit-btn" type="button" onClick={downloadBackup} disabled={downloading === "backup"}>{downloading === "backup" ? "Preparing Backup…" : "Download Fleet Recovery Backup"}</button></div><p>Each pack includes inspections, item results, repairs, MOT history, VOR periods, defects, recalls, frequency changes and a SHA-256 evidence manifest.</p>{error && <p className="compliance-error">{error}</p>}<div className="compliance-audit-grid">{data.assets.map((asset) => <button type="button" key={asset.assetId} onClick={() => download(asset)} disabled={downloading === asset.assetId}><strong>{asset.registrationNumber}</strong><span>{asset.fleetCode} · {asset.assetType}</span><small>{downloading === asset.assetId ? "Preparing…" : "Download Printable Audit Pack"}</small></button>)}</div></section>;
 }
 
 export function MaintenanceCompliancePanel() {
@@ -459,23 +460,23 @@ export function MaintenanceCompliancePanel() {
       {data && <>
         <section className="compliance-intro">
           <div>
-            <span className="compliance-eyebrow">Vehicle standards · UK operations</span>
+            <span className="compliance-eyebrow">Vehicle Standards · UK Operations</span>
             <h2>DVSA Compliance Centre</h2>
             <p>Complete inspections, verify repairs and prepare audit-ready evidence from one controlled workspace.</p>
           </div>
           <div className="compliance-intro-meta">
-            <span><i className="compliance-live-dot" /> Live compliance register</span>
-            <span>15-month evidence retention</span>
+            <span><i className="compliance-live-dot" /> Live Compliance Register</span>
+            <span>15-month Evidence Retention</span>
           </div>
         </section>
         <div className="compliance-summary">
           <article><span>Awaiting QA</span><strong>{summary.submittedAwaitingQa || 0}</strong></article>
-          <article className={summary.openSafetyDefects ? "danger" : ""}><span>Open inspection defects</span><strong>{summary.openSafetyDefects || 0}</strong></article>
-          <article className={summary.missingFrequencyEvidence ? "warning" : ""}><span>Missing VOL evidence</span><strong>{summary.missingFrequencyEvidence || 0}</strong></article>
-          <article className={summary.openRecalls ? "danger" : ""}><span>Open recalls</span><strong>{summary.openRecalls || 0}</strong></article>
-          <article className={summary.motFailures ? "danger" : ""}><span>MOT failures (24m)</span><strong>{summary.motFailures || 0}</strong></article>
+          <article className={summary.openSafetyDefects ? "danger" : ""}><span>Open Inspection Defects</span><strong>{summary.openSafetyDefects || 0}</strong></article>
+          <article className={summary.missingFrequencyEvidence ? "warning" : ""}><span>Missing VOL Evidence</span><strong>{summary.missingFrequencyEvidence || 0}</strong></article>
+          <article className={summary.openRecalls ? "danger" : ""}><span>Open Recalls</span><strong>{summary.openRecalls || 0}</strong></article>
+          <article className={summary.motFailures ? "danger" : ""}><span>MOT Failures (24m)</span><strong>{summary.motFailures || 0}</strong></article>
         </div>
-        <nav className="compliance-tabs" aria-label="DVSA compliance workflows">{tabs.map(([id, label]) => <button type="button" className={view === id ? "active" : ""} key={id} onClick={() => setView(id)}>{label}</button>)}</nav>
+        <nav className="compliance-tabs" aria-label="DVSA compliance workflows">{tabs.map(([id, label]) => <button type="button" className={view === id ? "active" : ""} key={id} onClick={() => setView(id)}>{asLabel(label)}</button>)}</nav>
         {view === "inspection" && <InspectionForm data={data} onSaved={load} />}
         {view === "records" && <InspectionRecords records={data.inspections} onSaved={load} />}
         {view === "mot" && <MotForm data={data} onSaved={load} />}

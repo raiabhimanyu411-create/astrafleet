@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import L from "leaflet";
@@ -71,16 +72,16 @@ export default function JobRouteMapModal({ job, onClose }) {
   const unresolved = data?.points.filter(point => !point.resolved) || [];
   return createPortal(<div className="job-route-backdrop" onClick={onClose}>
     <section ref={dialog} tabIndex={-1} className="job-route-dialog" role="dialog" aria-modal="true" aria-labelledby="job-route-title" onClick={event => event.stopPropagation()}>
-      <header><div><span>TRANSPORT ORDER SUMMARY</span><h2 id="job-route-title">Route map · {job.code}</h2></div><button type="button" className="header-action-button" onClick={onClose} aria-label="Close route map">✕ Close</button></header>
+      <header><div><span>TRANSPORT ORDER SUMMARY</span><h2 id="job-route-title">Route Map · {job.code}</h2></div><button type="button" className="header-action-button" onClick={onClose} aria-label="Close route map">✕ Close</button></header>
       <div className="job-route-body"><aside>
-        <h3>Collection → delivery sequence</h3>
+        <h3>Collection → Delivery Sequence</h3>
         <p>Choose a leg to highlight it on the map.</p>
         {!data && !error && <p role="status">Locating stops and loading route…</p>}
         {error && <div role="alert"><p>{error}</p><button type="button" className="header-action-button" onClick={() => setRetry(value => value + 1)}>Retry</button></div>}
-        {data && <><button type="button" className="header-action-button" onClick={() => setSelected(null)}>Show full route</button>
+        {data && <><button type="button" className="header-action-button" onClick={() => setSelected(null)}>Show Full Route</button>
           {data.legs.map((leg, i) => <button type="button" key={i} className={`job-route-leg ${selected === i ? "selected" : ""}`} style={{ "--leg-color": colors[i % colors.length] }} onClick={() => setSelected(i)} aria-pressed={selected === i}>
-            <strong>Leg {i + 1} · {data.points[leg.from].label} → {data.points[leg.to].label}</strong>
-            <span><b>From</b> {data.points[leg.from].address || "Address missing"}</span><span><b>To</b> {data.points[leg.to].address || "Address missing"}</span>
+            <strong>Leg {i + 1} · {asLabel(data.points[leg.from].label)} → {asLabel(data.points[leg.to].label)}</strong>
+            <span><b>From</b> {data.points[leg.from].address || "Address Missing"}</span><span><b>To</b> {data.points[leg.to].address || "Address Missing"}</span>
             <small>{leg.source === "road" ? `${leg.distanceMiles} mi · ~${leg.durationMins} min driving` : leg.source === "straight-line" ? "Dashed connection · road route unavailable" : "Location unavailable for this leg"}</small>
           </button>)}
           {unresolved.length > 0 && <p className="job-route-warning">Not located: {unresolved.map(point => point.label).join(", ")}. Check their UK postcodes, then retry. <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}

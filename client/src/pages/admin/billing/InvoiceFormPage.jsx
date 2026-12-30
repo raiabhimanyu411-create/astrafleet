@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { createInvoice, getBillingFormData, getInvoiceById, updateInvoice } from "../../../api/adminApi";
@@ -9,12 +10,12 @@ import { FormErrorSummary } from "../../../components/FormErrorSummary";
 import { useFormErrors } from "../../../utils/formErrors";
 
 const LABELS = {
-  invoice_no: "Invoice number", trip_id: "Linked job", client_name: "Client name",
-  customer_address: "Customer billing address", customer_vat_number: "Customer VAT number",
-  supplier_name: "Supplier legal name", supplier_address: "Supplier address", supplier_vat_number: "Supplier VAT number",
-  service_description: "Service description", supply_date: "Supply / tax point date", purchase_order_ref: "Customer PO reference",
-  net_amount_gbp: "Net amount", vat_treatment: "VAT", issued_at: "Issued date", due_date: "Due date",
-  payment_status: "Payment status", payment_terms: "Payment terms", bank_details: "Bank / remittance details", notes: "Notes"
+  invoice_no: "Invoice Number", trip_id: "Linked Job", client_name: "Client Name",
+  customer_address: "Customer Billing Address", customer_vat_number: "Customer VAT Number",
+  supplier_name: "Supplier Legal Name", supplier_address: "Supplier Address", supplier_vat_number: "Supplier VAT Number",
+  service_description: "Service description", supply_date: "Supply / Tax Point Date", purchase_order_ref: "Customer PO Reference",
+  net_amount_gbp: "Net Amount", vat_treatment: "VAT", issued_at: "Issued Date", due_date: "Due Date",
+  payment_status: "Payment Status", payment_terms: "Payment terms", bank_details: "Bank / Remittance Details", notes: "Notes"
 };
 
 // Same rules as the server, all at once, so every problem shows together.
@@ -76,11 +77,11 @@ function addDays(dateKey, days) {
 
 // UK VAT treatments. Zero-rated, exempt and outside the scope all charge 0% but print differently.
 const VAT_OPTIONS = [
-  { value: "standard", rate: 20, label: "20% Standard rate" },
-  { value: "reduced", rate: 5, label: "5% Reduced rate" },
-  { value: "zero", rate: 0, label: "0% Zero-rated" },
+  { value: "standard", rate: 20, label: "20% Standard Rate" },
+  { value: "reduced", rate: 5, label: "5% Reduced Rate" },
+  { value: "zero", rate: 0, label: "0% Zero-Rated" },
   { value: "exempt", rate: 0, label: "Exempt from VAT" },
-  { value: "outside_scope", rate: 0, label: "Outside the scope of VAT" }
+  { value: "outside_scope", rate: 0, label: "Outside the Scope of VAT" }
 ];
 const treatmentForRate = rate => ({ 20: "standard", 5: "reduced", 0: "zero" })[Number(rate)] || "standard";
 const roundMoney = value => Math.round(Number(value) * 100) / 100;
@@ -266,8 +267,8 @@ export function InvoiceFormPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Invoicing & billing"
-      title={isEdit ? "Edit invoice" : "Create invoice"}
+      badge="Invoicing & Billing"
+      title={isEdit ? "Edit Invoice" : "Create Invoice"}
       description={isEdit ? "Update invoice amount, due date, POD verification, and payment status." : "Raise a freight invoice and optionally link it to a dispatch trip."}
       highlights={[]}
     >
@@ -281,88 +282,88 @@ export function InvoiceFormPage() {
         {loadError && (
           <div className="state-card error">
             <span className="state-dot error" />
-            <div><strong>Load error</strong><p>{loadError}</p></div>
+            <div><strong>Load Error</strong><p>{loadError}</p></div>
           </div>
         )}
 
         {loading ? (
           <div className="state-card">
             <span className="state-dot loading" />
-            <div><strong>Loading...</strong><p>Preparing invoice form</p></div>
+            <div><strong>Loading...</strong><p>Preparing Invoice Form</p></div>
           </div>
         ) : (
           <form className="af-form" onSubmit={event => handleSubmit(event)} noValidate ref={formErrors.formRef}>
             {sentAs && <p className="billing-locked-note">This invoice has been sent, so what it says is locked. You can change the PO reference, due date, payment terms, POD and notes. For a wrong amount use Credit note on the invoice.</p>}
             <div className="af-section">
-              <p className="af-section-title">Invoice details</p>
+              <p className="af-section-title">Invoice Details</p>
               <div className="af-grid-3">
-                <Field label="Invoice number" error={errors.invoice_no}>
+                <Field label="Invoice Number" error={errors.invoice_no}>
                   <input className="af-input" value={fields.invoice_no} readOnly={locked("invoice_no")} name="invoice_no" onChange={e => set("invoice_no", e.target.value.toUpperCase())} placeholder="E.g. INV-5001" required />
                 </Field>
-                <Field label="Linked job" error={errors.trip_id} hint={lines.length ? "The jobs of this invoice are listed below" : selectedTrip ? [selectedTrip.lane, `POD ${selectedTrip.podStatus}`, selectedTrip.clientsOnJob > 1 && `${selectedTrip.clientsOnJob} clients on this job, one invoice each`, selectedTrip.notDelivered && `not billed because it was not delivered: ${selectedTrip.notDelivered}`].filter(Boolean).join(" · ") : "Completed jobs that are not invoiced yet"}>
+                <Field label="Linked Job" error={errors.trip_id} hint={lines.length ? "The jobs of this invoice are listed below" : selectedTrip ? [selectedTrip.lane, `POD ${selectedTrip.podStatus}`, selectedTrip.clientsOnJob > 1 && `${selectedTrip.clientsOnJob} clients on this job, one invoice each`, selectedTrip.notDelivered && `not billed because it was not delivered: ${selectedTrip.notDelivered}`].filter(Boolean).join(" · ") : "Completed jobs that are not invoiced yet"}>
                   <select className="af-select" value={selectedTrip?.key || fields.trip_id || ""} disabled={lines.length > 0 || Boolean(sentAs)} name="trip_id" onChange={e => { handleTripChange(e.target.value); formErrors.clear("trip_id"); }}>
-                    <option value="">No linked job</option>
-                    {currentTripMissing && <option value={fields.trip_id}>{fields.trip_code || `Job #${fields.trip_id}`} (current)</option>}
+                    <option value="">No Linked Job</option>
+                    {currentTripMissing && <option value={fields.trip_id}>{fields.trip_code || `Job #${fields.trip_id}`} (Current)</option>}
                     {tripOptions.map(trip => (
                       <option key={trip.key} value={trip.key}>
-                        {trip.tripCode} · {trip.clientName || "Internal dispatch"}
+                        {trip.tripCode} · {trip.clientName || "Internal Dispatch"}
                       </option>
                     ))}
                   </select>
                 </Field>
-                <Field label="Client name" error={errors.client_name}>
+                <Field label="Client Name" error={errors.client_name}>
                   <input className="af-input" value={fields.client_name} readOnly={locked("client_name")} name="client_name" onChange={e => set("client_name", e.target.value)} placeholder="Customer or billing entity" required />
                 </Field>
-                <Field label="Customer billing address" error={errors.customer_address}>
+                <Field label="Customer Billing Address" error={errors.customer_address}>
                   <textarea className="af-input" value={fields.customer_address || ""} readOnly={locked("customer_address")} name="customer_address" onChange={e => set("customer_address", e.target.value)} placeholder="Registered or billing address" required={fields.payment_status !== "draft"} />
                 </Field>
-                <Field label="Customer VAT number" hint="Required where applicable" error={errors.customer_vat_number}>
+                <Field label="Customer VAT Number" hint="Required where applicable" error={errors.customer_vat_number}>
                   <input className="af-input" value={fields.customer_vat_number || ""} readOnly={locked("customer_vat_number")} name="customer_vat_number" onChange={e => set("customer_vat_number", e.target.value.toUpperCase())} placeholder="GB 123 4567 89" />
                 </Field>
-                <Field label="Supplier legal name" error={errors.supplier_name}>
+                <Field label="Supplier Legal Name" error={errors.supplier_name}>
                   <input className="af-input" value={fields.supplier_name || ""} readOnly={locked("supplier_name")} name="supplier_name" onChange={e => set("supplier_name", e.target.value)} required={fields.payment_status !== "draft"} />
                 </Field>
-                <Field label="Supplier address" error={errors.supplier_address}>
-                  <textarea className="af-input" value={fields.supplier_address || ""} readOnly={locked("supplier_address")} name="supplier_address" onChange={e => set("supplier_address", e.target.value)} placeholder="Registered business address" required={fields.payment_status !== "draft"} />
+                <Field label="Supplier Address" error={errors.supplier_address}>
+                  <textarea className="af-input" value={fields.supplier_address || ""} readOnly={locked("supplier_address")} name="supplier_address" onChange={e => set("supplier_address", e.target.value)} placeholder="Registered Business Address" required={fields.payment_status !== "draft"} />
                 </Field>
-                <Field label="Supplier VAT number" error={errors.supplier_vat_number}>
+                <Field label="Supplier VAT Number" error={errors.supplier_vat_number}>
                   <input className="af-input" value={fields.supplier_vat_number || ""} readOnly={locked("supplier_vat_number")} name="supplier_vat_number" onChange={e => set("supplier_vat_number", e.target.value.toUpperCase())} placeholder="GB 123 4567 89" />
                 </Field>
-                <Field label="Service description" error={errors.service_description}>
+                <Field label="Service Description" error={errors.service_description}>
                   <textarea className="af-input" value={fields.service_description || ""} readOnly={locked("service_description")} name="service_description" onChange={e => set("service_description", e.target.value)} required={fields.payment_status !== "draft"} />
                 </Field>
-                <Field label="Supply / tax point date" error={errors.supply_date}>
+                <Field label="Supply / Tax Point Date" error={errors.supply_date}>
                   <input className="af-input" type="date" value={fields.supply_date || ""} readOnly={locked("supply_date")} name="supply_date" onChange={e => set("supply_date", e.target.value)} required={fields.payment_status !== "draft"} />
                 </Field>
-                <Field label="Customer PO reference" error={errors.purchase_order_ref}>
+                <Field label="Customer PO Reference" error={errors.purchase_order_ref}>
                   <input className="af-input" value={fields.purchase_order_ref || ""} name="purchase_order_ref" onChange={e => set("purchase_order_ref", e.target.value)} placeholder="Optional PO / booking reference" />
                 </Field>
-                <Field label="Net amount (£, excluding VAT)" error={errors.net_amount_gbp}>
+                <Field label="Net Amount (£, Excluding VAT)" error={errors.net_amount_gbp}>
                   <input className="af-input" type="number" min="0.01" step="0.01" value={lines.length ? netAmount : fields.net_amount_gbp} readOnly={lines.length > 0 || locked("net_amount_gbp")} name="net_amount_gbp" onChange={e => set("net_amount_gbp", e.target.value)} required />
                 </Field>
                 <Field label="VAT" error={errors.vat_treatment}>
                   <select className="af-select" value={fields.vat_treatment || ""} disabled={Boolean(sentAs)} name="vat_treatment" onChange={e => set("vat_treatment", e.target.value)}>
-                    {VAT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    {VAT_OPTIONS.map(option => <option key={option.value} value={option.value}>{asLabel(option.label)}</option>)}
                   </select>
                 </Field>
                 <Field label="VAT Amount">
                   <input className="af-input" value={`£${vatAmount.toFixed(2)}`} readOnly />
                 </Field>
-                <Field label="Total due">
+                <Field label="Total Due">
                   <input className="af-input" value={`£${grossAmount.toFixed(2)}`} readOnly />
                 </Field>
-                <Field label="Issued date" error={errors.issued_at}>
+                <Field label="Issued Date" error={errors.issued_at}>
                   <input className="af-input" type="date" value={fields.issued_at} readOnly={locked("issued_at")} name="issued_at" onChange={e => set("issued_at", e.target.value)} required />
                 </Field>
-                <Field label="Due date" error={errors.due_date}>
+                <Field label="Due Date" error={errors.due_date}>
                   <input className="af-input" type="date" value={fields.due_date} name="due_date" onChange={e => set("due_date", e.target.value)} required />
                 </Field>
-                <Field label="Payment status" error={errors.payment_status}>
+                <Field label="Payment Status" error={errors.payment_status}>
                   <select className="af-select" value={fields.payment_status} disabled={Boolean(sentAs)} name="payment_status" onChange={e => set("payment_status", e.target.value)}>
                     {sentAs ? <option value={fields.payment_status}>{sentAs.statusLabel}</option> : <>
                       <option value="draft">Draft</option>
                       <option value="sent">Sent</option>
-                      <option value="hold">On hold</option>
+                      <option value="hold">On Hold</option>
                     </>}
                   </select>
                 </Field>
@@ -384,14 +385,14 @@ export function InvoiceFormPage() {
                     </div>
                   ))}
                   {errors.lines && <p className="billing-modal-error" role="alert">{errors.lines}</p>}
-                  {!sentAs && <button className="header-action-button" type="button" onClick={() => set("lines", [...lines, { trip_id: null, description: "", net_amount_gbp: "" }])}>+ Add a charge</button>}
+                  {!sentAs && <button className="header-action-button" type="button" onClick={() => set("lines", [...lines, { trip_id: null, description: "", net_amount_gbp: "" }])}>+ Add a Charge</button>}
                 </div>
               )}
               <div className="af-grid-3">
-                <Field label="Payment terms" error={errors.payment_terms}>
+                <Field label="Payment Terms" error={errors.payment_terms}>
                   <input className="af-input" value={fields.payment_terms || ""} name="payment_terms" onChange={e => set("payment_terms", e.target.value)} />
                 </Field>
-                <Field label="Bank / remittance details" error={errors.bank_details}>
+                <Field label="Bank / Remittance Details" error={errors.bank_details}>
                   <textarea className="af-input" value={fields.bank_details || ""} readOnly={locked("bank_details")} name="bank_details" onChange={e => set("bank_details", e.target.value)} placeholder="Account name, sort code and account number" />
                 </Field>
               </div>
@@ -404,9 +405,9 @@ export function InvoiceFormPage() {
 
             {warnings.length > 0 && (
               <div className="billing-check" role="alert">
-                <strong>Please check before saving</strong>
+                <strong>Please Check Before Saving</strong>
                 <ul>{warnings.map(text => <li key={text}>{text}</li>)}</ul>
-                <button className="header-action-button" type="button" disabled={submitting} onClick={() => handleSubmit(null, true)}>It is right, save anyway</button>
+                <button className="header-action-button" type="button" disabled={submitting} onClick={() => handleSubmit(null, true)}>It Is Right, Save Anyway</button>
               </div>
             )}
 
@@ -415,7 +416,7 @@ export function InvoiceFormPage() {
                 Cancel
               </button>
               <button className="af-submit-btn" type="submit" disabled={submitting}>
-                {submitting ? "Saving..." : isEdit ? "Save invoice →" : "Create invoice →"}
+                {submitting ? "Saving..." : isEdit ? "Save Invoice →" : "Create Invoice →"}
               </button>
             </div>
           </form>

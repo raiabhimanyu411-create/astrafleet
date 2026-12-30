@@ -222,7 +222,7 @@ export function HomePage() {
           </div>
 
           <div className="ln-head">
-            <h2>{isLogin ? "Sign in" : "Request access"}</h2>
+            <h2>{isLogin ? "Sign In" : "Request Access"}</h2>
             <p>
               {isLogin
                 ? "Welcome back. Enter your details to continue."
@@ -234,13 +234,13 @@ export function HomePage() {
             {!isLogin && (
               <>
                 <div className="ln-field">
-                  <label htmlFor="lp-name">Full name</label>
+                  <label htmlFor="lp-name">Full Name</label>
                   <input
                     id="lp-name"
                     className="ln-input"
                     type="text"
                     autoComplete="name"
-                    placeholder="Your full name"
+                    placeholder="Your Full Name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
@@ -248,20 +248,20 @@ export function HomePage() {
                 </div>
 
                 <div className="ln-field">
-                  <label htmlFor="lp-dept">Work area</label>
+                  <label htmlFor="lp-dept">Work Area</label>
                   <select id="lp-dept" className="ln-input" value={department} onChange={(e) => setDepartment(e.target.value)} required>
                     <option value="finance">Finance</option>
-                    <option value="trips">Dispatch planning</option>
-                    <option value="jobs">Job management</option>
+                    <option value="trips">Dispatch Planning</option>
+                    <option value="jobs">Job Management</option>
                     <option value="billing">Billing</option>
-                    <option value="tracking">Live tracking</option>
-                    <option value="drivers">Driver management</option>
-                    <option value="vehicles">Vehicle management</option>
+                    <option value="tracking">Live Tracking</option>
+                    <option value="drivers">Driver Management</option>
+                    <option value="vehicles">Vehicle Management</option>
                   </select>
                 </div>
 
                 <div className="ln-field">
-                  <label htmlFor="lp-title">Job title</label>
+                  <label htmlFor="lp-title">Job Title</label>
                   <input
                     id="lp-title"
                     className="ln-input"
@@ -290,7 +290,7 @@ export function HomePage() {
             )}
 
             <div className="ln-field">
-              <label htmlFor="lp-email">Work email</label>
+              <label htmlFor="lp-email">Work Email</label>
               <input
                 id="lp-email"
                 className="ln-input"
@@ -331,17 +331,17 @@ export function HomePage() {
                   {showPass ? "Hide" : "Show"}
                 </button>
               </div>
-              {capsLock && <p className="ln-caps" id="lp-caps">Caps Lock is on</p>}
+              {capsLock && <p className="ln-caps" id="lp-caps">Caps Lock Is On</p>}
             </div>
 
             {isLogin && (
               <div className="ln-options">
                 <label className="ln-remember">
                   <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-                  <span>Keep me signed in</span>
+                  <span>Keep Me Signed In</span>
                 </label>
                 <button type="button" className="ln-link" aria-expanded={forgotOpen} aria-controls="lp-forgot" onClick={() => setForgotOpen((v) => !v)}>
-                  Forgot password?
+                  Forgot Password?
                 </button>
               </div>
             )}
@@ -367,16 +367,16 @@ export function HomePage() {
             <button type="submit" className="ln-submit" disabled={loading}>
               {loading && <span className="ln-spinner" aria-hidden="true" />}
               {loading
-                ? (isLogin ? "Signing in…" : "Submitting…")
-                : (isLogin ? "Sign in" : "Submit for approval")}
+                ? (isLogin ? "Signing In…" : "Submitting…")
+                : (isLogin ? "Sign In" : "Submit for Approval")}
             </button>
           </form>
 
           <p className="ln-access">
             {isLogin ? (
-              <>Need access? <button type="button" className="ln-link" onClick={() => switchMode("register")}>Request employee access</button></>
+              <>Need access? <button type="button" className="ln-link" onClick={() => switchMode("register")}>Request Employee Access</button></>
             ) : (
-              <>Already have a login? <button type="button" className="ln-link" onClick={() => switchMode("login")}>Sign in</button></>
+              <>Already have a login? <button type="button" className="ln-link" onClick={() => switchMode("login")}>Sign In</button></>
             )}
           </p>
         </div>

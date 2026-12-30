@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { statusLabel } from "../../components/StatusPill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -73,17 +74,17 @@ function ResourceChip({ kind, row, day, onDragStart, onDragEnd }) {
       }}
       onDragEnd={onDragEnd}
       aria-disabled={blocked || undefined}
-      title={blocked ? `Cannot be dispatched: ${hard.join(", ")}` : soft.length ? `Needs an override: ${soft.join(", ")}` : "Drag onto a job to assign"}
+      title={blocked ? `Cannot Be Dispatched: ${hard.join(", ")}` : soft.length ? `Needs an Override: ${soft.join(", ")}` : "Drag onto a job to assign"}
     >
       {!blocked && <span className="pb-grip" aria-hidden="true">⋮⋮</span>}
       <span className="pb-chip-text">
         <strong>{resourceName(kind, row)}</strong>
         <small>{resourceSub(kind, row)}</small>
-        {blocked && <small className="pb-chip-reason danger">Cannot dispatch: {hard.join(", ")}</small>}
-        {!blocked && soft.length > 0 && <small className="pb-chip-reason warning">Needs override: {soft.join(", ")}</small>}
+        {blocked && <small className="pb-chip-reason danger">Cannot Dispatch: {hard.map(text => asLabel(text)).join(", ")}</small>}
+        {!blocked && soft.length > 0 && <small className="pb-chip-reason warning">Needs Override: {soft.map(text => asLabel(text)).join(", ")}</small>}
         {bookings.map((booked) => (
           <small className="pb-chip-booking" key={booked.jobId}>
-            {booked.status === "planned" ? "Booked" : "On the road"} {timeOf(booked.start)}–{timeOf(booked.end)} · {booked.code}
+            {booked.status === "planned" ? "Booked" : "On the Road"} {timeOf(booked.start)}–{timeOf(booked.end)} · {booked.code}
           </small>
         ))}
       </span>
@@ -97,7 +98,7 @@ function Slot({ kind, job }) {
   return (
     <span className={`pb-slot${assigned ? " is-filled" : ""}`}>
       <small>{KIND_LABEL[kind]}</small>
-      <span>{assigned ? name : kind === "trailer" ? "No trailer" : `Needs ${KIND_LABEL[kind].toLowerCase()}`}</span>
+      <span>{assigned ? name : kind === "trailer" ? "No Trailer" : `Needs ${KIND_LABEL[kind].toLowerCase()}`}</span>
     </span>
   );
 }
@@ -144,7 +145,7 @@ function JobCard({ job, day, dragging, locked, onDropResource, onAssign, busy })
           <Link to={`/admin/jobs/${job.id}`} className="pb-job-code">{job.code}</Link>
           <span className="pb-job-customer">{job.customer}</span>
           {job.priority === "critical" && <span className="pb-tag danger">Critical</span>}
-          {locked && <span className="pb-tag">{job.status === "active" ? "On the road" : "Loading"}</span>}
+          {locked && <span className="pb-tag">{job.status === "active" ? "On the Road" : "Loading"}</span>}
         </div>
         <p className="pb-job-route">{shortPlace(job.pickupAddress)} → {shortPlace(job.dropAddress)}{job.distanceMiles ? ` · ${job.distanceMiles} mi` : ""}</p>
         <div className="pb-slots">
@@ -152,8 +153,8 @@ function JobCard({ job, day, dragging, locked, onDropResource, onAssign, busy })
           <Slot kind="vehicle" job={job} />
           <Slot kind="trailer" job={job} />
         </div>
-        {problems.length > 0 && <p className="pb-job-problem">{problems.join(" · ")}</p>}
-        {clash && <p className="pb-job-clash">Booked then: {describeBooking(clash)}</p>}
+        {problems.length > 0 && <p className="pb-job-problem">{problems.map(text => asLabel(text)).join(" · ")}</p>}
+        {clash && <p className="pb-job-clash">Booked Then: {describeBooking(clash)}</p>}
       </div>
       {!locked && (
         <button className="pb-btn" type="button" onClick={() => onAssign(job)} disabled={busy}>
@@ -254,9 +255,9 @@ export function PlanningBoardPage() {
   async function assign(job, payload, label) {
     const collectionPassed = job.departureRaw && job.departureRaw < ukNow();
     if (payload.driver_id && collectionPassed && !(await confirmDialog({
-      title: `Collection time for ${job.code} has passed`,
+      title: `Collection Time for ${job.code} Has Passed`,
       message: `It was planned for ${timeOf(job.departureRaw)} on ${dayKey(job.departureRaw).split("-").reverse().join("/")}. Assign anyway? You may want to agree a new time with the customer first.`,
-      confirmLabel: "Assign anyway"
+      confirmLabel: "Assign Anyway"
     }))) return;
     setBusyId(job.id);
     try {
@@ -288,7 +289,7 @@ export function PlanningBoardPage() {
         label: `${resourceName(kind, row)}${hard.length ? ` — cannot dispatch: ${hard.join(", ")}` : clash ? ` — booked ${describeBooking(clash)}` : soft.length ? ` — needs override: ${soft.join(", ")}` : ""}`
       };
     };
-    const keep = (kind, name) => ({ value: "", label: name ? `Keep ${name}` : `No ${KIND_LABEL[kind].toLowerCase()} yet` });
+    const keep = (kind, name) => ({ value: "", label: name ? `Keep ${name}` : `No ${KIND_LABEL[kind].toLowerCase()} Yet` });
     const values = await formDialog({
       title: `Assign ${job.code}`,
       message: `${job.customer} · collects ${timeOf(job.departureRaw)} · ${shortPlace(job.pickupAddress)} → ${shortPlace(job.dropAddress)}`,
@@ -315,11 +316,11 @@ export function PlanningBoardPage() {
   const counts = { needs: groups.needs.length, ready: groups.ready.length, moving: groups.moving.length };
 
   return (
-    <AdminWorkspaceLayout title="Planning board" description="" highlights={[]} hideHeaderIntro className="planning-board-shell">
+    <AdminWorkspaceLayout title="Planning Board" description="" highlights={[]} hideHeaderIntro className="planning-board-shell">
       <div className="pb-page">
         <header className="pb-head">
           <div>
-            <h1>Planning board</h1>
+            <h1>Planning Board</h1>
             <p>
               {loading ? "Loading…" : `${counts.needs} need assigning · ${counts.ready} ready · ${counts.moving} on the road`}
               <span className="pb-hint"> · Drag a truck, driver or trailer onto a job, or use Assign.</span>
@@ -342,15 +343,15 @@ export function PlanningBoardPage() {
 
         {!guideHidden && (
           <ol className="pb-guide" aria-label="How the planning board works">
-            <li><b>1</b><span><strong>Pick the day</strong> you are planning.</span></li>
+            <li><b>1</b><span><strong>Pick the Day</strong> you are planning.</span></li>
             <li><b>2</b><span><strong>Look at "Needs assigning".</strong> These jobs are missing a driver or a truck.</span></li>
             <li><b>3</b><span><strong>Drag</strong> a truck, driver or trailer from the right onto the job, or press <strong>Assign</strong> on the job.</span></li>
             <li className="pb-guide-note">Grey ones cannot be used (MOT, insurance or tax expired, or off road). Booked ones show when they are busy.</li>
-            <li className="pb-guide-close-item"><button className="pb-guide-close" type="button" onClick={hideGuide} aria-label="Hide these tips">Got it</button></li>
+            <li className="pb-guide-close-item"><button className="pb-guide-close" type="button" onClick={hideGuide} aria-label="Hide these tips">Got It</button></li>
           </ol>
         )}
 
-        {error && <div className="pb-error" role="alert">{error} <button className="pb-btn" type="button" onClick={load}>Try again</button></div>}
+        {error && <div className="pb-error" role="alert">{error} <button className="pb-btn" type="button" onClick={load}>Try Again</button></div>}
 
         <div className="pb-layout">
           <section className="pb-jobs" aria-label={`Jobs for ${describeDay(day, today)}`}>
@@ -364,11 +365,11 @@ export function PlanningBoardPage() {
                       Go to next day with jobs ({dayLabel.format(new Date(`${nextBusyDay}T12:00:00Z`))})
                     </button>
                   )}
-                  <Link className="pb-btn" to="/admin/jobs/new">New job</Link>
+                  <Link className="pb-btn" to="/admin/jobs/new">New Job</Link>
                 </div>
               </div>
             ) : (<>
-            <h2 className="pb-section">Needs assigning <span className="pb-count">{counts.needs}</span></h2>
+            <h2 className="pb-section">Needs Assigning <span className="pb-count">{counts.needs}</span></h2>
             {groups.needs.length ? (
               <ul className="pb-list">
                 {groups.needs.map((job) => (
@@ -377,21 +378,21 @@ export function PlanningBoardPage() {
               </ul>
             ) : <p className="pb-empty">{loading ? "Loading…" : "Every job on this day has a driver and a truck."}</p>}
 
-            <h2 className="pb-section">Ready to go <span className="pb-count">{counts.ready}</span></h2>
+            <h2 className="pb-section">Ready to Go <span className="pb-count">{counts.ready}</span></h2>
             {groups.ready.length ? (
               <ul className="pb-list">{groups.ready.map((job) => <JobCard key={job.id} job={job} busy={busyId === job.id} {...cardProps} />)}</ul>
             ) : <p className="pb-empty">No fully assigned jobs yet.</p>}
 
             {groups.moving.length > 0 && (
               <>
-                <h2 className="pb-section">Loading or on the road <span className="pb-count">{counts.moving}</span></h2>
+                <h2 className="pb-section">Loading or on the Road <span className="pb-count">{counts.moving}</span></h2>
                 <ul className="pb-list">{groups.moving.map((job) => <JobCard key={job.id} job={job} locked {...cardProps} />)}</ul>
               </>
             )}
 
             {groups.done.length > 0 && (
               <button className="pb-done-toggle" type="button" aria-expanded={showDone} onClick={() => setShowDone((value) => !value)}>
-                {showDone ? "Hide" : "Show"} {groups.done.length} finished job{groups.done.length === 1 ? "" : "s"}
+                {showDone ? "Hide" : "Show"} {groups.done.length} Finished Job{groups.done.length === 1 ? "" : "s"}
               </button>
             )}
             {showDone && <ul className="pb-list is-done">{groups.done.map((job) => <JobCard key={job.id} job={job} locked {...cardProps} />)}</ul>}
@@ -401,7 +402,7 @@ export function PlanningBoardPage() {
           <aside className="pb-rail" aria-label="Trucks, drivers and trailers">
             <div className="pb-tabs" role="group" aria-label="Show">
               {[["all", "All"], ["vehicle", "Trucks"], ["driver", "Drivers"], ["trailer", "Trailers"]].map(([key, label]) => (
-                <button key={key} type="button" className={`pb-tab${railKind === key ? " is-active" : ""}`} aria-pressed={railKind === key} onClick={() => setRailKind(key)}>{label}</button>
+                <button key={key} type="button" className={`pb-tab${railKind === key ? " is-active" : ""}`} aria-pressed={railKind === key} onClick={() => setRailKind(key)}>{asLabel(label)}</button>
               ))}
             </div>
             <input className="pb-filter" type="search" placeholder="Search by name or registration" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Search trucks, drivers and trailers" />
@@ -409,7 +410,7 @@ export function PlanningBoardPage() {
               .filter(([kind]) => railKind === "all" || railKind === kind)
               .map(([kind, title, rows, all]) => (
               <section className="pb-rail-group" key={kind}>
-                <h2 className="pb-section">{title} <span className="pb-count" title="Free and dispatchable on this day">{rows.filter((row) => !(row.dispatch_hard_blockers || []).length && !bookedOnDay(row)).length} free</span></h2>
+                <h2 className="pb-section">{asLabel(title, 14)} <span className="pb-count" title="Free and dispatchable on this day">{rows.filter((row) => !(row.dispatch_hard_blockers || []).length && !bookedOnDay(row)).length} Free</span></h2>
                 {rows.length ? (
                   <ul className="pb-chips">
                     {[...rows]
@@ -421,7 +422,7 @@ export function PlanningBoardPage() {
                 ) : (
                   <p className="pb-empty">
                     {loading ? "Loading…" : filter.trim() && all.length
-                      ? <>No {title.toLowerCase()} match “{filter.trim()}”. <button className="pb-link" type="button" onClick={() => setFilter("")}>Clear search</button></>
+                      ? <>No {title.toLowerCase()} match “{filter.trim()}”. <button className="pb-link" type="button" onClick={() => setFilter("")}>Clear Search</button></>
                       : `No ${title.toLowerCase()} added yet.`}
                   </p>
                 )}

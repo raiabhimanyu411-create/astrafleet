@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getCustomerById } from "../../../api/customerApi";
@@ -5,11 +6,14 @@ import { StateNotice } from "../../../components/StateNotice";
 import { StatusPill, statusLabel } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 
+// Fixed words from the server, not text somebody typed.
+const FIXED_VALUES = new Set(["No postcode given", "No driver assigned", "No vehicle assigned", "No trailer assigned", "No limit", "Custom route"]);
+
 function DetailField({ label, value }) {
   return (
     <div className="fl-field">
-      <span className="fl-field-label">{label}</span>
-      <strong className="fl-field-value">{value || "—"}</strong>
+      <span className="fl-field-label">{asLabel(label)}</span>
+      <strong className="fl-field-value">{FIXED_VALUES.has(value) ? asLabel(value) : value || "—"}</strong>
     </div>
   );
 }
@@ -32,15 +36,15 @@ export function CustomerDetailPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Customer accounts"
-      title={data?.companyName || "Customer detail"}
+      badge="Customer Accounts"
+      title={data?.companyName || "Customer Detail"}
       description="Full customer profile, jobs and invoices."
       highlights={[]}
     >
       <div className="af-page">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/customers")}>
-            ← Back to customers
+            ← Back to Customers
           </button>
           {data && (
             <button
@@ -48,7 +52,7 @@ export function CustomerDetailPage() {
               type="button"
               onClick={() => navigate(`/admin/customers/${id}/edit`)}
             >
-              Edit customer
+              Edit Customer
             </button>
           )}
         </div>
@@ -61,37 +65,37 @@ export function CustomerDetailPage() {
             <div className="af-section" style={{ marginBottom: 16 }}>
               <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginBottom: 16 }}>
                 <div>
-                  <p className="af-section-title" style={{ margin: 0 }}>Company profile</p>
+                  <p className="af-section-title" style={{ margin: 0 }}>Company Profile</p>
                   <h2 style={{ margin: "6px 0 4px", fontSize: "1.3rem" }}>{data.companyName}</h2>
-                  <span style={{ fontSize: "0.8rem", color: "#5F6B7A" }}>Customer since {data.since}</span>
+                  <span style={{ fontSize: "0.8rem", color: "#5F6B7A" }}>Customer Since {data.since}</span>
                 </div>
                 <StatusPill tone={data.tone}>{statusLabel(data.status)}</StatusPill>
               </div>
               <div className="detail-grid">
-                <DetailField label="Contact name"    value={data.contactName} />
+                <DetailField label="Contact Name"    value={data.contactName} />
                 <DetailField label="Email"           value={data.email} />
                 <DetailField label="Phone"           value={data.phone} />
                 <DetailField label="Postcode"        value={data.postcode} />
                 <DetailField label="VAT Number"      value={data.vatNumber} />
-                <DetailField label="Tax details"     value={data.taxDetails} />
-                <DetailField label="Payment terms"   value={`Net ${data.paymentTermsDays} days`} />
-                {data.showMoney && <DetailField label="Credit limit" value={data.creditLimitGbp != null ? `£${Number(data.creditLimitGbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "No limit"} />}
+                <DetailField label="Tax Details"     value={data.taxDetails} />
+                <DetailField label="Payment Terms"   value={`Net ${data.paymentTermsDays} days`} />
+                {data.showMoney && <DetailField label="Credit Limit" value={data.creditLimitGbp != null ? `£${Number(data.creditLimitGbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "No limit"} />}
                 {data.showMoney && <DetailField label="Outstanding" value={`${data.outstanding}${data.overdue ? ` (${data.overdue} overdue)` : ""}${data.overLimit ? " · over the credit limit" : ""}`} />}
                 <div className="detail-wide">
                   <DetailField label="Address" value={data.address} />
                 </div>
                 <div className="detail-wide">
-                  <DetailField label="Billing address" value={data.billingAddress || "Same as address"} />
+                  <DetailField label="Billing Address" value={data.billingAddress || "Same as Address"} />
                 </div>
                 <div className="detail-wide">
-                  <DetailField label="Saved pickup addresses" value={data.savedPickupAddresses || "—"} />
+                  <DetailField label="Saved Pickup Addresses" value={data.savedPickupAddresses || "—"} />
                 </div>
                 <div className="detail-wide">
-                  <DetailField label="Saved drop addresses" value={data.savedDropAddresses || "—"} />
+                  <DetailField label="Saved Drop Addresses" value={data.savedDropAddresses || "—"} />
                 </div>
                 {data.showMoney && (
                   <div className="detail-wide">
-                    <DetailField label="Rate contract" value={data.rateContract || "—"} />
+                    <DetailField label="Rate Contract" value={data.rateContract || "—"} />
                   </div>
                 )}
               </div>
@@ -101,8 +105,8 @@ export function CustomerDetailPage() {
             <div className="content-card" style={{ marginBottom: 16 }}>
               <div className="section-head">
                 <div>
-                  <span className="card-label">Job history</span>
-                  <h2>Jobs linked to this customer</h2>
+                  <span className="card-label">Job History</span>
+                  <h2>Jobs Linked to This Customer</h2>
                 </div>
                 <StatusPill tone="neutral">{countText(data.trips.length, data.totalJobs, "job")}</StatusPill>
               </div>
@@ -140,8 +144,8 @@ export function CustomerDetailPage() {
             {data.showMoney && <div className="content-card">
               <div className="section-head">
                 <div>
-                  <span className="card-label">Invoice history</span>
-                  <h2>Invoices raised for this customer</h2>
+                  <span className="card-label">Invoice History</span>
+                  <h2>Invoices Raised for This Customer</h2>
                 </div>
                 <StatusPill tone="neutral">{countText(data.invoices.length, data.totalInvoices, "invoice")}</StatusPill>
               </div>

@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { deleteCustomer, getCustomers, removeCustomer, updateCustomerInline } from "../../../api/customerApi";
@@ -37,7 +38,7 @@ function PanelField({ customer, field, label, value, wide, rows, problem, saveOn
   const Box = rows ? "textarea" : "input";
   return (
     <label className={`cu-field${wide ? " wide" : ""}`}>
-      <span>{label}</span>
+      <span>{asLabel(label)}</span>
       <Box key={String(value)} className={`cu-input${problem ? " invalid" : ""}`} name={field} rows={rows} defaultValue={value} aria-invalid={Boolean(problem)} onBlur={saveOnBlur(customer, field, value)} {...input} />
       {problem && <em className="cu-field-error" role="alert">Not saved. {problem}</em>}
     </label>
@@ -78,12 +79,12 @@ function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, 
             {showMoney && (
               <>
                 <div><dt>Invoices</dt><dd>{c.totalInvoices}</dd></div>
-                <div><dt>Total billed</dt><dd>{c.billedAmount}</dd></div>
+                <div><dt>Total Billed</dt><dd>{c.billedAmount}</dd></div>
                 <div><dt>Outstanding</dt><dd className={c.outstandingValue > 0 ? "warning" : ""}>{c.outstandingAmount}</dd></div>
                 <div><dt>Overdue</dt><dd className={c.overdueValue > 0 ? "danger" : ""}>{c.overdueAmount}</dd></div>
               </>
             )}
-            <div><dt>Last activity</dt><dd>{c.lastActivity}</dd></div>
+            <div><dt>Last Activity</dt><dd>{c.lastActivity}</dd></div>
           </dl>
           {c.overLimit && <p className="cu-note">Over the credit limit{showMoney ? ` of ${c.creditLimit}` : ""}. Jobs can still be booked.</p>}
           {c.status !== "active" && <p className="cu-note">No new jobs can be booked while this account is {c.status}.</p>}
@@ -91,8 +92,8 @@ function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, 
 
           <section className="cu-section">
             <div className="cu-section-head">
-              <h3>Contact and company</h3>
-              <span className="cu-save-state" aria-live="polite">{saving ? "Saving…" : unsaved ? "Not everything is saved" : "Changes save automatically"}</span>
+              <h3>Contact and Company</h3>
+              <span className="cu-save-state" aria-live="polite">{saving ? "Saving…" : unsaved ? "Not Everything Is Saved" : "Changes Save Automatically"}</span>
             </div>
             <div className="cu-fields">
               {box("companyName", "Company name", c.companyName || "", { wide: true })}
@@ -101,7 +102,7 @@ function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, 
               {box("email", "Email", blank(c.email), { type: "email" })}
               {box("postcode", "Postcode", blank(c.postcode))}
               <label className="cu-field">
-                <span>Account status</span>
+                <span>Account Status</span>
                 <select className="cu-input" value={c.status || "active"} disabled={savingCell === `${c.id}-status`} onChange={e => updateCell(c, "status", e.target.value)}>
                   <option value="active">Active</option>
                   <option value="suspended">Suspended</option>
@@ -113,10 +114,10 @@ function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, 
           </section>
 
           <section className="cu-section">
-            <h3>Billing and terms</h3>
+            <h3>Billing and Terms</h3>
             <div className="cu-fields">
               {box("paymentTermsDays", "Payment terms (days)", c.paymentTermsDays || 30, { type: "number", min: 1, max: 365 })}
-              {showMoney && box("creditLimitGbp", "Credit limit (£)", c.creditLimitRaw ?? "", { type: "number", min: 0, step: "0.01", placeholder: "No limit" })}
+              {showMoney && box("creditLimitGbp", "Credit limit (£)", c.creditLimitRaw ?? "", { type: "number", min: 0, step: "0.01", placeholder: "No Limit" })}
               {box("vatNumber", "VAT number", blank(c.vatNumber))}
               {box("taxDetails", "Tax / reference", blank(c.taxDetails))}
               {box("billingAddress", "Billing address", blank(c.billingAddress), { wide: true, rows: 2, placeholder: "Same as company address" })}
@@ -124,7 +125,7 @@ function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, 
           </section>
 
           <section className="cu-section">
-            <h3>{showMoney ? "Saved locations and rates" : "Saved locations"}</h3>
+            <h3>{showMoney ? "Saved Locations and Rates" : "Saved Locations"}</h3>
             <div className="cu-fields">
               {box("savedPickupAddresses", "Saved pickup notes", blank(c.savedPickupAddresses), { wide: true, rows: 2 })}
               {box("savedDropAddresses", "Saved drop notes", blank(c.savedDropAddresses), { wide: true, rows: 2 })}
@@ -134,15 +135,15 @@ function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, 
         </div>
 
         <footer className="cu-panel-foot">
-          <button className="cu-btn primary" type="button" onClick={() => navigate(`/admin/customers/${c.id}`)}>Open full account</button>
-          <button className="cu-btn" type="button" onClick={() => navigate(`/admin/customers/${c.id}/edit`)}>Edit page</button>
+          <button className="cu-btn primary" type="button" onClick={() => navigate(`/admin/customers/${c.id}`)}>Open Full Account</button>
+          <button className="cu-btn" type="button" onClick={() => navigate(`/admin/customers/${c.id}/edit`)}>Edit Page</button>
           {c.status !== "closed" && (
             <button className="cu-btn danger" disabled={savingCell === `${c.id}-close`} type="button" onClick={() => closeAccount(c)}>
-              Close account
+              Close Account
             </button>
           )}
           <button className="cu-btn danger" disabled={savingCell === `${c.id}-delete`} type="button" onClick={() => removeAccount(c)}>
-            Delete customer
+            Delete Customer
           </button>
         </footer>
       </aside>
@@ -198,9 +199,9 @@ export function CustomersListPage() {
   }), [allCustomers]);
 
   const summaryCards = [
-    { key: "all", label: "All customers", value: allCustomers.length, tone: "neutral", active: !status && !risk, apply: () => { setStatus(""); setRisk(""); } },
+    { key: "all", label: "All Customers", value: allCustomers.length, tone: "neutral", active: !status && !risk, apply: () => { setStatus(""); setRisk(""); } },
     { key: "active", label: "Active", value: counts.active, tone: "success", active: status === "active" && !risk, apply: () => { setStatus("active"); setRisk(""); } },
-    { key: "outstanding", label: "With balance due", value: counts.outstanding, tone: counts.outstanding ? "warning" : "neutral", active: risk === "outstanding" && !status, apply: () => { setStatus(""); setRisk("outstanding"); } },
+    { key: "outstanding", label: "With Balance Due", value: counts.outstanding, tone: counts.outstanding ? "warning" : "neutral", active: risk === "outstanding" && !status, apply: () => { setStatus(""); setRisk("outstanding"); } },
     { key: "overdue", label: "Overdue", value: counts.overdue, tone: counts.overdue ? "danger" : "neutral", active: risk === "overdue" && !status, apply: () => { setStatus(""); setRisk("overdue"); } }
   ].filter(card => showMoney || !["outstanding", "overdue"].includes(card.key));
 
@@ -246,7 +247,7 @@ export function CustomersListPage() {
   }
 
   async function closeAccount(customer) {
-    if (!(await confirmDialog({ title: `Close ${customer.companyName}'s account?`, message: "They will no longer appear when booking new jobs. Their past jobs and invoices are kept.", confirmLabel: "Close account", tone: "danger" }))) return;
+    if (!(await confirmDialog({ title: `Close ${customer.companyName}'S Account?`, message: "They will no longer appear when booking new jobs. Their past jobs and invoices are kept.", confirmLabel: "Close Account", tone: "danger" }))) return;
     setProblems({});
     setSavingCell(`${customer.id}-close`);
     try {
@@ -264,10 +265,10 @@ export function CustomersListPage() {
     const reason = await promptDialog({
       title: `Delete ${customer.companyName}?`,
       message: "Only a customer added by mistake, with no jobs or invoices, can be deleted. A customer you have worked with should be closed instead. The deleted record is kept in the activity report.",
-      label: "Reason for deleting",
+      label: "Reason for Deleting",
       minLength: 5,
       placeholder: "E.g. Added twice by mistake",
-      confirmLabel: "Delete customer",
+      confirmLabel: "Delete Customer",
       tone: "danger"
     });
     if (!reason) return;
@@ -280,7 +281,7 @@ export function CustomersListPage() {
     } catch (err) {
       const body = err?.response?.data;
       if (body?.code === "CUSTOMER_HAS_HISTORY" && customer.status !== "closed") {
-        if (await confirmDialog({ title: `${customer.companyName} cannot be deleted`, message: `${body.message}`, confirmLabel: "Close account" })) {
+        if (await confirmDialog({ title: `${customer.companyName} Cannot Be Deleted`, message: `${body.message}`, confirmLabel: "Close Account" })) {
           await deleteCustomer(customer.id).then(load).catch(closeErr => setProblems({ account: apiErrorMessage(closeErr, "Customer could not be closed.") }));
         }
       } else {
@@ -311,7 +312,7 @@ export function CustomersListPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Customer accounts"
+      badge="Customer Accounts"
       title="Customers"
       highlights={[]}
       hideHeaderIntro
@@ -327,7 +328,7 @@ export function CustomersListPage() {
               aria-pressed={card.active}
               onClick={card.apply}
             >
-              <span>{card.label}</span>
+              <span>{asLabel(card.label)}</span>
               <strong>{card.value}</strong>
             </button>
           ))}
@@ -337,7 +338,7 @@ export function CustomersListPage() {
           <button className="cu-btn subtle" type="button" onClick={exportCustomers}>Export</button>
           <button className="cu-btn primary" type="button" onClick={() => navigate("/admin/customers/new")}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-            Add customer
+            Add Customer
           </button>
         </div>
       </div>
@@ -356,18 +357,18 @@ export function CustomersListPage() {
             />
           </label>
           <select className="cu-input" aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}>
-            <option value="">All statuses</option>
+            <option value="">All Statuses</option>
             <option value="active">Active</option>
             <option value="suspended">Suspended</option>
             <option value="closed">Closed</option>
           </select>
           <select className="cu-input" aria-label="Account state" value={risk} onChange={e => setRisk(e.target.value)}>
-            <option value="">{showMoney ? "All balances" : "All customers"}</option>
-            {showMoney && <option value="outstanding">Balance due</option>}
+            <option value="">{showMoney ? "All Balances" : "All Customers"}</option>
+            {showMoney && <option value="outstanding">Balance Due</option>}
             {showMoney && <option value="overdue">Overdue</option>}
-            <option value="inactive">No jobs booked</option>
+            <option value="inactive">No Jobs Booked</option>
           </select>
-          <button className="cu-btn subtle" disabled={!hasFilters} type="button" onClick={clearFilters}>Clear filters</button>
+          <button className="cu-btn subtle" disabled={!hasFilters} type="button" onClick={clearFilters}>Clear Filters</button>
           <span className="cu-count">{customers.length} of {allCustomers.length}</span>
         </div>
 
@@ -381,7 +382,7 @@ export function CustomersListPage() {
                 <th className="num">Jobs</th>
                 {showMoney && <th className="num">Billed</th>}
                 {showMoney && <th className="num">Outstanding</th>}
-                <th>Last activity</th>
+                <th>Last Activity</th>
                 <th>Status</th>
                 <th aria-label="Open" />
               </tr>
@@ -399,7 +400,7 @@ export function CustomersListPage() {
                       <span className="cu-avatar" aria-hidden="true">{getCompanyInitials(c.companyName)}</span>
                       <div>
                         <strong>{c.companyName}</strong>
-                        <small>{[blank(c.contactName), blank(c.email)].filter(Boolean).join(" · ") || "No contact"}</small>
+                        <small>{[blank(c.contactName), blank(c.email)].filter(Boolean).join(" · ") || "No Contact"}</small>
                       </div>
                     </div>
                   </td>
@@ -410,8 +411,8 @@ export function CustomersListPage() {
                   {showMoney && (
                     <td className="num">
                       <span className={c.overdueValue > 0 ? "danger" : c.outstandingValue > 0 ? "warning" : "cu-muted"}>{c.outstandingAmount}</span>
-                      {c.overdueValue > 0 && <small className="danger">{c.overdueAmount} overdue</small>}
-                      {c.overLimit && <small className="warning">Over credit limit</small>}
+                      {c.overdueValue > 0 && <small className="danger">{c.overdueAmount} Overdue</small>}
+                      {c.overLimit && <small className="warning">Over Credit Limit</small>}
                     </td>
                   )}
                   <td className="nowrap">{c.lastActivity}</td>
@@ -424,8 +425,8 @@ export function CustomersListPage() {
                   <td colSpan={showMoney ? 9 : 7}>
                     {hasFilters ? "No customers match these filters." : "No customers yet."}
                     {hasFilters
-                      ? <button className="cu-link-btn" type="button" onClick={clearFilters}>Clear filters</button>
-                      : <button className="cu-link-btn" type="button" onClick={() => navigate("/admin/customers/new")}>Add your first customer</button>}
+                      ? <button className="cu-link-btn" type="button" onClick={clearFilters}>Clear Filters</button>
+                      : <button className="cu-link-btn" type="button" onClick={() => navigate("/admin/customers/new")}>Add Your First Customer</button>}
                   </td>
                 </tr>
               )}

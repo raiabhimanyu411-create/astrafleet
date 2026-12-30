@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { deleteInvoice, getInvoiceById, recordInvoicePayment, removeInvoiceCredit, removeInvoicePayment, updateInvoiceStatus } from "../../../api/adminApi";
@@ -13,7 +14,7 @@ import { apiErrorMessage } from "../../../utils/apiError";
 function DetailBlock({ label, value }) {
   return (
     <div>
-      <span>{label}</span>
+      <span>{asLabel(label)}</span>
       <strong>{value || "—"}</strong>
     </div>
   );
@@ -147,23 +148,23 @@ export function InvoiceDetailPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Invoicing & billing"
-      title={invoice ? invoice.invoiceNo : "Invoice detail"}
+      badge="Invoicing & Billing"
+      title={invoice ? invoice.invoiceNo : "Invoice Detail"}
       description={invoice ? `${invoice.clientName} · ${invoice.amountFormatted}` : "Invoice detail with trip, POD, and payment tracking."}
       highlights={[]}
     >
       <div className="af-page">
         <div className="af-back-row af-back-row--actions">
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/billing")}>
-            ← Back to billing
+            ← Back to Billing
           </button>
           {invoice && (
             <div className="af-head-actions">
-              {!invoice.locked && <button className="header-action-button danger" type="button" onClick={() => setShowDeleteModal(true)}>Delete draft</button>}
-              {invoice.locked && invoice.balanceValue > 0 && <button className="header-action-button" type="button" onClick={() => setModal("credit")}>Credit note</button>}
-              <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/${id}/edit`)}>{invoice.locked ? "Edit PO, due date, notes" : "Edit invoice"}</button>
-              <button className={invoice.paymentStatus === "draft" ? "header-action-button" : "af-submit-btn"} type="button" onClick={() => print()}>Print / save PDF</button>
-              {invoice.paymentStatus === "draft" && <button className="af-submit-btn" type="button" onClick={() => setModal("sent")}>Mark as sent</button>}
+              {!invoice.locked && <button className="header-action-button danger" type="button" onClick={() => setShowDeleteModal(true)}>Delete Draft</button>}
+              {invoice.locked && invoice.balanceValue > 0 && <button className="header-action-button" type="button" onClick={() => setModal("credit")}>Credit Note</button>}
+              <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/${id}/edit`)}>{invoice.locked ? "Edit PO, Due Date, Notes" : "Edit Invoice"}</button>
+              <button className={invoice.paymentStatus === "draft" ? "header-action-button" : "af-submit-btn"} type="button" onClick={() => print()}>Print / Save PDF</button>
+              {invoice.paymentStatus === "draft" && <button className="af-submit-btn" type="button" onClick={() => setModal("sent")}>Mark as Sent</button>}
             </div>
           )}
         </div>
@@ -171,14 +172,14 @@ export function InvoiceDetailPage() {
         {loading && (
           <div className="state-card">
             <span className="state-dot loading" />
-            <div><strong>Loading...</strong><p>Loading invoice details</p></div>
+            <div><strong>Loading...</strong><p>Loading Invoice Details</p></div>
           </div>
         )}
 
         {error && (
           <div className="state-card error">
             <span className="state-dot error" />
-            <div><strong>Load error</strong><p>{error}</p></div>
+            <div><strong>Load Error</strong><p>{error}</p></div>
           </div>
         )}
 
@@ -201,16 +202,16 @@ export function InvoiceDetailPage() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
                 {invoice.paymentStatus === "hold" && (
                   <button className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleStatus("release")}>
-                    Release hold
+                    Release Hold
                   </button>
                 )}
                 {!["hold", "paid"].includes(invoice.paymentStatus) && (
                   <button className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleStatus("hold")}>
-                    Place on hold
+                    Place on Hold
                   </button>
                 )}
                 {invoice.tripId && <button className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={handlePodToggle}>
-                  {invoice.podVerified ? "Mark POD pending" : "Verify POD"}
+                  {invoice.podVerified ? "Mark POD Pending" : "Verify POD"}
                 </button>}
               </div>
               {message && <p className="billing-done" role="status">{message}</p>}
@@ -218,7 +219,7 @@ export function InvoiceDetailPage() {
               {actionError && (
                 <div className="state-card error" style={{ marginTop: 12 }}>
                   <span className="state-dot error" />
-                  <div><strong>Action error</strong><p>{actionError}</p></div>
+                  <div><strong>Action Error</strong><p>{actionError}</p></div>
                 </div>
               )}
             </div>
@@ -228,7 +229,7 @@ export function InvoiceDetailPage() {
                 <div className="section-head">
                   <div>
                     <span className="card-label">Billing</span>
-                    <h2>Customer and payment</h2>
+                    <h2>Customer and Payment</h2>
                   </div>
                 </div>
                 <div className="detail-grid">
@@ -237,14 +238,14 @@ export function InvoiceDetailPage() {
                   <DetailBlock label="Net" value={invoice.netAmountFormatted} />
                   <DetailBlock label={invoice.vatLabel || `VAT (${invoice.vatRate}%)`} value={invoice.vatAmountFormatted} />
                   <DetailBlock label="Paid" value={invoice.paidAmountFormatted} />
-                  {invoice.creditedValue > 0 && <DetailBlock label="Credit notes" value={invoice.creditedAmountFormatted} />}
-                  <DetailBlock label="Still owed" value={invoice.balanceFormatted} />
+                  {invoice.creditedValue > 0 && <DetailBlock label="Credit Notes" value={invoice.creditedAmountFormatted} />}
+                  <DetailBlock label="Still Owed" value={invoice.balanceFormatted} />
                   <DetailBlock label="Currency" value={invoice.currency} />
                   <DetailBlock label="Issued" value={invoice.issuedAt} />
                   <DetailBlock label="Due" value={invoice.dueDate} />
-                  <DetailBlock label="Supply / tax point" value={invoice.supplyDate} />
+                  <DetailBlock label="Supply / Tax Point" value={invoice.supplyDate} />
                   <DetailBlock label="PO Reference" value={invoice.purchaseOrderRef} />
-                  <div className="detail-wide"><DetailBlock label="Customer address" value={invoice.customerAddress} /></div>
+                  <div className="detail-wide"><DetailBlock label="Customer Address" value={invoice.customerAddress} /></div>
                   <DetailBlock label="Customer VAT no." value={invoice.customerVatNumber} />
                   <div className="detail-wide"><DetailBlock label="Description" value={invoice.serviceDescription} /></div>
                 </div>
@@ -253,8 +254,8 @@ export function InvoiceDetailPage() {
               <article className="content-card">
                 <div className="section-head">
                   <div>
-                    <span className="card-label">On this invoice</span>
-                    <h2>{invoice.jobs.length > 1 ? `${invoice.jobs.length} jobs` : "Job and proof of delivery"}</h2>
+                    <span className="card-label">On This Invoice</span>
+                    <h2>{invoice.jobs.length > 1 ? `${invoice.jobs.length} Jobs` : "Job and Proof of Delivery"}</h2>
                   </div>
                 </div>
                 {invoice.form.lines.length > 0 ? (
@@ -287,26 +288,26 @@ export function InvoiceDetailPage() {
             <div className="content-grid" style={{ marginBottom: 16 }}>
               <article className="content-card">
                 <div className="section-head">
-                  <div><span className="card-label">Supplier</span><h2>Legal and remittance details</h2></div>
+                  <div><span className="card-label">Supplier</span><h2>Legal and Remittance Details</h2></div>
                 </div>
                 <div className="detail-grid">
-                  <DetailBlock label="Legal name" value={invoice.supplierName} />
+                  <DetailBlock label="Legal Name" value={invoice.supplierName} />
                   <DetailBlock label="VAT Number" value={invoice.supplierVatNumber} />
                   <div className="detail-wide"><DetailBlock label="Address" value={invoice.supplierAddress} /></div>
-                  <div className="detail-wide"><DetailBlock label="Payment terms" value={invoice.paymentTerms} /></div>
-                  <div className="detail-wide"><DetailBlock label="Bank details" value={invoice.bankDetails} /></div>
+                  <div className="detail-wide"><DetailBlock label="Payment Terms" value={invoice.paymentTerms} /></div>
+                  <div className="detail-wide"><DetailBlock label="Bank Details" value={invoice.bankDetails} /></div>
                 </div>
               </article>
 
               <article className="content-card">
                 <div className="section-head">
-                  <div><span className="card-label">Receipts</span><h2>Payment ledger</h2></div>
+                  <div><span className="card-label">Receipts</span><h2>Payment Ledger</h2></div>
                 </div>
                 <div className="data-rows compact">
                   {(invoice.payments || []).map(item => (
                     <div className="data-row" key={item.id}>
                       <div><strong>{item.amount}</strong><p>{item.date} · {item.method.replaceAll("_", " ")}</p></div>
-                      <div><strong>{item.reference}</strong><p>{item.notes || "No note"}</p></div>
+                      <div><strong>{item.reference}</strong><p>{item.notes || "No Note"}</p></div>
                       <button className="header-action-button" type="button" onClick={() => setPaymentToRemove(item)}>Remove</button>
                     </div>
                   ))}
@@ -319,17 +320,17 @@ export function InvoiceDetailPage() {
                       <input className="af-input" type="date" value={payment.payment_date} onChange={e => setPayment(prev => ({ ...prev, payment_date: e.target.value }))} required />
                       <input className="af-input" type="number" min="0.01" step="0.01" placeholder="Amount £" value={payment.amount_gbp} onChange={e => setPayment(prev => ({ ...prev, amount_gbp: e.target.value }))} required />
                       <select className="af-select" value={payment.payment_method} onChange={e => setPayment(prev => ({ ...prev, payment_method: e.target.value }))}>
-                        <option value="bank_transfer">Bank transfer</option>
+                        <option value="bank_transfer">Bank Transfer</option>
                         <option value="card">Card</option>
-                        <option value="direct_debit">Direct debit</option>
+                        <option value="direct_debit">Direct Debit</option>
                         <option value="cheque">Cheque</option>
                         <option value="cash">Cash</option>
                         <option value="other">Other</option>
                       </select>
-                      <input className="af-input" placeholder="Payment reference" value={payment.payment_reference} onChange={e => setPayment(prev => ({ ...prev, payment_reference: e.target.value }))} required />
+                      <input className="af-input" placeholder="Payment Reference" value={payment.payment_reference} onChange={e => setPayment(prev => ({ ...prev, payment_reference: e.target.value }))} required />
                     </div>
                     <button className="af-submit-btn" type="submit" disabled={recordingPayment}>
-                      {recordingPayment ? "Recording..." : "Record payment"}
+                      {recordingPayment ? "Recording..." : "Record Payment"}
                     </button>
                   </form>
                 )}
@@ -340,7 +341,7 @@ export function InvoiceDetailPage() {
               <div className="section-head">
                 <div>
                   <span className="card-label">Notes</span>
-                  <h2>Billing notes</h2>
+                  <h2>Billing Notes</h2>
                 </div>
               </div>
               <p style={{ margin: 0, color: "#424650", fontSize: "0.9rem" }}>{invoice.notes || "No notes recorded."}</p>
@@ -351,7 +352,7 @@ export function InvoiceDetailPage() {
       </div>
       <DeleteReasonModal
         open={showDeleteModal}
-        title="Delete draft invoice"
+        title="Delete Draft Invoice"
         recordLabel={invoice ? `${invoice.invoiceNo} · ${invoice.clientName}` : ""}
         loading={deleting}
         onCancel={() => setShowDeleteModal(false)}
@@ -362,8 +363,8 @@ export function InvoiceDetailPage() {
       {sheet}
       <DeleteReasonModal
         open={Boolean(creditToRemove)}
-        title="Remove credit note"
-        confirmLabel="Remove credit note"
+        title="Remove Credit Note"
+        confirmLabel="Remove Credit Note"
         recordLabel={creditToRemove ? `${creditToRemove.number} · ${creditToRemove.amount} · ${creditToRemove.reason}` : ""}
         loading={deleting}
         onCancel={() => setCreditToRemove(null)}
@@ -371,8 +372,8 @@ export function InvoiceDetailPage() {
       />
       <DeleteReasonModal
         open={Boolean(paymentToRemove)}
-        title="Remove payment"
-        confirmLabel="Remove payment"
+        title="Remove Payment"
+        confirmLabel="Remove Payment"
         recordLabel={paymentToRemove ? `${paymentToRemove.amount} · ${paymentToRemove.date} · ${paymentToRemove.reference}` : ""}
         loading={deleting}
         onCancel={() => setPaymentToRemove(null)}

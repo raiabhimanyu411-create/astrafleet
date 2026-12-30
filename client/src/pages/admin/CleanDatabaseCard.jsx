@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCleanupHistory, getCleanupItems, previewCleanup, runCleanup, undoCleanup } from "../../api/settingsApi";
 import { formDialog, toast } from "../../components/AppDialog";
@@ -51,26 +52,26 @@ function ConfirmDelete({ choice, onClose, onDone }) {
   return (
     <div className="st-modal-backdrop" role="presentation" onClick={() => !busy && onClose()}>
       <form className="st-modal cd-modal" role="dialog" aria-modal="true" aria-labelledby="cd-title" onSubmit={submit} onClick={e => e.stopPropagation()} onKeyDown={e => e.key === "Escape" && !busy && onClose()}>
-        <h2 id="cd-title">{choice.everything ? "Start fresh?" : "Delete these?"}</h2>
-        {!plan && !error && <p>Checking what is linked…</p>}
+        <h2 id="cd-title">{choice.everything ? "Start Fresh?" : "Delete These?"}</h2>
+        {!plan && !error && <p>Checking What Is Linked…</p>}
         {plan && (
           <>
             {choice.everything && <p>All jobs, invoices, trucks, trailers, drivers and customers go. Admin and employee logins, settings and the activity report stay.</p>}
-            <p className="cd-what"><strong>{listOf(plan.main) || "Nothing to delete"}</strong></p>
-            {plan.linked.length > 0 && <details><summary>With their records: {plan.linked.reduce((sum, item) => sum + item.count, 0)}</summary><p>{listOf(plan.linked)}</p></details>}
+            <p className="cd-what"><strong>{listOf(plan.main) || "Nothing to Delete"}</strong></p>
+            {plan.linked.length > 0 && <details><summary>With Their Records: {plan.linked.reduce((sum, item) => sum + item.count, 0)}</summary><p>{listOf(plan.linked)}</p></details>}
             {jobs.count > 0 && (
               <div className="cd-linked">
                 <p>{jobs.count} {jobs.count === 1 ? "job uses" : "jobs use"} what you chose: {jobs.examples.map(job => job.client ? `${job.code} (${job.client})` : job.code).join(", ")}{jobs.count > jobs.examples.length ? " and more" : ""}.</p>
-                <label><input type="checkbox" checked={withLinkedJobs} onChange={e => setWithLinkedJobs(e.target.checked)} /> Also delete {jobs.count === 1 ? "this job" : "these jobs"}</label>
+                <label><input type="checkbox" checked={withLinkedJobs} onChange={e => setWithLinkedJobs(e.target.checked)} /> Also Delete {jobs.count === 1 ? "this job" : "these jobs"}</label>
               </div>
             )}
             {plan.warnings.map(text => <p className="cd-warning" key={text}>{text}</p>)}
           </>
         )}
-        <label className="cd-field">Your password
+        <label className="cd-field">Your Password
           <input className="cd-input" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} autoFocus />
         </label>
-        <label className="cd-field">Type {word} to confirm
+        <label className="cd-field">Type {word} to Confirm
           <input className="cd-input" type="text" autoComplete="off" value={confirm} onChange={e => setConfirm(e.target.value)} />
         </label>
         <p className="st-muted">You can undo this for 30 days.</p>
@@ -139,8 +140,8 @@ export function CleanDatabaseCard() {
 
   async function undo(entry) {
     const values = await formDialog({
-      title: "Undo this clean-up?", message: `${entry.text}, deleted on ${entry.date}, will come back as it was.`, confirmLabel: "Bring back",
-      fields: [{ name: "password", label: "Your password", type: "password", required: true, autoComplete: "current-password" }]
+      title: "Undo This Clean-Up?", message: `${entry.text}, deleted on ${entry.date}, will come back as it was.`, confirmLabel: "Bring Back",
+      fields: [{ name: "password", label: "Your Password", type: "password", required: true, autoComplete: "current-password" }]
     });
     if (!values) return;
     try {
@@ -156,7 +157,7 @@ export function CleanDatabaseCard() {
     <section className="st-card caution" aria-labelledby="group-cleanup">
       <header className="st-card-head">
         <div>
-          <h2 id="group-cleanup">Clean database</h2>
+          <h2 id="group-cleanup">Clean Database</h2>
           <p>Delete test or unwanted jobs, trucks and other records. Only admins see this. Anything deleted here can be undone for 30 days.</p>
         </div>
         <div className="cd-head-actions">
@@ -169,14 +170,14 @@ export function CleanDatabaseCard() {
           <div className="cd-types" role="group" aria-label="What to show">
             {TYPES.map(([key, label]) => (
               <button type="button" key={key} className={key === type ? "active" : ""} aria-pressed={key === type} onClick={() => show(key)}>
-                {label} <span>{data?.counts?.[key] ?? "…"}</span>
+                {asLabel(label)} <span>{data?.counts?.[key] ?? "…"}</span>
               </button>
             ))}
           </div>
           <input className="cd-input" type="search" placeholder="Search, e.g. TEST" aria-label="Search" value={search} onChange={e => setSearch(e.target.value)} />
           {error && <div className="st-banner error" role="alert">{error}</div>}
           <div className="cd-list">
-            <label className="cd-row head"><input type="checkbox" checked={allTicked} disabled={!items.length} onChange={toggleAll} /><span>{search.trim() ? "Select all found" : "Select all"}</span></label>
+            <label className="cd-row head"><input type="checkbox" checked={allTicked} disabled={!items.length} onChange={toggleAll} /><span>{search.trim() ? "Select All Found" : "Select All"}</span></label>
             {items.map(item => (
               <label className="cd-row" key={item.id}>
                 <input type="checkbox" checked={ticked.has(item.id)} onChange={() => toggle(item.id)} />
@@ -188,16 +189,16 @@ export function CleanDatabaseCard() {
             {data?.more && <p className="st-muted cd-empty">Only the first {items.length} are shown. Search to find the rest.</p>}
           </div>
           <div className="cd-foot">
-            <span>{picked.length ? `Selected: ${picked.map(([key, label]) => `${chosen[key].length} ${chosen[key].length === 1 ? label.toLowerCase().slice(0, -1) : label.toLowerCase()}`).join(", ")}` : "Nothing selected"}</span>
+            <span>{picked.length ? `Selected: ${picked.map(([key, label]) => `${chosen[key].length} ${chosen[key].length === 1 ? label.toLowerCase().slice(0, -1) : label.toLowerCase()}`).join(", ")}` : "Nothing Selected"}</span>
             {picked.length > 0 && <button type="button" className="st-link" onClick={() => setChosen(nothing())}>Clear</button>}
             <div className="cd-head-actions">
-              <button type="button" className="st-btn" onClick={() => setChoice({ everything: true })}>Start fresh…</button>
-              <button type="button" className="st-btn danger cd-danger" disabled={!picked.length} onClick={() => setChoice({ chosen })}>Delete selected…</button>
+              <button type="button" className="st-btn" onClick={() => setChoice({ everything: true })}>Start Fresh…</button>
+              <button type="button" className="st-btn danger cd-danger" disabled={!picked.length} onClick={() => setChoice({ chosen })}>Delete Selected…</button>
             </div>
           </div>
           {history.length > 0 && (
             <div className="cd-history">
-              <h3>Past clean-ups</h3>
+              <h3>Past Clean-Ups</h3>
               {history.map(entry => (
                 <div className="cd-past" key={entry.id}>
                   <span><strong>{entry.text}</strong><small>{entry.date} · {entry.person}{entry.undone ? ` · undone ${entry.undone}` : ""}</small></span>

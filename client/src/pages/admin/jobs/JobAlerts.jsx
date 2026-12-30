@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { decideJobGoods } from "../../../api/jobApi";
@@ -44,41 +45,41 @@ export function JobAlerts({ job, live, busy, podPending, onReset, onReportDelay,
     const points = job.punctuality.points;
     const later = points.slice(points.findIndex(point => point.key === line.unloadPoint) + 1).filter(point => point.kind === "drop" && !isDone(point));
     const answer = await formDialog({
-      title: `Deliver "${line.description}" again`,
+      title: `Deliver "${line.description}" Again`,
       message: "The driver still has it on the truck. Where should it go on this trip?",
       fields: [
-        { name: "stop", label: "Deliver at", type: "select", required: true, defaultValue: later[0]?.key || "new", options: [...later.map(point => ({ value: point.key, label: point.label })), { value: "new", label: "New address (last stop before the yard)" }] },
-        { name: "address", label: "New address with postcode", type: "text", placeholder: "E.g. Unit 4, Derby DE74 2TZ", validate: (value, values) => values.stop === "new" && !value ? "Enter the address, or choose a stop." : "" }
+        { name: "stop", label: "Deliver At", type: "select", required: true, defaultValue: later[0]?.key || "new", options: [...later.map(point => ({ value: point.key, label: point.label })), { value: "new", label: "New Address (Last Stop Before the Yard)" }] },
+        { name: "address", label: "New Address with Postcode", type: "text", placeholder: "E.g. Unit 4, Derby DE74 2TZ", validate: (value, values) => values.stop === "new" && !value ? "Enter the address, or choose a stop." : "" }
       ],
-      confirmLabel: "Deliver again"
+      confirmLabel: "Deliver Again"
     });
     if (answer) await decide(line, { decision: "redeliver", unload_at: answer.stop === "new" ? { address: answer.address } : answer.stop });
   }
 
   const rows = [
-    blocked && { key: "blocked", tone: "danger", text: <><strong>Blocked</strong> {job.cancellationReason || "No reason recorded"}</>, action: <button className="header-action-button" type="button" disabled={busy} onClick={onReset}>Reset to planned</button> },
-    job.missed && !blocked && { key: "missed", tone: "danger", text: <><strong>Missed</strong> Collection was {job.departure} and nothing was recorded. Choose a new date, or cancel the job.</>, action: <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${job.id}/edit`)}>Choose new date</button> },
+    blocked && { key: "blocked", tone: "danger", text: <><strong>Blocked</strong> {job.cancellationReason || "No reason recorded"}</>, action: <button className="header-action-button" type="button" disabled={busy} onClick={onReset}>Reset to Planned</button> },
+    job.missed && !blocked && { key: "missed", tone: "danger", text: <><strong>Missed</strong> Collection was {job.departure} and nothing was recorded. Choose a new date, or cancel the job.</>, action: <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${job.id}/edit`)}>Choose New Date</button> },
     ...refused.map(line => ({
       key: `goods-${line.id}`, tone: "danger", text: <><strong>Refused at {line.unloadLabel}</strong> {line.description}. What happens to it?</>,
-      action: <><button className="header-action-button" type="button" disabled={saving} onClick={() => decide(line, { decision: "yard" })}>Back to yard</button><button className="header-action-button" type="button" disabled={saving} onClick={() => redeliver(line)}>Deliver again</button></>
+      action: <><button className="header-action-button" type="button" disabled={saving} onClick={() => decide(line, { decision: "yard" })}>Back to Yard</button><button className="header-action-button" type="button" disabled={saving} onClick={() => redeliver(line)}>Deliver Again</button></>
     })),
     ...(open ? notCollected : []).map(line => ({
-      key: `load-${line.id}`, tone: "warning", text: <><strong>Not collected at {line.loadLabel}</strong> {line.description}. If the driver did load it, say so.</>,
-      action: <button className="header-action-button" type="button" disabled={saving} onClick={() => decide(line, { decision: "loaded" })}>It was loaded</button>
+      key: `load-${line.id}`, tone: "warning", text: <><strong>Not Collected at {line.loadLabel}</strong> {line.description}. If the driver did load it, say so.</>,
+      action: <button className="header-action-button" type="button" disabled={saving} onClick={() => decide(line, { decision: "loaded" })}>It Was Loaded</button>
     })),
     ...issues.map(group => ({
       key: group.who, tone: "danger", text: group.items.length === 1
-        ? <><strong>Do not dispatch</strong> {group.who}: {group.items[0]}</>
-        : <details><summary><strong>Do not dispatch</strong> {group.who}: {group.items.length} things to fix</summary><ul>{group.items.map(item => <li key={item}>{item}</li>)}</ul></details>
+        ? <><strong>Do Not Dispatch</strong> {group.who}: {group.items[0]}</>
+        : <details><summary><strong>Do Not Dispatch</strong> {group.who}: {group.items.length} Things to Fix</summary><ul>{group.items.map(item => <li key={item}>{item}</li>)}</ul></details>
     })),
     !live && job.etaRisk && !blocked && !job.missed && {
-      key: "late", tone: "warning", text: worst ? <><strong>{worst.expected ? "Will be late" : "Running late"}</strong> {worst.label}: {fmtDelay(worst.mins)} {worst.expected ? "behind plan by the driver's own arrival time" : "past the planned time, nothing recorded yet"}</> : <><strong>Running late</strong> The planned time has passed</>,
-      action: !job.delayReason && <button className="header-action-button" type="button" onClick={onReportDelay}>Report delay</button>
+      key: "late", tone: "warning", text: worst ? <><strong>{worst.expected ? "Will Be Late" : "Running Late"}</strong> {asLabel(worst.label)}: {fmtDelay(worst.mins)} {worst.expected ? "behind plan by the driver's own arrival time" : "past the planned time, nothing recorded yet"}</> : <><strong>Running Late</strong> The planned time has passed</>,
+      action: !job.delayReason && <button className="header-action-button" type="button" onClick={onReportDelay}>Report Delay</button>
     },
-    !live && job.delayReason && !blocked && open && { key: "delay", tone: "warning", text: <><strong>Delay reported</strong> {job.delayReason}</> },
-    job.handoverWaiting && { key: "handover", tone: "warning", text: <><strong>Handed over</strong> Waiting for {job.driver} to tap Take over in the app</> },
-    podPending && { key: "pod", tone: "warning", text: <><strong>POD pending</strong> No proof of delivery yet</>, action: <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${job.id}`)}>View job</button> },
-    !live && job.hasDriverEtaUpdate && open && { key: "eta", tone: "info", text: <><strong>Driver's arrival time</strong> {job.eta}</> }
+    !live && job.delayReason && !blocked && open && { key: "delay", tone: "warning", text: <><strong>Delay Reported</strong> {job.delayReason}</> },
+    job.handoverWaiting && { key: "handover", tone: "warning", text: <><strong>Handed Over</strong> Waiting for {job.driver} to tap Take over in the app</> },
+    podPending && { key: "pod", tone: "warning", text: <><strong>POD Pending</strong> No proof of delivery yet</>, action: <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${job.id}`)}>View Job</button> },
+    !live && job.hasDriverEtaUpdate && open && { key: "eta", tone: "info", text: <><strong>Driver's Arrival Time</strong> {job.eta}</> }
   ].filter(Boolean);
 
   if (!rows.length) return null;

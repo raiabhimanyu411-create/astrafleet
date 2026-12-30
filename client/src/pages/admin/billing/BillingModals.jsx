@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useState } from "react";
 import { addInvoiceCredit, updateInvoiceStatus } from "../../../api/adminApi";
 import { apiErrorMessage } from "../../../utils/apiError";
@@ -6,7 +7,7 @@ function Modal({ title, record, children, onCancel, onConfirm, confirm, busy, er
   return (
     <div className="modal-backdrop" role="presentation">
       <form className="reason-modal" role="dialog" aria-modal="true" aria-labelledby="billing-modal-title" onSubmit={event => { event.preventDefault(); onConfirm(); }}>
-        <div className="section-head"><h2 id="billing-modal-title">{title}</h2></div>
+        <div className="section-head"><h2 id="billing-modal-title">{asLabel(title, 14)}</h2></div>
         <p className="reason-modal-record">{record}</p>
         {children}
         {error && <p className="billing-modal-error" role="alert">{error}</p>}
@@ -33,7 +34,7 @@ function useSave(run, onDone) {
 export function MarkSentModal({ invoice, onCancel, onDone }) {
   const [busy, error, save] = useSave(() => updateInvoiceStatus(invoice.id, { payment_status: "sent" }), onDone);
   return (
-    <Modal title="Mark as sent" record={`${invoice.number} · ${invoice.client} · ${invoice.amount}`} onCancel={onCancel} onConfirm={save} confirm="Mark as sent" busy={busy} error={error}>
+    <Modal title="Mark as Sent" record={`${invoice.number} · ${invoice.client} · ${invoice.amount}`} onCancel={onCancel} onConfirm={save} confirm="Mark as Sent" busy={busy} error={error}>
       <p className="reason-modal-body">AstraFleet does not email the invoice. Open it, use Print / save PDF and send the PDF to the customer yourself. From now on its amount is locked: a mistake is corrected with a credit note.</p>
     </Modal>
   );
@@ -45,13 +46,13 @@ export function CreditNoteModal({ invoice, onCancel, onDone }) {
   const [reason, setReason] = useState("");
   const [busy, error, save] = useSave(() => addInvoiceCredit(invoice.id, { amount_gbp: Number(amount), reason }), onDone);
   return (
-    <Modal title="Credit note" record={`${invoice.number} · ${invoice.client} · ${invoice.balance} still owed`} onCancel={onCancel} onConfirm={save} confirm="Make credit note" busy={busy} error={error}>
+    <Modal title="Credit Note" record={`${invoice.number} · ${invoice.client} · ${invoice.balance} still owed`} onCancel={onCancel} onConfirm={save} confirm="Make Credit Note" busy={busy} error={error}>
       <p className="reason-modal-body">Takes money off this invoice: the customer paid less for damage, or the invoice was wrong. When all of an unpaid invoice is taken off, its jobs can be invoiced again.</p>
       <label className="af-field">
         <span className="af-label">Amount to take off, with VAT (£)</span>
         <span className="billing-credit-amount">
           <input className="af-input" name="amount_gbp" type="number" min="0.01" step="0.01" max={invoice.balanceValue} value={amount} onChange={event => setAmount(event.target.value)} autoFocus required />
-          <button className="header-action-button" type="button" onClick={() => setAmount(String(invoice.balanceValue))}>All of it ({invoice.balance})</button>
+          <button className="header-action-button" type="button" onClick={() => setAmount(String(invoice.balanceValue))}>All of It ({invoice.balance})</button>
         </span>
       </label>
       <label className="af-field">

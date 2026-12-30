@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { useEffect, useRef, useState } from "react";
 import { getDriverChatMessages, getDriverChats, sendDriverChatMessage } from "../../api/adminApi";
 import { getRealtimeSocket, joinAdminChatRoom, leaveAdminChatRoom } from "../../api/realtime";
@@ -171,11 +172,11 @@ export function DriverChatWidget({ compact = false, initialDriverId = null, hide
     <article className="content-card admin-chat-card" id="admin-driver-chat">
       <div className="section-head">
         <div>
-          <span className="card-label">Driver support</span>
-          <h2>{title}</h2>
+          <span className="card-label">Driver Support</span>
+          <h2>{asLabel(title, 14)}</h2>
         </div>
         <div className="admin-chat-head-actions">
-          <StatusPill tone={unreadTotal ? "danger" : "success"}>{unreadTotal ? `${unreadTotal} unread` : "Inbox clear"}</StatusPill>
+          <StatusPill tone={unreadTotal ? "danger" : "success"}>{unreadTotal ? `${unreadTotal} Unread` : "Inbox Clear"}</StatusPill>
           <button className="header-action-button" type="button" onClick={() => loadChats(false)}>Refresh</button>
         </div>
       </div>
@@ -191,7 +192,7 @@ export function DriverChatWidget({ compact = false, initialDriverId = null, hide
               value={driverSearch}
               onChange={e => setDriverSearch(e.target.value)}
             />
-            {loading && <p className="driver-empty">Loading drivers...</p>}
+            {loading && <p className="driver-empty">Loading Drivers...</p>}
             {!loading && filteredDrivers.length === 0 && <p className="driver-empty">No drivers found.</p>}
             {filteredDrivers.map(driver => (
               <button
@@ -207,11 +208,11 @@ export function DriverChatWidget({ compact = false, initialDriverId = null, hide
                 <div>
                   <strong>{driver.fullName}</strong>
                   <p>{driver.employeeCode} · {driver.phone}</p>
-                  <span>{driver.lastMessage?.body || "No messages yet"}</span>
+                  <span>{driver.lastMessage?.body || "No Messages Yet"}</span>
                 </div>
                 <div>
-                  {driver.unreadCount > 0 && <StatusPill tone="danger">{driver.unreadCount} new</StatusPill>}
-                  <small>{driver.lastMessage?.at || "Open chat"}</small>
+                  {driver.unreadCount > 0 && <StatusPill tone="danger">{driver.unreadCount} New</StatusPill>}
+                  <small>{driver.lastMessage?.at || "Open Chat"}</small>
                 </div>
               </button>
             ))}
@@ -221,7 +222,7 @@ export function DriverChatWidget({ compact = false, initialDriverId = null, hide
         <div className="admin-chat-thread-wrap">
           <div className="admin-chat-thread-head">
             <div>
-              <strong>{selectedDriver?.fullName || "Select a driver"}</strong>
+              <strong>{selectedDriver?.fullName || "Select a Driver"}</strong>
               <p>{selectedDriver ? (selectedDriver.phone || "") : "Choose a driver to open support chat"}</p>
             </div>
             {selectedDriver && (
@@ -234,7 +235,7 @@ export function DriverChatWidget({ compact = false, initialDriverId = null, hide
           </div>
 
           <div className="message-thread admin-chat-thread" ref={threadRef}>
-            {threadLoading && <p className="driver-empty">Loading messages...</p>}
+            {threadLoading && <p className="driver-empty">Loading Messages...</p>}
             {!threadLoading && selectedDriver && messages.length === 0 && (
               <p className="driver-empty">No chat yet. Send the first support message.</p>
             )}
@@ -272,7 +273,7 @@ export function DriverChatWidget({ compact = false, initialDriverId = null, hide
               value={body}
             />
             <button className="af-submit-btn" disabled={!selectedDriver || !body.trim() || sending} type="submit">
-              {sending ? "Sending..." : "Send message"}
+              {sending ? "Sending..." : "Send Message"}
             </button>
           </form>
         </div>

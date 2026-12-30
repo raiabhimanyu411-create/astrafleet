@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { createVehicle, getVehicleById, updateVehicle } from "../../../api/vehicleApi";
@@ -25,13 +26,13 @@ const empty = {
 };
 
 const LABELS = {
-  registration_number: "Registration number", truck_type: "Vehicle type", capacity_tonnes: "Capacity",
-  status: "Current status", company_name: "Company / operator name", inspection_frequency_weeks: "Inspection frequency",
-  fleet_code: "Fleet code", make: "Vehicle make", model: "Vehicle model", colour: "Colour",
-  year_of_manufacture: "Year of manufacture", fuel_type: "Fuel type", insurance_expiry: "Insurance expiry",
-  mot_expiry: "MOT expiry", permit_expiry: "Permit expiry", pollution_expiry: "Pollution certificate expiry",
-  road_tax_expiry: "Road tax expiry", next_service_due: "Service due date", odometer_reading: "Odometer reading",
-  current_location: "Current location"
+  registration_number: "Registration Number", truck_type: "Vehicle Type", capacity_tonnes: "Capacity",
+  status: "Current Status", company_name: "Company / Operator Name", inspection_frequency_weeks: "Inspection Frequency",
+  fleet_code: "Fleet Code", make: "Vehicle Make", model: "Vehicle Model", colour: "Colour",
+  year_of_manufacture: "Year of Manufacture", fuel_type: "Fuel Type", insurance_expiry: "Insurance Expiry",
+  mot_expiry: "MOT Expiry", permit_expiry: "Permit Expiry", pollution_expiry: "Pollution Certificate Expiry",
+  road_tax_expiry: "Road Tax Expiry", next_service_due: "Service Due Date", odometer_reading: "Odometer Reading",
+  current_location: "Current Location"
 };
 // Fields inside "More vehicle details"; that section opens when one of them is wrong.
 const MORE_FIELDS = new Set(["company_name", "inspection_frequency_weeks", "fleet_code", "make", "model", "colour",
@@ -183,8 +184,8 @@ export function VehicleFormPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Fleet management"
-      title={isEdit ? "Edit vehicle" : "Add new vehicle"}
+      badge="Fleet Management"
+      title={isEdit ? "Edit Vehicle" : "Add New Vehicle"}
       description={isEdit ? "Update vehicle details." : "Add a vehicle quickly. Compliance details can be completed later."}
       highlights={[]}
       className="vehicles-page-shell"
@@ -199,84 +200,84 @@ export function VehicleFormPage() {
         {loadErr && (
           <div className="state-card error" style={{ marginBottom: 20 }}>
             <span className="state-dot error" />
-            <div><strong>Load error</strong><p>{loadErr}</p></div>
+            <div><strong>Load Error</strong><p>{loadErr}</p></div>
           </div>
         )}
 
         {loading ? (
           <div className="state-card">
             <span className="state-dot loading" />
-            <div><strong>Loading...</strong><p>Fetching vehicle data</p></div>
+            <div><strong>Loading...</strong><p>Fetching Vehicle Data</p></div>
           </div>
         ) : (
           <form className="af-form" onSubmit={handleSubmit} noValidate ref={formErrors.formRef}>
 
             <div className="af-section">
-              <p className="af-section-title">Vehicle details</p>
+              <p className="af-section-title">Vehicle Details</p>
               <div className="af-grid-3">
-                <Field label="Registration number" required hint="E.g. AB12 CDE" error={errors.registration_number}>
+                <Field label="Registration Number" required hint="E.g. AB12 CDE" error={errors.registration_number}>
                   <input className="af-input" type="text" placeholder="E.g. AB12 CDE" value={fields.registration_number} name="registration_number" onChange={e => set("registration_number", e.target.value.toUpperCase())} required />
                 </Field>
-                <Field label="Vehicle type" required error={errors.truck_type}>
+                <Field label="Vehicle Type" required error={errors.truck_type}>
                   <select className="af-select" value={fields.truck_type} name="truck_type" onChange={e => set("truck_type", e.target.value)} required>
                     {/* A type saved by an import or an older form (e.g. "Artic") is kept and shown as saved,
                         instead of the browser silently showing the first option. */}
                     {fields.truck_type && !TRUCK_TYPES.includes(fields.truck_type) && (
-                      <option value={fields.truck_type}>{fields.truck_type} (saved)</option>
+                      <option value={fields.truck_type}>{fields.truck_type} (Saved)</option>
                     )}
-                    {TRUCK_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                    {TRUCK_TYPES.map(t => <option key={t} value={t}>{asLabel(t)}</option>)}
                   </select>
                 </Field>
-                <Field label="Capacity (tonnes)" error={errors.capacity_tonnes}>
+                <Field label="Capacity (Tonnes)" error={errors.capacity_tonnes}>
                   <input className="af-input" type="number" min="0" step="0.01" value={fields.capacity_tonnes} name="capacity_tonnes" onChange={e => set("capacity_tonnes", e.target.value)} />
                 </Field>
-                <Field label="Current status" error={errors.status}>
+                <Field label="Current Status" error={errors.status}>
                   <select className="af-select" value={fields.status} name="status" onChange={e => set("status", e.target.value)}>
                     <option value="available">Available</option>
                     {/* Set by the job, so only shown when it is the current one. */}
-                    {["planned", "in_transit"].includes(fields.status) && <option value={fields.status}>{fields.status === "planned" ? "On trip / planned" : "In transit"}</option>}
+                    {["planned", "in_transit"].includes(fields.status) && <option value={fields.status}>{fields.status === "planned" ? "On Trip / Planned" : "In Transit"}</option>}
                     <option value="maintenance">Maintenance</option>
-                    <option value="stopped">Inactive / stopped</option>
+                    <option value="stopped">Inactive / Stopped</option>
                   </select>
                 </Field>
               </div>
               <button className="header-action-button" style={{ marginTop: 16 }} type="button" onClick={() => setShowMore(current => !current)}>
-                {showMore ? "Hide extra details" : "More vehicle details"}
+                {showMore ? "Hide Extra Details" : "More Vehicle Details"}
               </button>
             </div>
 
             {showMore && (
             <div className="af-section">
-              <p className="af-section-title">Extra details</p>
+              <p className="af-section-title">Extra Details</p>
               <div className="af-grid-3">
-                <Field label="Company / operator name" hint="Used to group vehicles in Annual Schedule" error={errors.company_name}>
+                <Field label="Company / Operator Name" hint="Used to group vehicles in Annual Schedule" error={errors.company_name}>
                   <input className="af-input" type="text" placeholder="E.g. AAT Haulage Limited" value={fields.company_name} name="company_name" onChange={e => set("company_name", e.target.value)} />
                 </Field>
-                <Field label="Inspection frequency (weeks)" error={errors.inspection_frequency_weeks}>
+                <Field label="Inspection Frequency (Weeks)" error={errors.inspection_frequency_weeks}>
                   <select className="af-select" value={fields.inspection_frequency_weeks} name="inspection_frequency_weeks" onChange={e => set("inspection_frequency_weeks", e.target.value)}>
                     {[...new Set(["6", "10", "12", String(fields.inspection_frequency_weeks || "6")])]
                       .sort((a, b) => Number(a) - Number(b))
-                      .map(weeks => <option key={weeks} value={weeks}>{weeks} weeks</option>)}
+                      .map(weeks => <option key={weeks} value={weeks}>{weeks} Weeks</option>)}
                   </select>
                 </Field>
-                <Field label="Fleet code" hint="Leave blank to auto-generate" error={errors.fleet_code}>
+                <Field label="Fleet Code" hint="Leave blank to auto-generate" error={errors.fleet_code}>
                   <input className="af-input" type="text" placeholder="E.g. FLT-001" value={fields.fleet_code} name="fleet_code" onChange={e => set("fleet_code", e.target.value)} />
                 </Field>
-                <Field label="Vehicle make" error={errors.make}>
+                <Field label="Vehicle Make" error={errors.make}>
                   <input className="af-input" type="text" placeholder="E.g. Volvo" value={fields.make} name="make" onChange={e => set("make", e.target.value)} />
                 </Field>
-                <Field label="Vehicle model" error={errors.model}>
+                <Field label="Vehicle Model" error={errors.model}>
                   <input className="af-input" type="text" placeholder="E.g. FH16" value={fields.model} name="model" onChange={e => set("model", e.target.value)} />
                 </Field>
                 <Field label="Colour" error={errors.colour}>
                   <input className="af-input" type="text" placeholder="E.g. White" value={fields.colour} name="colour" onChange={e => set("colour", e.target.value)} />
                 </Field>
-                <Field label="Year of manufacture" error={errors.year_of_manufacture}>
+                <Field label="Year of Manufacture" error={errors.year_of_manufacture}>
                   <input className="af-input" type="number" placeholder="E.g. 2019" min="1990" max={new Date().getFullYear()} value={fields.year_of_manufacture} name="year_of_manufacture" onChange={e => set("year_of_manufacture", e.target.value)} />
                 </Field>
-                <Field label="Fuel type" error={errors.fuel_type}>
+                <Field label="Fuel Type" error={errors.fuel_type}>
                   <select className="af-select" value={fields.fuel_type} name="fuel_type" onChange={e => set("fuel_type", e.target.value)}>
-                    {[...new Set([...FUEL_TYPES, fields.fuel_type])].map(type => <option key={type} value={type}>{type}</option>)}
+                    {[...new Set([...FUEL_TYPES, fields.fuel_type])].map(type => <option key={type} value={type}>{asLabel(type)}</option>)}
                   </select>
                 </Field>
               </div>
@@ -285,34 +286,34 @@ export function VehicleFormPage() {
 
             {showMore && (
             <div className="af-section">
-              <p className="af-section-title">Compliance and service dates</p>
+              <p className="af-section-title">Compliance and Service Dates</p>
               <div className="af-grid-3">
-                <Field label="Insurance expiry" error={errors.insurance_expiry}>
+                <Field label="Insurance Expiry" error={errors.insurance_expiry}>
                   <input className="af-input" type="date" value={fields.insurance_expiry} name="insurance_expiry" onChange={e => set("insurance_expiry", e.target.value)} />
                 </Field>
                 <Field
-                  label="MOT expiry"
+                  label="MOT Expiry"
                   error={errors.mot_expiry}
                   hint={isEdit ? "Comes from the MOT certificate. Record a new MOT in Maintenance → Compliance → MOT." : undefined}
                 >
                   <input className="af-input" type="date" value={fields.mot_expiry} name="mot_expiry" readOnly={isEdit} aria-readonly={isEdit || undefined} onChange={e => set("mot_expiry", e.target.value)} />
                 </Field>
-                <Field label="Permit expiry" error={errors.permit_expiry}>
+                <Field label="Permit Expiry" error={errors.permit_expiry}>
                   <input className="af-input" type="date" value={fields.permit_expiry} name="permit_expiry" onChange={e => set("permit_expiry", e.target.value)} />
                 </Field>
-                <Field label="Pollution certificate expiry" error={errors.pollution_expiry}>
+                <Field label="Pollution Certificate Expiry" error={errors.pollution_expiry}>
                   <input className="af-input" type="date" value={fields.pollution_expiry} name="pollution_expiry" onChange={e => set("pollution_expiry", e.target.value)} />
                 </Field>
-                <Field label="Road tax expiry" error={errors.road_tax_expiry}>
+                <Field label="Road Tax Expiry" error={errors.road_tax_expiry}>
                   <input className="af-input" type="date" value={fields.road_tax_expiry} name="road_tax_expiry" onChange={e => set("road_tax_expiry", e.target.value)} />
                 </Field>
-                <Field label="Service due date" error={errors.next_service_due}>
+                <Field label="Service Due Date" error={errors.next_service_due}>
                   <input className="af-input" type="date" value={fields.next_service_due} name="next_service_due" onChange={e => set("next_service_due", e.target.value)} />
                 </Field>
-                <Field label="Odometer reading (km)" error={errors.odometer_reading}>
+                <Field label="Odometer Reading (km)" error={errors.odometer_reading}>
                   <input className="af-input" type="number" min="0" step="0.1" value={fields.odometer_reading} name="odometer_reading" onChange={e => set("odometer_reading", e.target.value)} />
                 </Field>
-                <Field label="Current location" error={errors.current_location}>
+                <Field label="Current Location" error={errors.current_location}>
                   <input className="af-input" type="text" value={fields.current_location} name="current_location" onChange={e => set("current_location", e.target.value)} />
                 </Field>
               </div>
@@ -326,7 +327,7 @@ export function VehicleFormPage() {
                 Cancel
               </button>
               <button type="submit" className="af-submit-btn" disabled={submitting}>
-                {submitting ? "Saving..." : isEdit ? "Save changes →" : "Add vehicle →"}
+                {submitting ? "Saving..." : isEdit ? "Save Changes →" : "Add Vehicle →"}
               </button>
             </div>
           </form>

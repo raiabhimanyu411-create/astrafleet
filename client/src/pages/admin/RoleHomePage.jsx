@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { statusLabel } from "../../components/StatusPill";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -22,7 +23,7 @@ const gbpCompact = new Intl.NumberFormat("en-GB", { style: "currency", currency:
 
 function greeting(date) {
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/London" }).format(date));
-  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  return hour < 12 ? "Good Morning" : hour < 18 ? "Good Afternoon" : "Good Evening";
 }
 
 function formatValue(value, format, { compact = false } = {}) {
@@ -77,7 +78,7 @@ function Attention({ items, total, role }) {
       <div className="rh-clear" role="status">
         <Icon name="check" />
         <div>
-          <strong>All clear</strong>
+          <strong>All Clear</strong>
           <span>Nothing needs you right now{role ? ` as ${role}` : ""}. This page checks again every minute.</span>
         </div>
       </div>
@@ -89,12 +90,12 @@ function Attention({ items, total, role }) {
         <li className={`rh-att rh-${item.tone}`} key={`${item.title}-${index}`}>
           <span className="rh-att-icon"><ToneIcon tone={item.tone} /></span>
           <div className="rh-att-text">
-            <strong>{item.title}</strong>
+            <strong>{asLabel(item.title, 14)}</strong>
             <span>{item.detail}</span>
           </div>
           {item.action && (
             <Link className={`rh-btn ${item.tone === "danger" ? "rh-btn-primary" : ""}`} to={item.action.to}>
-              {item.action.label}
+              {asLabel(item.action.label)}
             </Link>
           )}
         </li>
@@ -160,7 +161,7 @@ function WeekChart({ series, format }) {
               {barHeight > 0 && <path className={`rh-bar ${value < 0 ? "is-negative" : ""} ${point.current ? "is-current" : ""} ${shown === index ? "is-active" : ""}`} d={path} />}
               {value === 0 && <rect className="rh-bar-zero" x={x} y={zeroY - 1} width={barWidth} height="2" rx="1" />}
               <text className={`rh-axis rh-axis-x ${point.current ? "is-current" : ""}`} x={x + barWidth / 2} y={height - 8} textAnchor="middle">
-                {point.current ? (narrow ? "Now" : "This wk") : narrow ? point.label.replace("w/c ", "").split(" ")[0] : point.label.replace("w/c ", "")}
+                {point.current ? (narrow ? "Now" : "This Wk") : narrow ? point.label.replace("w/c ", "").split(" ")[0] : point.label.replace("w/c ", "")}
               </text>
               {/* Hit target bigger than the bar */}
               <rect className="rh-hit" x={index * slot} y="0" width={slot} height={height} tabIndex={0}
@@ -171,11 +172,11 @@ function WeekChart({ series, format }) {
         })}
       </svg>
       <div className="rh-chart-readout" aria-live="polite">
-        <strong>{item.current ? "This week" : item.label}</strong>
+        <strong>{item.current ? "This Week" : item.label}</strong>
         <span>Profit {formatValue(item.value, format)}</span>
         <span>Revenue {formatValue(item.revenue, "money")}</span>
         <span>Cost {formatValue(item.cost, "money")}</span>
-        <span>{item.jobs} job{item.jobs === 1 ? "" : "s"}</span>
+        <span>{item.jobs} Job{item.jobs === 1 ? "" : "s"}</span>
       </div>
     </div>
   );
@@ -187,7 +188,7 @@ function Hero({ hero }) {
     <section className="rh-card rh-hero" aria-labelledby="rh-hero-label">
       <div className="rh-hero-top">
         <div>
-          <p className="rh-hero-label" id="rh-hero-label">{hero.label}</p>
+          <p className="rh-hero-label" id="rh-hero-label">{asLabel(hero.label)}</p>
           <p className={`rh-hero-value ${Number(hero.value) < 0 ? "is-negative" : ""} ${hero.empty ? "is-muted" : ""}`}>{formatValue(hero.value, hero.format)}</p>
           {hero.delta && (
             <p className={`rh-delta ${hero.delta.good ? "is-good" : "is-bad"}`}>
@@ -198,7 +199,7 @@ function Hero({ hero }) {
         <dl className="rh-facts">
           {hero.facts.map((fact) => (
             <div key={fact.label}>
-              <dt>{fact.label}</dt>
+              <dt>{asLabel(fact.label)}</dt>
               <dd>{formatValue(fact.value, fact.format)}</dd>
             </div>
           ))}
@@ -208,10 +209,10 @@ function Hero({ hero }) {
         <div className="rh-hero-empty">
           <Icon name="chart" />
           <div>
-            <strong>{hero.empty.title}</strong>
+            <strong>{asLabel(hero.empty.title, 14)}</strong>
             <span>{hero.empty.body}</span>
           </div>
-          {hero.empty.action && <button className="rh-btn rh-btn-primary" type="button" onClick={() => navigate(hero.empty.action.to)}>{hero.empty.action.label}</button>}
+          {hero.empty.action && <button className="rh-btn rh-btn-primary" type="button" onClick={() => navigate(hero.empty.action.to)}>{asLabel(hero.empty.action.label)}</button>}
         </div>
       ) : (
         <>
@@ -229,7 +230,7 @@ function Kpi({ kpi }) {
   const body = (
     <>
       <span className="rh-kpi-top">
-        <span className="rh-kpi-label">{kpi.label}</span>
+        <span className="rh-kpi-label">{asLabel(kpi.label)}</span>
         {kpi.icon && <span className={`rh-kpi-icon rh-tone-${kpi.tone || "neutral"}`}><Icon name={kpi.icon} /></span>}
       </span>
       <strong className={`rh-kpi-value ${kpi.tone === "danger" && Number(kpi.value) && !kpi.segments ? "is-danger" : ""} ${kpi.muted ? "is-muted" : ""}`}>{formatValue(kpi.value, kpi.format)}</strong>
@@ -245,7 +246,7 @@ function Kpi({ kpi }) {
           <span style={{ width: `${Math.min(100, (kpi.meter.value / (kpi.meter.max || 1)) * 100)}%` }} />
         </span>
       )}
-      {kpi.hint && <span className={`rh-kpi-hint ${kpi.tone === "danger" && kpi.segments ? "is-danger" : ""}`}>{kpi.hint}</span>}
+      {kpi.hint && <span className={`rh-kpi-hint ${kpi.tone === "danger" && kpi.segments ? "is-danger" : ""}`}>{asLabel(kpi.hint)}</span>}
     </>
   );
   return kpi.to
@@ -260,7 +261,7 @@ function PanelEmpty({ panel }) {
     <div className={`rh-empty ${panel.emptyTone === "success" ? "is-good" : ""}`}>
       <Icon name={panel.emptyTone === "success" ? "check" : "inbox"} />
       <span>{panel.empty}</span>
-      {panel.emptyAction && <button className="rh-link-btn" type="button" onClick={() => navigate(panel.emptyAction.to)}>{panel.emptyAction.label} →</button>}
+      {panel.emptyAction && <button className="rh-link-btn" type="button" onClick={() => navigate(panel.emptyAction.to)}>{asLabel(panel.emptyAction.label)} →</button>}
     </div>
   );
 }
@@ -285,7 +286,7 @@ function Segments({ panel }) {
         {panel.segments.map((part) => (
           <li key={part.key} className={Number(part.value) ? "" : "is-zero"}>
             <span className="rh-swatch" style={{ background: part.color }} aria-hidden="true" />
-            <span className="rh-legend-label">{part.label}</span>
+            <span className="rh-legend-label">{asLabel(part.label)}</span>
             <strong>{part.value}</strong>
           </li>
         ))}
@@ -345,18 +346,18 @@ function Panel({ panel }) {
     <section className="rh-card rh-panel" aria-labelledby={`rh-panel-${panel.key}`}>
       <header className="rh-panel-head">
         <h2 id={`rh-panel-${panel.key}`}>
-          {panel.title}
+          {asLabel(panel.title, 14)}
           {panel.kind !== "segments" && <span className="rh-count">{panel.total}</span>}
           {panel.subtitle && <small>{panel.subtitle}</small>}
         </h2>
-        {panel.to && <Link className="rh-link" to={panel.to}>View all</Link>}
+        {panel.to && <Link className="rh-link" to={panel.to}>View All</Link>}
       </header>
       {panel.kind === "segments" ? <Segments panel={panel} />
         : empty ? <PanelEmpty panel={panel} />
           : panel.kind === "bars" ? <BarRows panel={panel} />
             : <ListRows panel={panel} />}
       {panel.kind !== "segments" && panel.total > panel.rows.length && panel.to && (
-        <Link className="rh-panel-more" to={panel.to}>Show all {panel.total}</Link>
+        <Link className="rh-panel-more" to={panel.to}>Show All {panel.total}</Link>
       )}
     </section>
   );
@@ -431,7 +432,7 @@ export function RoleHomePage() {
   const dangerCount = (data?.attention || []).filter((item) => item.tone === "danger").length;
 
   return (
-    <AdminWorkspaceLayout title="My dashboard" description="" highlights={[]} hideHeaderIntro pageOwnsBell className="role-home-shell">
+    <AdminWorkspaceLayout title="My Dashboard" description="" highlights={[]} hideHeaderIntro pageOwnsBell className="role-home-shell">
       <div className="rh-page">
         <header className="rh-head">
           <div className="rh-head-text">
@@ -446,7 +447,7 @@ export function RoleHomePage() {
                       <span className={`rh-pill ${dangerCount ? "is-danger" : "is-warning"}`}>
                         {data.attentionTotal} thing{data.attentionTotal === 1 ? "" : "s"} need{data.attentionTotal === 1 ? "s" : ""} you
                       </span>
-                      {dangerCount > 0 && dangerCount < data.attentionTotal && <span className="rh-summary-note">{dangerCount} urgent</span>}
+                      {dangerCount > 0 && dangerCount < data.attentionTotal && <span className="rh-summary-note">{dangerCount} Urgent</span>}
                     </>
                   )}
                 <span className="rh-summary-note">{data.roleSummary}</span>
@@ -457,13 +458,13 @@ export function RoleHomePage() {
             {isAdmin && <Link className="rh-back-overview" to="/admin">← Overview</Link>}
             {data?.canSwitchRole && (
               <label className="rh-view">
-                <span>View as</span>
+                <span>View As</span>
                 <select value={data.role} onChange={(event) => setParams(event.target.value === "owner" ? {} : { view: event.target.value }, { replace: true })}>
-                  {(data.roles || []).map((role) => <option key={role.key} value={role.key}>{role.label}</option>)}
+                  {(data.roles || []).map((role) => <option key={role.key} value={role.key}>{asLabel(role.label)}</option>)}
                 </select>
               </label>
             )}
-            <button className="rh-sync" type="button" onClick={() => load(false)} title="Refresh now">
+            <button className="rh-sync" type="button" onClick={() => load(false)} title="Refresh Now">
               <span className="rh-live" aria-hidden="true" />
               {syncedAt ? `Updated ${ukTime.format(syncedAt)}` : "Connecting…"}
             </button>
@@ -474,7 +475,7 @@ export function RoleHomePage() {
         {error && (
           <div className="rh-error" role="alert">
             <span>{error}</span>
-            <button className="rh-btn" type="button" onClick={() => load(true)}>Try again</button>
+            <button className="rh-btn" type="button" onClick={() => load(true)}>Try Again</button>
           </div>
         )}
 
@@ -488,7 +489,7 @@ export function RoleHomePage() {
               {data.hero && <Hero hero={data.hero} />}
               <section className="rh-section" aria-labelledby="rh-now">
                 <h2 id="rh-now" className="rh-section-title">
-                  Needs you now
+                  Needs You Now
                   {data.attentionTotal > 0 && <span className={`rh-count ${dangerCount ? "is-danger" : ""}`}>{data.attentionTotal}</span>}
                 </h2>
                 <Attention items={data.attention} total={data.attentionTotal} role={data.roleLabel} />

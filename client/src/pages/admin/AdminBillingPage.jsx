@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { deleteInvoice, updateInvoiceStatus } from "../../api/adminApi";
@@ -154,7 +155,7 @@ export function AdminBillingPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge={data?.header?.badge || "Invoicing & billing"}
+      badge={data?.header?.badge || "Invoicing & Billing"}
       title="Billing"
       hideHeaderIntro
       description="Create invoices, check proof of delivery and see what customers still owe."
@@ -165,7 +166,7 @@ export function AdminBillingPage() {
         <button className="header-action-button" type="button" onClick={() => refetch(false)}>Refresh</button>
         <button className="header-action-button" type="button" onClick={exportInvoices}>Export CSV</button>
         <button className="af-submit-btn" type="button" onClick={() => navigate("/admin/billing/new")}>
-          + Create invoice
+          + Create Invoice
         </button>
       </div>
 
@@ -174,7 +175,7 @@ export function AdminBillingPage() {
       {actionError && (
         <div className="state-card error" style={{ marginBottom: 16 }}>
           <span className="state-dot error" />
-          <div><strong>Action error</strong><p>{actionError}</p></div>
+          <div><strong>Action Error</strong><p>{actionError}</p></div>
         </div>
       )}
 
@@ -187,7 +188,7 @@ export function AdminBillingPage() {
             if (item.label === "POD needed") { setStatus(""); setPod(""); setQueue("pod"); }
             if (item.label === "Payment risk") { setStatus(""); setPod(""); setQueue("risk"); }
           }}>
-            <span>{AMOUNT_WORDING[item.label]?.[0] || item.label}</span><strong>{item.value}</strong><small>{AMOUNT_WORDING[item.label]?.[1] || item.description}</small>
+            <span>{asLabel(AMOUNT_WORDING[item.label]?.[0] || item.label)}</span><strong>{item.value}</strong><small>{asLabel(AMOUNT_WORDING[item.label]?.[1] || item.description)}</small>
           </button>
         ))}
       </section>
@@ -196,8 +197,8 @@ export function AdminBillingPage() {
 
       {blockers.length > 0 && (
         <section className="billing-exception-bar">
-          <div><span className="card-label">Needs attention</span><strong>{blockers.length} {blockers.length === 1 ? "item" : "items"} to check</strong></div>
-          <div className="billing-exception-list">{blockers.map(item => <span key={item.title}>{item.title}</span>)}</div>
+          <div><span className="card-label">Needs Attention</span><strong>{blockers.length} {blockers.length === 1 ? "Item" : "Items"} to Check</strong></div>
+          <div className="billing-exception-list">{blockers.map(item => <span key={item.title}>{asLabel(item.title, 14)}</span>)}</div>
         </section>
       )}
 
@@ -209,63 +210,63 @@ export function AdminBillingPage() {
           onChange={e => setSearch(e.target.value)}
         />
         <select aria-label="Invoice status" className="af-select" value={status} onChange={e => { setStatus(e.target.value); setQueue(""); }}>
-          <option value="">All statuses</option>
+          <option value="">All Statuses</option>
           <option value="draft">Draft</option>
           <option value="sent">Sent</option>
           <option value="overdue">Overdue</option>
           <option value="paid">Paid</option>
-          <option value="hold">On hold</option>
+          <option value="hold">On Hold</option>
         </select>
         <select aria-label="POD status" className="af-select" value={pod} onChange={e => { setPod(e.target.value); setQueue(""); }}>
-          <option value="">All POD states</option>
+          <option value="">All POD States</option>
           <option value="verified">POD Verified</option>
           <option value="pending">POD Pending</option>
         </select>
         <select aria-label="Which date" className="af-select" value={dateKind} onChange={e => setDateKind(e.target.value)}>
-          <option value="dueDate">Due date</option>
-          <option value="issuedAt">Issued date</option>
+          <option value="dueDate">Due Date</option>
+          <option value="issuedAt">Issued Date</option>
         </select>
-        <label className="filter-date"><span>{dateKind === "dueDate" ? "Due from" : "Issued from"}</span><input className="af-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} /></label>
+        <label className="filter-date"><span>{dateKind === "dueDate" ? "Due From" : "Issued From"}</span><input className="af-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} /></label>
         <label className="filter-date"><span>To</span><input className="af-input" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} /></label>
-        {hasFilters && <button className="header-action-button" type="button" onClick={clearFilters}>Clear filters</button>}
+        {hasFilters && <button className="header-action-button" type="button" onClick={clearFilters}>Clear Filters</button>}
       </section>
 
       <section className="billing-workbench">
         <article className="content-card billing-register-panel">
-          <div className="section-head"><div><span className="card-label">Invoices</span><h2>All invoices</h2></div><StatusPill tone="neutral">{invoices.length} {invoices.length === 1 ? "invoice" : "invoices"}</StatusPill></div>
-          <div className="billing-register-head"><span>Invoice and customer</span><span>Amount / still owed</span><span>Due and POD</span><span>Status</span></div>
+          <div className="section-head"><div><span className="card-label">Invoices</span><h2>All Invoices</h2></div><StatusPill tone="neutral">{invoices.length} {invoices.length === 1 ? "Invoice" : "Invoices"}</StatusPill></div>
+          <div className="billing-register-head"><span>Invoice and Customer</span><span>Amount / Still Owed</span><span>Due and POD</span><span>Status</span></div>
           <div className="billing-register-list">
             {invoices.slice(0, rowsShown).map(item => (
               <button className={`billing-register-item${item.id === selectedInvoice?.id ? " active" : ""}`} key={item.id} type="button" onClick={() => setSelectedInvoiceId(item.id)}>
-                <span><strong>{item.invoice}</strong><small>{item.client} · {item.tripCode || "No job"}</small></span>
-                <span><strong>{item.amount}</strong><small>{item.balanceAmount} still owed</small></span>
-                <span><strong>{item.dueLabel}</strong><small>{!item.tripCode ? "No job linked" : item.podVerified ? "POD verified" : "POD pending"}</small></span>
+                <span><strong>{item.invoice}</strong><small>{item.client} · {item.tripCode || "No Job"}</small></span>
+                <span><strong>{item.amount}</strong><small>{item.balanceAmount} Still Owed</small></span>
+                <span><strong>{item.dueLabel}</strong><small>{!item.tripCode ? "No Job Linked" : item.podVerified ? "POD Verified" : "POD Pending"}</small></span>
                 <span><StatusPill tone={item.tone}>{item.statusLabel}</StatusPill><small>{item.lane}</small></span>
               </button>
             ))}
             {!loading && invoices.length === 0 && <p className="finance-empty">{hasFilters ? "No invoices match your filters." : "No invoices yet. Create your first invoice."}</p>}
           </div>
-          {invoices.length > rowsShown && <div className="finance-more"><span>Showing {rowsShown} of {invoices.length}</span><button className="header-action-button" type="button" onClick={() => setRowsShown(count => count + 100)}>Show more</button></div>}
+          {invoices.length > rowsShown && <div className="finance-more"><span>Showing {rowsShown} of {invoices.length}</span><button className="header-action-button" type="button" onClick={() => setRowsShown(count => count + 100)}>Show More</button></div>}
         </article>
 
         <aside className="content-card billing-inspector">
           {selectedInvoice ? <>
-            <div className="section-head"><div><span className="card-label">Chosen invoice</span><h2>{selectedInvoice.invoice}</h2></div><StatusPill tone={selectedInvoice.tone}>{selectedInvoice.statusLabel}</StatusPill></div>
+            <div className="section-head"><div><span className="card-label">Chosen Invoice</span><h2>{selectedInvoice.invoice}</h2></div><StatusPill tone={selectedInvoice.tone}>{selectedInvoice.statusLabel}</StatusPill></div>
             <div className="billing-inspector-client"><strong>{selectedInvoice.client}</strong><p>{[selectedInvoice.tripCode || "No job linked", selectedInvoice.lane].filter(Boolean).join(" · ")}</p></div>
             <dl className="billing-inspector-facts">
               <div><dt>Net</dt><dd>{selectedInvoice.netAmount}</dd></div><div><dt>VAT ({selectedInvoice.vatRate}%)</dt><dd>{selectedInvoice.vatAmount}</dd></div>
-              <div><dt>Gross</dt><dd>{selectedInvoice.amount}</dd></div><div><dt>Paid</dt><dd>{selectedInvoice.paidAmount}{selectedInvoice.creditedValue > 0 && <small> + credit £{selectedInvoice.creditedValue.toFixed(2)}</small>}</dd></div>
+              <div><dt>Gross</dt><dd>{selectedInvoice.amount}</dd></div><div><dt>Paid</dt><dd>{selectedInvoice.paidAmount}{selectedInvoice.creditedValue > 0 && <small> + Credit £{selectedInvoice.creditedValue.toFixed(2)}</small>}</dd></div>
               <div><dt>Balance</dt><dd>{selectedInvoice.balanceAmount}</dd></div><div><dt>Due</dt><dd>{selectedInvoice.dueLabel}</dd></div>
             </dl>
-            {selectedInvoice.tripCode && <div className={`billing-pod-state ${selectedInvoice.podVerified ? "verified" : "pending"}`}><span>{selectedInvoice.podVerified ? "POD Verified" : "POD Pending"}</span><button type="button" onClick={() => togglePod(selectedInvoice)}>{selectedInvoice.podVerified ? "Mark pending" : "Verify POD"}</button></div>}
+            {selectedInvoice.tripCode && <div className={`billing-pod-state ${selectedInvoice.podVerified ? "verified" : "pending"}`}><span>{selectedInvoice.podVerified ? "POD Verified" : "POD Pending"}</span><button type="button" onClick={() => togglePod(selectedInvoice)}>{selectedInvoice.podVerified ? "Mark Pending" : "Verify POD"}</button></div>}
             <div className="billing-inspector-actions">
-              <button className="af-submit-btn" type="button" onClick={() => navigate(`/admin/billing/${selectedInvoice.id}`)}>{["paid", "draft"].includes(selectedInvoice.status) ? "Open invoice" : "Open and record payment"}</button>
-              {selectedInvoice.status === "draft" && <button className="header-action-button" type="button" onClick={() => setSending({ id: selectedInvoice.id, number: selectedInvoice.invoice, client: selectedInvoice.client, amount: selectedInvoice.amount })}>Mark as sent</button>}
-              {selectedInvoice.status !== "hold" && selectedInvoice.status !== "paid" && <button className="header-action-button" type="button" onClick={() => updateStatus(selectedInvoice.id, "hold")}>Place on hold</button>}
-              {selectedInvoice.status === "hold" && <button className="header-action-button" type="button" onClick={() => updateStatus(selectedInvoice.id, "release")}>Release hold</button>}
-              <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/${selectedInvoice.id}/edit`)}>{selectedInvoice.locked ? "Edit details" : "Edit invoice"}</button>
-              {selectedInvoice.locked && selectedInvoice.balanceAmountValue > 0 && <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/${selectedInvoice.id}?credit=1`)}>Credit note</button>}
-              {!selectedInvoice.locked && <button className="header-action-button danger" type="button" onClick={() => setDeleteTarget(selectedInvoice)}>Delete draft</button>}
+              <button className="af-submit-btn" type="button" onClick={() => navigate(`/admin/billing/${selectedInvoice.id}`)}>{["paid", "draft"].includes(selectedInvoice.status) ? "Open Invoice" : "Open and Record Payment"}</button>
+              {selectedInvoice.status === "draft" && <button className="header-action-button" type="button" onClick={() => setSending({ id: selectedInvoice.id, number: selectedInvoice.invoice, client: selectedInvoice.client, amount: selectedInvoice.amount })}>Mark as Sent</button>}
+              {selectedInvoice.status !== "hold" && selectedInvoice.status !== "paid" && <button className="header-action-button" type="button" onClick={() => updateStatus(selectedInvoice.id, "hold")}>Place on Hold</button>}
+              {selectedInvoice.status === "hold" && <button className="header-action-button" type="button" onClick={() => updateStatus(selectedInvoice.id, "release")}>Release Hold</button>}
+              <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/${selectedInvoice.id}/edit`)}>{selectedInvoice.locked ? "Edit Details" : "Edit Invoice"}</button>
+              {selectedInvoice.locked && selectedInvoice.balanceAmountValue > 0 && <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/${selectedInvoice.id}?credit=1`)}>Credit Note</button>}
+              {!selectedInvoice.locked && <button className="header-action-button danger" type="button" onClick={() => setDeleteTarget(selectedInvoice)}>Delete Draft</button>}
             </div>
           </> : <p className="finance-empty">Select an invoice to review.</p>}
         </aside>
@@ -273,7 +274,7 @@ export function AdminBillingPage() {
       {sending && <MarkSentModal invoice={sending} onCancel={() => setSending(null)} onDone={() => { setSending(null); refetch(false); }} />}
       <DeleteReasonModal
         open={Boolean(deleteTarget)}
-        title="Delete invoice"
+        title="Delete Invoice"
         recordLabel={deleteTarget ? `${deleteTarget.invoice} · ${deleteTarget.client}` : ""}
         loading={deleting}
         onCancel={() => setDeleteTarget(null)}

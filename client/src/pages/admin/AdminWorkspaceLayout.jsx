@@ -7,20 +7,20 @@ import { clearAuthSession, getAuthSession, saveAuthSession } from "../../utils/a
 
 export const adminMenu = [
   { to: "/admin",           label: "Overview",      end: true, icon: "overview" },
-  { to: "/admin/planning",  label: "Planning board", icon: "board",         group: "Operations" },
+  { to: "/admin/planning",  label: "Planning Board", icon: "board",         group: "Operations" },
   { to: "/admin/jobs",      label: "Jobs",           icon: "jobs",          group: "Operations" },
   { to: "/admin/trips",     label: "Dispatch",       icon: "dispatch",      group: "Operations" },
-  { to: "/admin/tracking",  label: "Live tracking",  icon: "tracking",      group: "Operations" },
+  { to: "/admin/tracking",  label: "Live Tracking",  icon: "tracking",      group: "Operations" },
   { to: "/admin/customers", label: "Customers",      icon: "customers",     group: "Operations" },
   { to: "/admin/vehicles",  label: "Vehicles",       icon: "vehicles",      group: "Fleet" },
   { to: "/admin/drivers",   label: "Drivers",        icon: "drivers",       group: "Fleet" },
   { to: "/admin/maintenance", label: "Maintenance",  icon: "maintenance",   group: "Fleet" },
   { to: "/admin/finance",   label: "Finance",        icon: "finance",       group: "Money" },
   { to: "/admin/billing",   label: "Billing",        icon: "billing",       group: "Money" },
-  { to: "/admin/alerts",    label: "Alerts",         icon: "alerts",        group: "Team & system" },
-  { to: "/admin/employees", label: "Employees",      icon: "employees",     group: "Team & system" },
-  { to: "/admin/activity",  label: "Activity report", icon: "activity",     group: "Team & system" },
-  { to: "/admin/settings",  label: "Settings",       icon: "settings",      group: "Team & system" }
+  { to: "/admin/alerts",    label: "Alerts",         icon: "alerts",        group: "Team & System" },
+  { to: "/admin/employees", label: "Employees",      icon: "employees",     group: "Team & System" },
+  { to: "/admin/activity",  label: "Activity Report", icon: "activity",     group: "Team & System" },
+  { to: "/admin/settings",  label: "Settings",       icon: "settings",      group: "Team & System" }
 ];
 
 const menuAccessKey = {
@@ -89,7 +89,7 @@ export function AdminWorkspaceLayout({ badge, title, description, highlights, hi
   }, [isEmployee, location.pathname, navigate, session?.role]);
   const visibleMenu = session?.role === "employee"
     ? [
-        { to: "/admin/home", label: "My dashboard", end: true, icon: "home" },
+        { to: "/admin/home", label: "My Dashboard", end: true, icon: "home" },
         ...adminMenu.filter((item) => session.accessModules?.includes(menuAccessKey[item.to]))
       ]
     : adminMenu;
@@ -112,7 +112,7 @@ export function AdminWorkspaceLayout({ badge, title, description, highlights, hi
       highlights={highlights}
       hideHeaderIntro={hideHeaderIntro}
       menu={visibleMenu}
-      roleLabel={isEmployee ? "Employee workspace" : "Admin workspace"}
+      roleLabel={isEmployee ? "Employee Workspace" : "Admin Workspace"}
       scopeNote={null}
       account={{ name: session?.name, role: isEmployee ? "Employee" : "Administrator", onLogout: handleLogout }}
       headerContent={!isEmployee && !pageOwnsBell

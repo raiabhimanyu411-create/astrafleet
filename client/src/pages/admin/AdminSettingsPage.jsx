@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { useEffect, useMemo, useState } from "react";
 import { getSettingsSchema, updateSettings } from "../../api/settingsApi";
 import { AdminProfileSettings } from "./AdminProfileSettings";
@@ -46,7 +47,7 @@ function TextSettingRow({ def, value, onChange }) {
   return (
     <div className={`st-row st-row-text-setting${error ? " has-error" : ""}`}>
       <div className="st-row-text">
-        <label htmlFor={id}>{def.label}</label>
+        <label htmlFor={id}>{asLabel(def.label)}</label>
         <p>{def.help}</p>
       </div>
       <div className="st-row-control">
@@ -76,14 +77,14 @@ function SettingRow({ def, value, onChange }) {
   return (
     <div className={`st-row${error ? " has-error" : ""}`}>
       <div className="st-row-text">
-        <label htmlFor={id}>{def.label}</label>
+        <label htmlFor={id}>{asLabel(def.label)}</label>
         <p>{def.help}</p>
       </div>
       <div className="st-row-control">
         <div className="st-input">
           {def.options ? (
             <select id={id} value={value} onChange={(e) => onChange(def.key, e.target.value)}>
-              {def.options.map((option) => <option key={option} value={String(option)}>{option}</option>)}
+              {def.options.map((option) => <option key={option} value={String(option)}>{asLabel(String(option))}</option>)}
             </select>
           ) : (
             <input
@@ -213,7 +214,7 @@ export function AdminSettingsPage() {
             <p>Company-wide values used for pricing, invoices, reminders and maintenance. Every change is recorded in the Activity report.</p>
           </div>
           <button type="button" className="st-btn" onClick={resetAll} disabled={loading || allDefault || saving}>
-            Reset all to default
+            Reset All to Default
           </button>
         </header>
 
@@ -221,7 +222,7 @@ export function AdminSettingsPage() {
           <AdminProfileSettings />
         </section>
 
-        {loading && <p className="st-muted">Loading settings…</p>}
+        {loading && <p className="st-muted">Loading Settings…</p>}
         {loadError && <div className="st-banner error" role="alert">{loadError}</div>}
         {notice && <div className={`st-banner ${notice.tone}`} role="status">{notice.text}</div>}
 
@@ -232,12 +233,12 @@ export function AdminSettingsPage() {
             <section className={`st-card${group.caution ? " caution" : ""}`} key={group.key} aria-labelledby={`group-${group.key}`}>
               <header className="st-card-head">
                 <div>
-                  <h2 id={`group-${group.key}`}>{group.title}</h2>
+                  <h2 id={`group-${group.key}`}>{asLabel(group.title, 14)}</h2>
                   <p>{group.description}</p>
                 </div>
                 {group.key === "costing" && costPerMile !== null && (
                   <div className="st-stat">
-                    <span>Fuel cost per mile</span>
+                    <span>Fuel Cost per Mile</span>
                     <strong>£{costPerMile.toFixed(2)}</strong>
                   </div>
                 )}
@@ -254,13 +255,13 @@ export function AdminSettingsPage() {
         {changedKeys.length > 0 && (
           <div className="st-savebar" role="region" aria-label="Unsaved changes">
             <span>
-              {changedKeys.length} unsaved {changedKeys.length === 1 ? "change" : "changes"}
+              {changedKeys.length} Unsaved {changedKeys.length === 1 ? "Change" : "Changes"}
               {hasErrors && " · fix the highlighted fields"}
             </span>
             <div className="st-savebar-actions">
               <button type="button" className="st-btn" onClick={() => setDraft(saved)} disabled={saving}>Discard</button>
               <button type="button" className="st-btn primary" onClick={requestSave} disabled={saving || hasErrors}>
-                {saving ? "Saving…" : "Save changes"}
+                {saving ? "Saving…" : "Save Changes"}
               </button>
             </div>
           </div>
@@ -270,19 +271,19 @@ export function AdminSettingsPage() {
       {confirming && (
         <div className="st-modal-backdrop" role="presentation" onClick={() => setConfirming(false)}>
           <div className="st-modal" role="dialog" aria-modal="true" aria-labelledby="st-confirm-title" onClick={(e) => e.stopPropagation()}>
-            <h2 id="st-confirm-title">Recalculate maintenance due dates?</h2>
+            <h2 id="st-confirm-title">Recalculate Maintenance Due Dates?</h2>
             <p>The next due date of every truck and trailer will be worked out again from its last completed check:</p>
             <ul>
               {maintenanceChanges.map((def) => (
                 <li key={def.key}>
-                  <strong>{def.label}</strong>: {formatValue(def, saved[def.key])} → {formatValue(def, draft[def.key])}
+                  <strong>{asLabel(def.label)}</strong>: {formatValue(def, saved[def.key])} → {formatValue(def, draft[def.key])}
                 </li>
               ))}
             </ul>
             <p className="st-muted">You can switch back at any time with Reset to default.</p>
             <div className="st-modal-actions">
               <button type="button" className="st-btn" onClick={() => setConfirming(false)}>Cancel</button>
-              <button type="button" className="st-btn primary" onClick={save} autoFocus>Save and recalculate</button>
+              <button type="button" className="st-btn primary" onClick={save} autoFocus>Save and Recalculate</button>
             </div>
           </div>
         </div>

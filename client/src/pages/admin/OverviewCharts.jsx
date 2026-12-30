@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -99,7 +100,7 @@ export function ColumnChart({ data, series, formatValue = v => String(v), format
               />
               {segments}
               {(band >= 34 || i % 2 === data.length % 2) && (
-                <text x={cx} y={height - 8} className="ovc-tick" textAnchor="middle">{d.label}</text>
+                <text x={cx} y={height - 8} className="ovc-tick" textAnchor="middle">{asLabel(d.label)}</text>
               )}
             </g>
           );
@@ -112,9 +113,9 @@ export function ColumnChart({ data, series, formatValue = v => String(v), format
           style={{ left: Math.min(width - 150, Math.max(0, pad.left + band * hover + band / 2 - 75)), top: Math.max(0, y(totals[hover]) - 64) }}
           role="status"
         >
-          <strong>{data[hover].label} {data[hover].year}</strong>
+          <strong>{asLabel(data[hover].label)} {data[hover].year}</strong>
           {series.map(s => (
-            <span key={s.key}><i style={{ background: s.color }} />{s.label}<b>{formatValue(data[hover][s.key] || 0)}</b></span>
+            <span key={s.key}><i style={{ background: s.color }} />{asLabel(s.label)}<b>{formatValue(data[hover][s.key] || 0)}</b></span>
           ))}
         </div>
       )}
@@ -135,7 +136,7 @@ export function StatusMeter({ parts, total }) {
       </div>
       <ul className="ovc-meter-legend">
         {parts.map(p => (
-          <li key={p.label}><i style={{ background: p.color }} />{p.label}<b>{p.value}</b></li>
+          <li key={p.label}><i style={{ background: p.color }} />{asLabel(p.label)}<b>{p.value}</b></li>
         ))}
       </ul>
     </div>
@@ -143,11 +144,11 @@ export function StatusMeter({ parts, total }) {
 }
 
 const MAP_STATUS = {
-  in_transit: { color: STATUS_COLORS.info, label: "On the road" },
+  in_transit: { color: STATUS_COLORS.info, label: "On the Road" },
   planned: { color: STATUS_COLORS.info, label: "Planned" },
   available: { color: STATUS_COLORS.success, label: "Available" },
-  maintenance: { color: STATUS_COLORS.danger, label: "Off road" },
-  stopped: { color: STATUS_COLORS.danger, label: "Off road" }
+  maintenance: { color: STATUS_COLORS.danger, label: "Off Road" },
+  stopped: { color: STATUS_COLORS.danger, label: "Off Road" }
 };
 
 export function FleetMap({ points }) {

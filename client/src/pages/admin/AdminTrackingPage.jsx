@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getTrackingVehiclePath, getTrackingVehicleRoute, updateTrackingVehicle } from "../../api/adminApi";
@@ -15,7 +16,7 @@ const REFRESH_MS = 30000;
 const VEHICLE_STATUS = [
   { value: "available", label: "Available" },
   { value: "planned", label: "Planned" },
-  { value: "in_transit", label: "In transit" },
+  { value: "in_transit", label: "In Transit" },
   { value: "maintenance", label: "Maintenance" },
   { value: "stopped", label: "Stopped" }
 ];
@@ -23,14 +24,14 @@ const VEHICLE_STATUS = [
 // Summary cards double as filters; keys match the backend operationalSummary keys.
 const SUMMARY_ORDER = ["all", "moving", "stopped", "assigned", "available", "offroad", "offline", "unauthorised"];
 const SUMMARY_LABEL = {
-  all: "All trucks",
+  all: "All Trucks",
   moving: "Moving",
-  stopped: "Stopped on duty",
+  stopped: "Stopped on Duty",
   assigned: "Assigned",
   available: "Available",
-  offroad: "Off road",
-  offline: "Tracking offline",
-  unauthorised: "Moving without job"
+  offroad: "Off Road",
+  offline: "Tracking Offline",
+  unauthorised: "Moving Without Job"
 };
 
 const ukClock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Europe/London" });
@@ -77,7 +78,7 @@ function stateLabel(state = "") {
 
 function MovementBadge({ state }) {
   const meta = MOVEMENT_META[state] || MOVEMENT_META.Parked;
-  return <span className={`tk-badge ${meta.tone}`}><i style={{ background: meta.color }} />{stateLabel(state)}</span>;
+  return <span className={`tk-badge ${meta.tone}`}><i style={{ background: meta.color }} />{asLabel(stateLabel(state))}</span>;
 }
 
 export function AdminTrackingPage() {
@@ -235,8 +236,8 @@ export function AdminTrackingPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="GPS / live tracking"
-      title="Live tracking"
+      badge="GPS / Live Tracking"
+      title="Live Tracking"
       highlights={[]}
       hideHeaderIntro
       className="tracking-page-shell"
@@ -253,7 +254,7 @@ export function AdminTrackingPage() {
           </div>
         </div>
         <div className="tk-gps-health" title="Trucks that reported a position in the last 15 minutes">
-          <span>GPS fresh</span>
+          <span>GPS Fresh</span>
           <strong>{freshCount} of {allTrucks.length}</strong>
           <span className="tk-meter"><span style={{ width: `${allTrucks.length ? (freshCount / allTrucks.length) * 100 : 0}%` }} /></span>
         </div>
@@ -278,7 +279,7 @@ export function AdminTrackingPage() {
             aria-pressed={summaryFilter === item.key}
             onClick={() => setSummaryFilter(item.key)}
           >
-            <span>{item.label}</span>
+            <span>{asLabel(item.label)}</span>
             <strong>{item.value}</strong>
           </button>
         ))}
@@ -289,9 +290,9 @@ export function AdminTrackingPage() {
           <TrackingMap trucks={trucks} selectedId={selectedTruckId} onSelect={select} route={route} path={path?.parts} follow={picked} />
           <div className="tk-legend" aria-label="Map legend">
             {["Moving", "Stopped On Duty", "Assigned", "Parked", "Off Road", "Tracking Offline"].map(state => (
-              <span key={state}><i style={{ background: MOVEMENT_META[state].color }} />{stateLabel(state)}</span>
+              <span key={state}><i style={{ background: MOVEMENT_META[state].color }} />{asLabel(stateLabel(state))}</span>
             ))}
-            {path?.parts?.length > 0 && <span><i className="line" style={{ background: DRIVEN_COLOR }} />Road driven</span>}
+            {path?.parts?.length > 0 && <span><i className="line" style={{ background: DRIVEN_COLOR }} />Road Driven</span>}
           </div>
         </div>
 
@@ -306,7 +307,7 @@ export function AdminTrackingPage() {
               <dl className="tk-facts">
                 <div><dt>Driver</dt><dd>{selectedTruck.driver}</dd></div>
                 <div><dt>Speed</dt><dd className={selectedTruck.overspeed ? "danger" : ""}>{selectedTruck.speed}</dd></div>
-                <div><dt>Last ping</dt><dd className={selectedTruck.stale ? "warning" : ""}>{pingText(selectedTruck.lastPingMinutes)}</dd></div>
+                <div><dt>Last Ping</dt><dd className={selectedTruck.stale ? "warning" : ""}>{pingText(selectedTruck.lastPingMinutes)}</dd></div>
                 <div><dt>Accuracy</dt><dd>{selectedTruck.hasGps ? selectedTruck.accuracyLabel : "—"}</dd></div>
                 {placeText(selectedTruck) && <div className="wide"><dt>Location</dt><dd>{placeText(selectedTruck)}</dd></div>}
                 <div className="wide">
@@ -319,18 +320,18 @@ export function AdminTrackingPage() {
                 </div>
               </dl>
               <label className="tk-field">
-                <span>Vehicle status</span>
+                <span>Vehicle Status</span>
                 <select
                   className="tk-input"
                   value={selectedTruck.rawStatus}
                   disabled={savingId === selectedTruck.id}
                   onChange={e => changeStatus(selectedTruck, e.target.value)}
                 >
-                  {VEHICLE_STATUS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  {VEHICLE_STATUS.map(item => <option key={item.value} value={item.value}>{asLabel(item.label)}</option>)}
                 </select>
               </label>
               <div className="tk-selected-actions">
-                <button className="tk-btn primary" type="button" onClick={() => navigate(`/admin/tracking/vehicles/${selectedTruck.id}`)}>Vehicle detail</button>
+                <button className="tk-btn primary" type="button" onClick={() => navigate(`/admin/tracking/vehicles/${selectedTruck.id}`)}>Vehicle Detail</button>
                 {selectedTruck.hasGps && (
                   <a className="tk-btn" href={googleMapsUrl(selectedTruck)} rel="noreferrer" target="_blank">Google Maps</a>
                 )}
@@ -360,7 +361,7 @@ export function AdminTrackingPage() {
                       <small>{truck.driver}</small>
                     </span>
                     <span className="tk-side-meta">
-                      <span>{stateLabel(truck.movementState)}</span>
+                      <span>{asLabel(stateLabel(truck.movementState))}</span>
                       <small>{truck.hasGps ? pingText(truck.lastPingMinutes) : "No GPS"}</small>
                     </span>
                   </button>
@@ -380,13 +381,13 @@ export function AdminTrackingPage() {
               <input type="search" placeholder="Search registration, driver, location, job or trailer" value={search} onChange={e => setSearch(e.target.value)} />
             </label>
             <select className="tk-input tk-select" aria-label="Risk" value={riskFilter} onChange={e => setRiskFilter(e.target.value)}>
-              <option value="">All trucks</option>
+              <option value="">All Trucks</option>
               <option value="eta">Late</option>
               <option value="speed">Over 56 mph</option>
               <option value="nogps">No GPS</option>
-              <option value="driver">No driver</option>
+              <option value="driver">No Driver</option>
             </select>
-            <button className="tk-btn subtle" type="button" disabled={!hasFilters} onClick={clearFilters}>Clear filters</button>
+            <button className="tk-btn subtle" type="button" disabled={!hasFilters} onClick={clearFilters}>Clear Filters</button>
           </div>
           <div className="tk-table-shell">
             <table className="tk-table">
@@ -396,7 +397,7 @@ export function AdminTrackingPage() {
                   <th>Driver</th>
                   <th>Movement</th>
                   <th className="num">Speed</th>
-                  <th>Last ping</th>
+                  <th>Last Ping</th>
                   <th>Job</th>
                   <th>Status</th>
                   <th aria-label="Open" />
@@ -430,9 +431,9 @@ export function AdminTrackingPage() {
                           <span className="tk-job">{truck.tripCode}</span>
                           <small className={`tk-cell-sub${truck.etaRisk ? " danger" : ""}`}>ETA {truck.eta}{truck.etaLabel ? ` at ${truck.etaLabel}` : ""}{truck.etaRisk ? " · late" : ""}</small>
                         </>
-                      ) : <span className="tk-muted">No job</span>}
+                      ) : <span className="tk-muted">No Job</span>}
                     </td>
-                    <td className="tk-status-cell">{truck.status}</td>
+                    <td className="tk-status-cell">{asLabel(truck.status)}</td>
                     <td className="tk-open-cell">
                       <button
                         className="tk-icon-btn"
@@ -447,7 +448,7 @@ export function AdminTrackingPage() {
                   <tr className="tk-empty-row">
                     <td colSpan="8">
                       {hasFilters ? "No trucks match these filters." : "No vehicles are registered for tracking yet."}
-                      {hasFilters && <button className="tk-link-btn" type="button" onClick={clearFilters}>Clear filters</button>}
+                      {hasFilters && <button className="tk-link-btn" type="button" onClick={clearFilters}>Clear Filters</button>}
                     </td>
                   </tr>
                 )}
@@ -458,7 +459,7 @@ export function AdminTrackingPage() {
 
         <div className="tk-card tk-exceptions">
           <div className="tk-card-head">
-            <h2>Needs attention</h2>
+            <h2>Needs Attention</h2>
             <span className="tk-count">{exceptions.length}</span>
           </div>
           {exceptions.length ? (
@@ -470,7 +471,7 @@ export function AdminTrackingPage() {
                     disabled={!item.vehicleId}
                     onClick={() => item.vehicleId && selectOnMap(item.vehicleId)}
                   >
-                    <strong>{item.title}</strong>
+                    <strong>{asLabel(item.title, 14)}</strong>
                     <small>{item.description}</small>
                   </button>
                 </li>

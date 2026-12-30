@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import "./GoodsEditor.css";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -13,11 +14,14 @@ import { DelayTag, PointWarnings, PunctualityPill } from "./punctuality";
 import { toast } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
 
+// Fixed words from the server, not text somebody typed.
+const FIXED_VALUES = new Set(["No postcode given", "No driver assigned", "No vehicle assigned", "No trailer assigned", "No limit", "Custom route"]);
+
 function DetailField({ label, value }) {
   return (
     <div className="fl-field">
-      <span className="fl-field-label">{label}</span>
-      <strong className="fl-field-value">{value || "—"}</strong>
+      <span className="fl-field-label">{asLabel(label)}</span>
+      <strong className="fl-field-value">{FIXED_VALUES.has(value) ? asLabel(value) : value || "—"}</strong>
     </div>
   );
 }
@@ -27,8 +31,8 @@ function SectionCard({ label, title, badge, badgeTone, children }) {
     <div className="content-card" style={{ marginBottom: 14 }}>
       <div className="section-head">
         <div>
-          <span className="card-label">{label}</span>
-          <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>{title}</h2>
+          <span className="card-label">{asLabel(label)}</span>
+          <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>{asLabel(title, 14)}</h2>
         </div>
         {badge && <StatusPill tone={badgeTone || "neutral"}>{badge}</StatusPill>}
       </div>
@@ -38,14 +42,14 @@ function SectionCard({ label, title, badge, badgeTone, children }) {
 }
 
 const STATUS_FLOW = [
-  { from: "planned",   action: "Start loading",   next: "loading",   tone: "warning" },
-  { from: "loading",   action: "Dispatch job",    next: "active",    tone: "success" },
-  { from: "active",    action: "Mark delivered",  next: "completed", tone: "success" }
+  { from: "planned",   action: "Start Loading",   next: "loading",   tone: "warning" },
+  { from: "loading",   action: "Dispatch Job",    next: "active",    tone: "success" },
+  { from: "active",    action: "Mark Delivered",  next: "completed", tone: "success" }
 ];
 
-// "in_transit" → "In transit": status words from the API shown in sentence case.
-const sentence = value => (value ? String(value).charAt(0).toUpperCase() + String(value).slice(1).replace(/_/g, " ") : value);
-const STEP_LABELS = { planned: "Planned", loading: "Loading", active: "In transit", completed: "Completed" };
+// "in_transit" → "In transit": status words from the API shown in title case.
+const sentence = value => statusLabel(value);
+const STEP_LABELS = { planned: "Planned", loading: "Loading", active: "In Transit", completed: "Completed" };
 const LOAD_ICONS = { general: "📦", hazardous: "⚠️", refrigerated: "❄️", oversized: "🔩", fragile: "🫙" };
 const STOP_TYPE_ICON = { pickup: "↑", delivery: "↓", waypoint: "●" };
 
@@ -77,10 +81,10 @@ function RouteProgressCard({ points, events }) {
     <div className="content-card" style={{ marginTop: 14 }}>
       <div className="section-head">
         <div>
-          <span className="card-label">Driver app · live</span>
-          <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Route progress — arrival &amp; departure</h2>
+          <span className="card-label">Driver App · Live</span>
+          <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>Route Progress — Arrival & Departure</h2>
         </div>
-        <StatusPill tone={done === points.length ? "success" : "neutral"}>{done}/{points.length} completed</StatusPill>
+        <StatusPill tone={done === points.length ? "success" : "neutral"}>{done}/{points.length} Completed</StatusPill>
       </div>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -89,10 +93,10 @@ function RouteProgressCard({ points, events }) {
               <th style={progressHead}>#</th>
               <th style={progressHead}>Point</th>
               <th style={progressHead}>Status</th>
-              <th style={progressHead}>Planned arrival</th>
-              <th style={progressHead}>Actual arrival</th>
-              <th style={progressHead}>Planned departure</th>
-              <th style={progressHead}>Actual departure</th>
+              <th style={progressHead}>Planned Arrival</th>
+              <th style={progressHead}>Actual Arrival</th>
+              <th style={progressHead}>Planned Departure</th>
+              <th style={progressHead}>Actual Departure</th>
             </tr>
           </thead>
           <tbody>
@@ -100,7 +104,7 @@ function RouteProgressCard({ points, events }) {
               <tr key={point.key}>
                 <td style={progressCell}><strong>{point.kind === "pickup" ? "C" : point.kind === "return" ? "R" : point.kind === "waypoint" ? "W" : point.label.replace(/\D/g, "")}</strong></td>
                 <td style={{ ...progressCell, whiteSpace: "normal", minWidth: 200 }}>
-                  <strong style={{ color: "#0F141A" }}>{point.label}</strong>
+                  <strong style={{ color: "#0F141A" }}>{asLabel(point.label)}</strong>
                   <div style={{ color: "#5F6B7A", fontSize: "var(--fs-12)", marginTop: 2 }}>{point.address}</div>
                   <PointWarnings point={point} />
                 </td>
@@ -120,7 +124,7 @@ function RouteProgressCard({ points, events }) {
       {events?.length > 0 && (
         <div style={{ marginTop: 10 }}>
           <button className="header-action-button" type="button" onClick={() => setShowLog(v => !v)}>
-            {showLog ? "Hide GPS log" : `Show GPS log (${events.length})`}
+            {showLog ? "Hide GPS Log" : `Show GPS Log (${events.length})`}
           </button>
           {showLog && (
             <div style={{ overflowX: "auto", marginTop: 8 }}>
@@ -176,7 +180,7 @@ function JobMoreMenu({ items }) {
         <div className="job-more-list" role="menu">
           {items.map(item => (
             <button key={item.label} role="menuitem" type="button" onClick={() => { setOpen(false); item.onClick(); }}>
-              {item.label}
+              {asLabel(item.label)}
             </button>
           ))}
         </div>
@@ -309,8 +313,8 @@ export function JobDetailPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Job management"
-      title={data ? `Job ${data.code}` : "Job details"}
+      badge="Job Management"
+      title={data ? `Job ${data.code}` : "Job Details"}
       description="Full job profile with route, load, driver, vehicle, and stop information."
       highlights={[]}
     >
@@ -318,18 +322,18 @@ export function JobDetailPage() {
         {/* Back + actions */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, gap: 12, flexWrap: "wrap" }}>
           <button className="af-back-btn" type="button" onClick={() => navigate("/admin/jobs")}>
-            ← Back to jobs
+            ← Back to Jobs
           </button>
           {data && (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${id}/edit`)}>
-                Edit job
+                Edit Job
               </button>
               <JobMoreMenu
                 items={[
-                  canBlock && !showBlockInput && { label: "Block job", onClick: () => setShowBlockInput(true) },
-                  data.status === "planned" && { label: "Cancel job", onClick: () => setShowCancelModal(true) },
-                  !["loading", "active"].includes(data.status) && { label: "Delete job", onClick: () => setShowDeleteModal(true) }
+                  canBlock && !showBlockInput && { label: "Block Job", onClick: () => setShowBlockInput(true) },
+                  data.status === "planned" && { label: "Cancel Job", onClick: () => setShowCancelModal(true) },
+                  !["loading", "active"].includes(data.status) && { label: "Delete Job", onClick: () => setShowDeleteModal(true) }
                 ].filter(Boolean)}
               />
             </div>
@@ -344,11 +348,11 @@ export function JobDetailPage() {
             <div style={{ background: "#fff", border: "1px solid #E9EBED", borderRadius: 14, padding: "18px 22px", marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", boxShadow: "0 1px 3px rgba(15,23,42,0.05)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
                 <div>
-                  <span className="fl-field-label">Job status</span>
+                  <span className="fl-field-label">Job Status</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <StatusPill tone={data.statusTone}>{STEP_LABELS[data.status] || sentence(data.status)}</StatusPill>
-                    <StatusPill tone={data.priorityTone}>{sentence(data.priority)} priority</StatusPill>
-                    <StatusPill tone="neutral">POD: {String(data.podStatus || "").replace(/_/g, " ")}</StatusPill>
+                    <StatusPill tone={data.priorityTone}>{sentence(data.priority)} Priority</StatusPill>
+                    <StatusPill tone="neutral">POD: {asLabel(String(data.podStatus || "").replace(/_/g, " "))}</StatusPill>
                     <PunctualityPill summary={data.punctuality} />
                     {data.driverExecution?.statusLabel && data.driverExecution.statusLabel !== "—" && (
                       <StatusPill tone={data.driverExecution?.statusTone || "neutral"}>
@@ -402,7 +406,7 @@ export function JobDetailPage() {
                 )}
                 {["blocked", "cancelled"].includes(data.status) && (
                   <button className="header-action-button" type="button" onClick={() => handleStatusChange("planned")}>
-                    Reset to planned
+                    Reset to Planned
                   </button>
                 )}
               </div>
@@ -411,7 +415,7 @@ export function JobDetailPage() {
             {/* Block reason input */}
             {showBlockInput && (
               <div style={{ background: "#fff8f8", border: "1px solid rgba(217, 21, 21,0.2)", borderRadius: 12, padding: "16px 20px", marginBottom: 14 }}>
-                <p style={{ margin: "0 0 10px", fontSize: "0.86rem", fontWeight: 600, color: "#C62828" }}>Block reason</p>
+                <p style={{ margin: "0 0 10px", fontSize: "0.86rem", fontWeight: 600, color: "#C62828" }}>Block Reason</p>
                 <div style={{ display: "flex", gap: 8 }}>
                   <input
                     className="af-input"
@@ -435,7 +439,7 @@ export function JobDetailPage() {
             {(data.cancellationReason || data.delayReason || data.failedDeliveryReason) && (
               <div style={{ background: "#fff8f8", border: "1px solid rgba(217, 21, 21,0.2)", borderRadius: 12, padding: "14px 18px", marginBottom: 14 }}>
                 <strong style={{ fontSize: "var(--fs-12)", color: "#C62828" }}>
-                  {data.failedDeliveryReason ? "Failed delivery reason" : data.cancellationReason ? "Cancellation reason" : "Delay reason"}:
+                  {data.failedDeliveryReason ? "Failed Delivery Reason" : data.cancellationReason ? "Cancellation Reason" : "Delay Reason"}:
                 </strong>
                 <span style={{ fontSize: "var(--fs-12)", color: "#414D5C", marginLeft: 8 }}>
                   {data.failedDeliveryReason || data.cancellationReason || data.delayReason}
@@ -454,37 +458,37 @@ export function JobDetailPage() {
               </SectionCard>
 
               {/* Load */}
-              <SectionCard label="Load details" title={`${LOAD_ICONS[data.load.type] || "📦"} ${sentence(data.load.type)} load`}>
+              <SectionCard label="Load Details" title={`${LOAD_ICONS[data.load.type] || "📦"} ${sentence(data.load.type)} Load`}>
                 <div className="detail-grid">
                   <DetailField label="Reference" value={data.load.reference} />
                   <DetailField label="Load ID" value={data.load.loadId} />
                   <DetailField label="Weight"      value={data.load.weightKg} />
                   <DetailField label="Volume"      value={data.load.volumeCbm} />
-                  <DetailField label="Vehicle requirement" value={data.load.vehicleRequirement} />
+                  <DetailField label="Vehicle Requirement" value={data.load.vehicleRequirement} />
                   <DetailField label="Freight"     value={data.load.freight} />
                   <div className="detail-wide"><DetailField label="Description" value={data.load.description} /></div>
                   {data.specialInstructions && (
-                    <div className="detail-wide"><DetailField label="Special instructions" value={data.specialInstructions} /></div>
+                    <div className="detail-wide"><DetailField label="Special Instructions" value={data.specialInstructions} /></div>
                   )}
                 </div>
               </SectionCard>
 
               {/* Route & Schedule */}
-              <SectionCard label="Route & schedule" title={data.route.from && data.route.to ? `${data.route.from} → ${data.route.to}` : "Custom route"}>
+              <SectionCard label="Route & Schedule" title={data.route.from && data.route.to ? `${data.route.from} → ${data.route.to}` : "Custom Route"}>
                 <div className="detail-grid">
-                  <DetailField label="Pickup address"  value={data.route.pickupAddress || data.route.from} />
-                  <DetailField label="Drop address"    value={data.route.dropAddress || data.route.to} />
-                  <DetailField label="Collection arrival (UK)" value={data.schedule.collectionArrival} />
-                  <DetailField label="Actual collection arrival (UK)" value={data.schedule.actualCollectionArrival} />
-                  <DetailField label="Collection departure (UK)" value={data.schedule.collectionDeparture} />
-                  <DetailField label="Planned delivery arrival (UK)" value={data.schedule.plannedDeliveryArrival} />
-                  <DetailField label="Planned delivery departure (UK)" value={data.schedule.plannedDeliveryDeparture} />
-                  <DetailField label="Delivery deadline" value={data.schedule.planAfterDeadline ? `${data.schedule.deliveryDeadline} · plan arrives after this` : data.schedule.deliveryDeadline} />
+                  <DetailField label="Pickup Address"  value={data.route.pickupAddress || data.route.from} />
+                  <DetailField label="Drop Address"    value={data.route.dropAddress || data.route.to} />
+                  <DetailField label="Collection Arrival (UK)" value={data.schedule.collectionArrival} />
+                  <DetailField label="Actual Collection Arrival (UK)" value={data.schedule.actualCollectionArrival} />
+                  <DetailField label="Collection Departure (UK)" value={data.schedule.collectionDeparture} />
+                  <DetailField label="Planned Delivery Arrival (UK)" value={data.schedule.plannedDeliveryArrival} />
+                  <DetailField label="Planned Delivery Departure (UK)" value={data.schedule.plannedDeliveryDeparture} />
+                  <DetailField label="Delivery Deadline" value={data.schedule.planAfterDeadline ? `${data.schedule.deliveryDeadline} · plan arrives after this` : data.schedule.deliveryDeadline} />
                   <DetailField label="Current ETA (UK)" value={data.schedule.eta} />
-                  <DetailField label="Actual collection departure (UK)" value={data.schedule.actualDeparture} />
-                  <DetailField label="Actual delivery arrival (UK)" value={data.schedule.actualArrival} />
+                  <DetailField label="Actual Collection Departure (UK)" value={data.schedule.actualDeparture} />
+                  <DetailField label="Actual Delivery Arrival (UK)" value={data.schedule.actualArrival} />
                   {data.schedule.dockWindow !== "—" && (
-                    <DetailField label="Dock window" value={data.schedule.dockWindow} />
+                    <DetailField label="Dock Window" value={data.schedule.dockWindow} />
                   )}
                   {data.route.distanceKm && (
                     <DetailField label="Distance" value={`${Math.round(data.route.distanceKm * 0.621371)} mi`} />
@@ -493,11 +497,11 @@ export function JobDetailPage() {
               </SectionCard>
 
               {/* Driver & Vehicle */}
-              <SectionCard label="Dispatch" title="Driver, truck & trailer">
+              <SectionCard label="Dispatch" title="Driver, Truck & Trailer">
                 {data.driver ? (
                   <div className="detail-grid" style={{ marginBottom: data.vehicle ? 12 : 0 }}>
-                    <DetailField label="Driver name"   value={data.driver.name} />
-                    <DetailField label="Employee code" value={data.driver.employeeCode} />
+                    <DetailField label="Driver Name"   value={data.driver.name} />
+                    <DetailField label="Employee Code" value={data.driver.employeeCode} />
                     <DetailField label="Phone"         value={data.driver.phone} />
                   </div>
                 ) : (
@@ -510,7 +514,7 @@ export function JobDetailPage() {
                       <DetailField label="Registration" value={data.vehicle.registration} />
                       <DetailField label="Model"        value={data.vehicle.model} />
                       <DetailField label="Type"         value={data.vehicle.type} />
-                      <DetailField label="Fleet code"   value={data.vehicle.fleetCode} />
+                      <DetailField label="Fleet Code"   value={data.vehicle.fleetCode} />
                       <DetailField label="Capacity"     value={data.vehicle.capacity} />
                     </div>
                   </>
@@ -519,49 +523,49 @@ export function JobDetailPage() {
                   <>
                     <div style={{ height: 1, background: "#E9EBED", margin: "12px 0" }} />
                     <div className="detail-grid">
-                      <DetailField label="Trailer registration" value={data.trailer.registration} />
-                      <DetailField label="Trailer code" value={data.trailer.code} />
-                      <DetailField label="Trailer type" value={data.trailer.type} />
-                      <DetailField label="Trailer capacity" value={data.trailer.capacity} />
+                      <DetailField label="Trailer Registration" value={data.trailer.registration} />
+                      <DetailField label="Trailer Code" value={data.trailer.code} />
+                      <DetailField label="Trailer Type" value={data.trailer.type} />
+                      <DetailField label="Trailer Capacity" value={data.trailer.capacity} />
                     </div>
                   </>
                 )}
                 {!data.driver && !data.vehicle && !data.trailer && (
                   <div style={{ display: "flex", justifyContent: "center" }}>
                     <button className="header-action-button" type="button" onClick={() => navigate(`/admin/trips/${id}/edit`)}>
-                      Assign driver, truck & trailer →
+                      Assign Driver, Truck & Trailer →
                     </button>
                   </div>
                 )}
               </SectionCard>
 
-              <SectionCard label="Dispatcher notes" title="Internal execution notes">
+              <SectionCard label="Dispatcher Notes" title="Internal Execution Notes">
                 <DetailField label="Notes" value={data.dispatcherNotes} />
               </SectionCard>
             </div>
 
             <div className="af-card-grid">
               <SectionCard
-                label="Driver execution"
-                title="Browser updates from driver"
+                label="Driver Execution"
+                title="Browser Updates from Driver"
                 badge={data.driverExecution?.statusLabel}
                 badgeTone={data.driverExecution?.statusTone}
               >
                 <div className="detail-grid">
-                  <DetailField label="Driver status" value={data.driverExecution?.statusLabel} />
+                  <DetailField label="Driver Status" value={data.driverExecution?.statusLabel} />
                   <DetailField label="POD Status" value={statusLabel(data.proofOfDelivery?.status)} />
                   <div className="detail-wide">
-                    <DetailField label="Delivery notes" value={data.driverExecution?.deliveryNotes} />
+                    <DetailField label="Delivery Notes" value={data.driverExecution?.deliveryNotes} />
                   </div>
                   {data.driverExecution?.failedDeliveryReason !== "—" && (
                     <div className="detail-wide">
-                      <DetailField label="Failed delivery reason" value={data.driverExecution.failedDeliveryReason} />
+                      <DetailField label="Failed Delivery Reason" value={data.driverExecution.failedDeliveryReason} />
                     </div>
                   )}
                 </div>
               </SectionCard>
 
-              <SectionCard label="Proof of delivery" title="Driver submitted POD" badge={`POD: ${data.proofOfDelivery?.status || "pending"}`} badgeTone={data.proofOfDelivery?.status === "verified" ? "success" : data.proofOfDelivery?.status === "uploaded" ? "warning" : "neutral"}>
+              <SectionCard label="Proof of Delivery" title="Driver Submitted POD" badge={`POD: ${data.proofOfDelivery?.status || "pending"}`} badgeTone={data.proofOfDelivery?.status === "verified" ? "success" : data.proofOfDelivery?.status === "uploaded" ? "warning" : "neutral"}>
                 <div className="pod-preview-grid">
                   <div>
                     <span className="card-label">Signature</span>
@@ -569,7 +573,7 @@ export function JobDetailPage() {
                       <button
                         className="pod-proof-thumb"
                         type="button"
-                        onClick={() => setProofPreview({ title: "Driver signature", src: data.proofOfDelivery.signatureData })}
+                        onClick={() => setProofPreview({ title: "Driver Signature", src: data.proofOfDelivery.signatureData })}
                       >
                         <img alt="Driver signature proof" src={data.proofOfDelivery.signatureData} />
                       </button>
@@ -578,12 +582,12 @@ export function JobDetailPage() {
                     )}
                   </div>
                   <div>
-                    <span className="card-label">Delivery photo</span>
+                    <span className="card-label">Delivery Photo</span>
                     {data.proofOfDelivery?.photoData ? (
                       <button
                         className="pod-proof-thumb"
                         type="button"
-                        onClick={() => setProofPreview({ title: "Delivery photo", src: data.proofOfDelivery.photoData })}
+                        onClick={() => setProofPreview({ title: "Delivery Photo", src: data.proofOfDelivery.photoData })}
                       >
                         <img alt="Delivery proof" src={data.proofOfDelivery.photoData} />
                       </button>
@@ -597,19 +601,19 @@ export function JobDetailPage() {
                     {data.proofOfDelivery.drops.map(drop => (
                       <div className="data-row" key={drop.key}>
                         <div>
-                          <strong>{drop.label}</strong>
+                          <strong>{asLabel(drop.label)}</strong>
                           <p>{drop.at}</p>
                           {drop.notes && <p style={{ whiteSpace: "pre-line" }}>{drop.notes}</p>}
                         </div>
                         <div style={{ display: "flex", gap: 8 }}>
                           {drop.signatureData && (
-                            <button className="header-action-button" type="button" onClick={() => setProofPreview({ title: `${drop.label} signature`, src: drop.signatureData })}>Signature</button>
+                            <button className="header-action-button" type="button" onClick={() => setProofPreview({ title: `${drop.label} Signature`, src: drop.signatureData })}>Signature</button>
                           )}
                           {drop.photoData && (
-                            <button className="header-action-button" type="button" onClick={() => setProofPreview({ title: `${drop.label} photo`, src: drop.photoData })}>Photo</button>
+                            <button className="header-action-button" type="button" onClick={() => setProofPreview({ title: `${drop.label} Photo`, src: drop.photoData })}>Photo</button>
                           )}
                         </div>
-                        <StatusPill tone={drop.outcome === "delivered" ? "success" : "danger"}>{drop.outcome === "delivered" ? "Delivered" : "Not delivered"}</StatusPill>
+                        <StatusPill tone={drop.outcome === "delivered" ? "success" : "danger"}>{drop.outcome === "delivered" ? "Delivered" : "Not Delivered"}</StatusPill>
                       </div>
                     ))}
                   </div>
@@ -621,7 +625,7 @@ export function JobDetailPage() {
               <div className="pod-lightbox" role="dialog" aria-modal="true" aria-label={proofPreview.title} onClick={() => setProofPreview(null)}>
                 <div className="pod-lightbox-panel" onClick={e => e.stopPropagation()}>
                   <div className="pod-lightbox-head">
-                    <strong>{proofPreview.title}</strong>
+                    <strong>{asLabel(proofPreview.title, 14)}</strong>
                     <div>
                       <a className="header-action-button" href={proofPreview.src} target="_blank" rel="noreferrer">Open</a>
                       <button className="header-action-button danger" type="button" onClick={() => setProofPreview(null)}>Close</button>
@@ -633,7 +637,7 @@ export function JobDetailPage() {
             )}
 
             <div className="af-card-grid">
-              <SectionCard label="Driver expenses" title="Fuel and trip costs" badge={`${data.driverExpenses?.length || 0} entries`} badgeTone="neutral">
+              <SectionCard label="Driver Expenses" title="Fuel and Trip Costs" badge={`${data.driverExpenses?.length || 0} Entries`} badgeTone="neutral">
                 <div className="data-rows">
                   {(data.driverExpenses || []).map(expense => (
                     <div className="data-row" key={expense.id}>
@@ -654,7 +658,7 @@ export function JobDetailPage() {
                 </div>
               </SectionCard>
 
-              <SectionCard label="Vehicle defects" title="Driver defect reports" badge={`${data.vehicleDefects?.length || 0} reports`} badgeTone={(data.vehicleDefects || []).some(d => d.tone === "danger") ? "danger" : "neutral"}>
+              <SectionCard label="Vehicle Defects" title="Driver Defect Reports" badge={`${data.vehicleDefects?.length || 0} Reports`} badgeTone={(data.vehicleDefects || []).some(d => d.tone === "danger") ? "danger" : "neutral"}>
                 <div className="alert-stack">
                   {(data.vehicleDefects || []).map(defect => (
                     <div className="alert-card" key={defect.id}>
@@ -675,9 +679,9 @@ export function JobDetailPage() {
             {data.goods?.length > 0 && (
               <div className="content-card" style={{ marginTop: 14 }}>
                 <span className="card-label">Goods</span>
-                <h2 style={{ margin: "4px 0 10px", fontSize: "1rem" }}>What goes where</h2>
+                <h2 style={{ margin: "4px 0 10px", fontSize: "1rem" }}>What Goes Where</h2>
                 <div className="job-goods-table"><table>
-                  <thead><tr><th>Goods</th><th>Load at</th><th>Unload at</th><th>Client</th><th>Price</th><th>Now</th></tr></thead>
+                  <thead><tr><th>Goods</th><th>Load At</th><th>Unload At</th><th>Client</th><th>Price</th><th>Now</th></tr></thead>
                   <tbody>{data.goods.map(line => (
                     <tr key={line.id}><td>{line.description}</td><td>{line.loadLabel}</td><td>{line.unloadLabel}</td><td>{line.client}</td><td>{line.priceValue == null ? "—" : `£${line.priceValue.toFixed(2)}`}</td><td><StatusPill tone={line.stateTone}>{line.stateLabel}</StatusPill></td></tr>
                   ))}</tbody>
@@ -691,17 +695,17 @@ export function JobDetailPage() {
             <div className="content-card" style={{ marginTop: 14 }}>
               <div className="section-head">
                 <div>
-                  <span className="card-label">Multi-stop route</span>
+                  <span className="card-label">Multi-Stop Route</span>
                   <h2 style={{ margin: "4px 0 0", fontSize: "1rem" }}>
-                    Stop timeline
-                    {data.stops.length > 0 && ` (${data.stops.length} stops)`}
+                    Stop Timeline
+                    {data.stops.length > 0 && ` (${data.stops.length} Stops)`}
                   </h2>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {data.stops.length > 0 && <StatusPill tone="neutral">{data.stops.length} stops</StatusPill>}
+                  {data.stops.length > 0 && <StatusPill tone="neutral">{data.stops.length} Stops</StatusPill>}
                   {!["completed", "blocked", "cancelled"].includes(data.status) && (
                     <button className="header-action-button" type="button" onClick={() => setShowAddStop(v => !v)}>
-                      {showAddStop ? "Cancel" : "+ Add stop"}
+                      {showAddStop ? "Cancel" : "+ Add Stop"}
                     </button>
                   )}
                 </div>
@@ -710,10 +714,10 @@ export function JobDetailPage() {
               {/* Inline add-stop form */}
               {showAddStop && (
                 <form onSubmit={handleAddStop} style={{ background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: 10, padding: "14px 16px", marginBottom: 14 }}>
-                  <p style={{ margin: "0 0 10px", fontSize: "var(--fs-12)", fontWeight: 700, color: "#0369a1" }}>New stop details</p>
+                  <p style={{ margin: "0 0 10px", fontSize: "var(--fs-12)", fontWeight: 700, color: "#0369a1" }}>New Stop Details</p>
                   <div className="af-cols af-cols-2 tight">
                     <div>
-                      <label className="fl-field-label">Stop type</label>
+                      <label className="fl-field-label">Stop Type</label>
                       <select className="af-select" value={newStop.stop_type} onChange={e => setNewStop(p => ({ ...p, stop_type: e.target.value }))}>
                         <option value="delivery">Delivery</option>
                         <option value="pickup">Pickup</option>
@@ -721,7 +725,7 @@ export function JobDetailPage() {
                       </select>
                     </div>
                     <div>
-                      <label className="fl-field-label">Planned arrival</label>
+                      <label className="fl-field-label">Planned Arrival</label>
                       <input className="af-input" style={{ margin: 0 }} type="datetime-local" value={newStop.planned_arrival} onChange={e => setNewStop(p => ({ ...p, planned_arrival: e.target.value }))} />
                     </div>
                     <div style={{ gridColumn: "1 / -1" }}>
@@ -729,11 +733,11 @@ export function JobDetailPage() {
                       <textarea className="af-input" style={{ margin: 0, minHeight: 60, resize: "vertical" }} placeholder="Full address for this stop" required value={newStop.address} onChange={e => setNewStop(p => ({ ...p, address: e.target.value }))} />
                     </div>
                     <div>
-                      <label className="fl-field-label">Contact name</label>
+                      <label className="fl-field-label">Contact Name</label>
                       <input className="af-input" style={{ margin: 0 }} type="text" placeholder="E.g. John Smith" value={newStop.contact_name} onChange={e => setNewStop(p => ({ ...p, contact_name: e.target.value }))} />
                     </div>
                     <div>
-                      <label className="fl-field-label">Contact phone</label>
+                      <label className="fl-field-label">Contact Phone</label>
                       <input className="af-input" style={{ margin: 0 }} type="tel" placeholder="E.g. 07911 123456" value={newStop.contact_phone} onChange={e => setNewStop(p => ({ ...p, contact_phone: e.target.value }))} />
                     </div>
                     <div style={{ gridColumn: "1 / -1" }}>
@@ -744,7 +748,7 @@ export function JobDetailPage() {
                   <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
                     <button type="button" className="header-action-button" onClick={() => setShowAddStop(false)}>Cancel</button>
                     <button type="submit" className="af-submit-btn" disabled={stopSaving} style={{ background: "#0F6CBD" }}>
-                      {stopSaving ? "Saving..." : "Add stop →"}
+                      {stopSaving ? "Saving..." : "Add Stop →"}
                     </button>
                   </div>
                   {data.driver && (
@@ -770,7 +774,7 @@ export function JobDetailPage() {
                       </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6, flexWrap: "wrap" }}>
-                          <strong>{data.points?.find(point => point.key === String(stop.id))?.label || `Stop ${stop.order}`}</strong>
+                          <strong>{asLabel(data.points?.find(point => point.key === String(stop.id))?.label || `Stop ${stop.order}`)}</strong>
                           <StatusPill tone={stop.tone}>{stop.status}</StatusPill>
                           {stop.status === "pending" && !["completed", "blocked", "cancelled"].includes(data.status) && (
                             <button
@@ -794,19 +798,19 @@ export function JobDetailPage() {
                             <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.contactName} {stop.contactPhone !== "—" ? `· ${stop.contactPhone}` : ""}</p>
                           </div>
                           <div>
-                            <span className="fl-field-label">Planned arrival</span>
+                            <span className="fl-field-label">Planned Arrival</span>
                             <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.plannedArrival}</p>
                           </div>
                           <div>
-                            <span className="fl-field-label">Planned departure</span>
+                            <span className="fl-field-label">Planned Departure</span>
                             <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.plannedDeparture}</p>
                           </div>
                           <div>
-                            <span className="fl-field-label">Actual arrival</span>
+                            <span className="fl-field-label">Actual Arrival</span>
                             <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.actualArrival}</p>
                           </div>
                           <div>
-                            <span className="fl-field-label">Actual departure</span>
+                            <span className="fl-field-label">Actual Departure</span>
                             <p style={{ margin: "2px 0 0", fontSize: "var(--fs-12)", color: "#414D5C" }}>{stop.actualDeparture}</p>
                           </div>
                           {stop.notes !== "—" && (
@@ -827,7 +831,7 @@ export function JobDetailPage() {
       </div>
       <DeleteReasonModal
         open={showCancelModal}
-        title="Cancel job"
+        title="Cancel Job"
         recordLabel={data ? data.code : ""}
         body="The job will be cancelled (it stays in the job list), its vehicle and trailer will be released, and this reason will be visible to admin."
         confirmLabel="Cancel Job"

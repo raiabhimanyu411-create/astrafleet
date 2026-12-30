@@ -13,12 +13,12 @@ export async function saveAssignment(job, payload) {
       title: `Change the ${what} on ${job.code}?`,
       message: `This job has already started. Nothing starts again: it carries on from the next stop, and the driver is told on their phone.`,
       fields: [
-        what === "truck" && { name: "broken", label: "What happened", type: "choice", required: true, defaultValue: "yes", options: [
-          { value: "yes", label: "The old truck broke down: take it off the road" }, { value: "no", label: "The old truck is fine: only swap it" }] },
+        what === "truck" && { name: "broken", label: "What Happened", type: "choice", required: true, defaultValue: "yes", options: [
+          { value: "yes", label: "The old truck broke down: take it off the road" }, { value: "no", label: "The Old Truck Is Fine: Only Swap It" }] },
         { name: "reason", label: "Reason", type: "textarea", required: true, minLength: 3,
           placeholder: what === "driver" ? "E.g. Driver is ill, sent home from Keele services" : `E.g. ${what === "truck" ? "Brake failure on the M6, waiting for recovery" : "Trailer light fault, loads moved over"}`,
           hint: what === "driver" ? "Seen by the office only, not by the new driver." : undefined },
-        { name: "place", label: "Meeting place", type: "text", placeholder: "E.g. Keele services, M6 northbound", hint: "Sent to the driver. Leave it empty if it is not needed." }
+        { name: "place", label: "Meeting Place", type: "text", placeholder: "E.g. Keele services, M6 northbound", hint: "Sent to the driver. Leave it empty if it is not needed." }
       ].filter(Boolean),
       confirmLabel: `Change ${what}`
     });

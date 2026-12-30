@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import "./GoodsEditor.css";
 import { amountLabel, mostPallets, shortPlace } from "../../../utils/jobGoods";
 
@@ -7,7 +8,7 @@ export const newGoodsLine = () => ({ uid: `g${Math.random().toString(36).slice(2
 export function GoodsTags({ goods, place, always = false }) {
   const off = goods.filter(line => line.unload === place && line.description.trim());
   const on = goods.filter(line => line.load === place && line.description.trim());
-  if (!off.length && !on.length) return always ? <p className="job-goods-tags"><span className="none">No goods here yet</span></p> : null;
+  if (!off.length && !on.length) return always ? <p className="job-goods-tags"><span className="none">No Goods Here Yet</span></p> : null;
   return (
     <p className="job-goods-tags">
       {off.length > 0 && <span className="unload">Unload {amountLabel(off)}</span>}
@@ -21,7 +22,7 @@ export function GoodsTags({ goods, place, always = false }) {
 export function GoodsEditor({ goods, places, customers, jobClient, error, onChange }) {
   const patch = (uid, change) => onChange(goods.map(line => line.uid === uid ? { ...line, ...change } : line));
   const position = key => places.findIndex(place => place.key === key);
-  const option = place => <option key={place.key} value={place.key}>{place.label}{place.address ? `: ${shortPlace(place.address)}` : ""}</option>;
+  const option = place => <option key={place.key} value={place.key}>{asLabel(place.label)}{place.address ? `: ${shortPlace(place.address)}` : ""}</option>;
   const most = mostPallets(goods, places.map(place => place.key));
   return (
     <div className="job-goods">
@@ -29,11 +30,11 @@ export function GoodsEditor({ goods, places, customers, jobClient, error, onChan
         <div>
           <p className="af-section-title" style={{ margin: 0 }}>Goods</p>
         </div>
-        <button type="button" className="header-action-button" onClick={() => onChange([...goods, newGoodsLine()])}>+ Add goods</button>
+        <button type="button" className="header-action-button" onClick={() => onChange([...goods, newGoodsLine()])}>+ Add Goods</button>
       </div>
       <datalist id="job-goods-clients">{customers.map(customer => <option key={customer.id} value={customer.company_name} />)}</datalist>
       <div className="job-goods-row head" aria-hidden="true">
-        <span>Goods <i>*</i></span><span>Load at</span><span>Unload at</span><span>Client</span><span>Price (£)</span><span />
+        <span>Goods <i>*</i></span><span>Load At</span><span>Unload At</span><span>Client</span><span>Price (£)</span><span />
       </div>
       {goods.map((line, index) => (
         <div className="job-goods-row" key={line.uid}>

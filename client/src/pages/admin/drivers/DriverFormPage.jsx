@@ -8,7 +8,7 @@ import { emailError, useFormErrors } from "../../../utils/formErrors";
 
 const Field = FormField;
 
-const LABELS = { full_name: "Name", phone: "Contact number", email: "Login email", password: "Password" };
+const LABELS = { full_name: "Name", phone: "Contact Number", email: "Login Email", password: "Password" };
 
 const empty = {
   full_name: "",
@@ -95,8 +95,8 @@ export function DriverFormPage() {
 
   return (
     <AdminWorkspaceLayout
-      badge="Driver management"
-      title={isEdit ? "Edit driver" : "Add new driver"}
+      badge="Driver Management"
+      title={isEdit ? "Edit Driver" : "Add New Driver"}
       description={isEdit ? "Update the driver's basic profile." : "Register a driver with the basic details needed to start."}
       highlights={[]}
     >
@@ -110,26 +110,26 @@ export function DriverFormPage() {
         {loadErr && (
           <div className="state-card error" style={{ marginBottom: 20 }}>
             <span className="state-dot error" />
-            <div><strong>Load error</strong><p>{loadErr}</p></div>
+            <div><strong>Load Error</strong><p>{loadErr}</p></div>
           </div>
         )}
 
         {loading ? (
           <div className="state-card">
             <span className="state-dot loading" />
-            <div><strong>Loading...</strong><p>Fetching driver data</p></div>
+            <div><strong>Loading...</strong><p>Fetching Driver Data</p></div>
           </div>
         ) : (
           <form className="af-form" onSubmit={handleSubmit} noValidate ref={formErrors.formRef}>
 
             {/* Personal info */}
             <div className="af-section">
-              <p className="af-section-title">Personal details</p>
+              <p className="af-section-title">Personal Details</p>
               <div className="af-grid-3">
                 <Field label="Name" required error={errors.full_name}>
                   <input className="af-input" type="text" placeholder="E.g. James Williams" value={fields.full_name} name="full_name" onChange={e => set("full_name", e.target.value)} required />
                 </Field>
-                <Field label="Contact number" error={errors.phone}>
+                <Field label="Contact Number" error={errors.phone}>
                   <input className="af-input" type="tel" placeholder="E.g. 07911 123456" value={fields.phone} name="phone" onChange={e => set("phone", e.target.value)} />
                 </Field>
               </div>
@@ -137,17 +137,17 @@ export function DriverFormPage() {
 
             {/* Driver app login: create one, or reset the password of an existing one */}
             <div className="af-section">
-              <p className="af-section-title">Driver app login</p>
+              <p className="af-section-title">Driver App Login</p>
               <p style={{ fontSize: "var(--fs-12)", color: "#5F6B7A", margin: "0 0 14px" }}>
                 {hasLogin
                   ? "This driver already has a login. Enter a new password only if you want to reset it; they will be signed out of every device."
                   : "Optional. Add an email and an initial password so the driver can use the driver app. Leave both empty to skip."}
               </p>
               <div className="af-grid-3">
-                <Field label="Login email" hint={hasLogin ? "Login email cannot be changed here." : undefined} error={errors.email}>
+                <Field label="Login Email" hint={hasLogin ? "Login email cannot be changed here." : undefined} error={errors.email}>
                   <input className="af-input" type="email" placeholder="driver@company.co.uk" value={fields.email} name="email" onChange={e => set("email", e.target.value)} disabled={hasLogin} autoComplete="off" />
                 </Field>
-                <Field label={hasLogin ? "New password" : "Password"} hint="Minimum 8 characters" error={errors.password}>
+                <Field label={hasLogin ? "New Password" : "Password"} hint="Minimum 8 characters" error={errors.password}>
                   <input className="af-input" type="password" placeholder={hasLogin ? "Leave blank to keep current" : "Set initial password"} value={fields.password} name="password" onChange={e => set("password", e.target.value)} autoComplete="new-password" />
                 </Field>
               </div>
@@ -160,7 +160,7 @@ export function DriverFormPage() {
                 Cancel
               </button>
               <button type="submit" className="af-submit-btn" disabled={submitting}>
-                {submitting ? "Saving..." : isEdit ? "Save changes →" : "Register driver →"}
+                {submitting ? "Saving..." : isEdit ? "Save Changes →" : "Register Driver →"}
               </button>
             </div>
           </form>

@@ -1,3 +1,4 @@
+import { asLabel } from "../../utils/titleCase";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -86,17 +87,17 @@ const severityOptions = ["low", "medium", "high", "critical"];
 const allMaintenanceItems = [
   { value: "Brake test", label: "Brake test", interval: weekCycleLabel(6), days: 42, trailerOk: false },
   { value: "Safety inspection", label: "Safety inspection", interval: weekCycleLabel(6), days: 42, trailerOk: true },
-  { value: "MOT", label: "MOT", interval: "Every 12 months", months: 12, trailerOk: true },
-  { value: "Tacho Calibration", label: "Tacho Calibration", interval: "Every 2 years", months: 24, trailerOk: false },
-  { value: "Road Tax", label: "Road Tax", interval: "Every 6 or 12 months", roadTax: true, trailerOk: false },
-  { value: "Insurance", label: "Insurance", interval: "Every 12 months", months: 12, trailerOk: false },
-  { value: "Full Service", label: "Full Service", interval: "Every 6 months / 85,000 km", months: 6, mileageKm: 85000, trailerOk: false }
+  { value: "MOT", label: "MOT", interval: "Every 12 Months", months: 12, trailerOk: true },
+  { value: "Tacho Calibration", label: "Tacho Calibration", interval: "Every 2 Years", months: 24, trailerOk: false },
+  { value: "Road Tax", label: "Road Tax", interval: "Every 6 or 12 Months", roadTax: true, trailerOk: false },
+  { value: "Insurance", label: "Insurance", interval: "Every 12 Months", months: 12, trailerOk: false },
+  { value: "Full Service", label: "Full Service", interval: "Every 6 Months / 85,000 km", months: 6, mileageKm: 85000, trailerOk: false }
 ];
 // Intervals the admin can change in Settings; these defaults match the list above.
 let maintenanceIntervals = { trailerInspectionWeeks: 10, serviceKm: 85000 };
 
 function everyMonths(months) {
-  if (months === 12) return "Every 12 months";
+  if (months === 12) return "Every 12 Months";
   if (months % 12 === 0) return `Every ${months / 12} years`;
   return `Every ${months} months`;
 }
@@ -203,9 +204,9 @@ function daysFromToday(value) {
 }
 
 const TYRE_AXLES = [
-  { key: "front", label: "Front / steer axle", shortLabel: "Steer", target: "105–125 psi", left: "Front left", right: "Front right" },
-  { key: "middle", label: "Middle / drive axle", shortLabel: "Drive", target: "90–115 psi", left: "Axle 2 left", right: "Axle 2 right" },
-  { key: "rear", label: "Rear axle", shortLabel: "Rear", target: "90–115 psi", left: "Rear left", right: "Rear right" }
+  { key: "front", label: "Front / Steer Axle", shortLabel: "Steer", target: "105–125 psi", left: "Front Left", right: "Front Right" },
+  { key: "middle", label: "Middle / Drive Axle", shortLabel: "Drive", target: "90–115 psi", left: "Axle 2 Left", right: "Axle 2 Right" },
+  { key: "rear", label: "Rear Axle", shortLabel: "Rear", target: "90–115 psi", left: "Rear Left", right: "Rear Right" }
 ];
 
 function tyrePressureValue(tyre) {
@@ -247,8 +248,8 @@ function DigitalTyreMonitor({ tyres = [] }) {
     <div className="digital-tyre-monitor">
       <div className="digital-tyre-toolbar">
         <div>
-          <span className="digital-live">Recorded tyre readings</span>
-          <strong>{selectedVehicle || "No vehicle selected"}</strong>
+          <span className="digital-live">Recorded Tyre Readings</span>
+          <strong>{selectedVehicle || "No Vehicle Selected"}</strong>
           <small>{healthyCount}/{vehicleTyres.length || 6} tyres within fleet target</small>
         </div>
         <label>
@@ -296,7 +297,7 @@ function DigitalTyreMonitor({ tyres = [] }) {
             <div className="digital-axle" key={axle.key}>
               <div className="digital-axle-heading">
                 <span>{axle.shortLabel}</span>
-                <div><strong>{axle.label}</strong><small>Target {axle.target}</small></div>
+                <div><strong>{asLabel(axle.label)}</strong><small>Target {axle.target}</small></div>
               </div>
               <div className="digital-tyre-pair">
                 {[axle.left, axle.right].map((position) => {
@@ -309,7 +310,7 @@ function DigitalTyreMonitor({ tyres = [] }) {
                       <div>
                         <small>{position.endsWith("left") ? "Left" : "Right"}</small>
                         <strong>{pressure == null ? "—" : pressure.toFixed(0)} <em>psi</em></strong>
-                        <p>{tyre?.treadDepth || "No reading"} tread</p>
+                        <p>{tyre?.treadDepth || "No Reading"} Tread</p>
                       </div>
                       <span className="digital-state-dot" title={state} />
                     </div>
@@ -321,7 +322,7 @@ function DigitalTyreMonitor({ tyres = [] }) {
         </div>
       </div>
       <div className="digital-tyre-footer">
-        <span><i className="good" /> In range</span><span><i className="warning" /> Check pressure</span><span><i className="danger" /> Action needed</span>
+        <span><i className="good" /> In Range</span><span><i className="warning" /> Check Pressure</span><span><i className="danger" /> Action Needed</span>
         <p>Reference bands are typical fleet targets only. Always use the vehicle placard, tyre maker load table and actual axle load.</p>
       </div>
     </div>
@@ -402,7 +403,7 @@ function InventoryManager({ items = [], onChanged, onError }) {
   }
 
   async function removeItem(item) {
-    if (!(await confirmDialog({ title: `Delete ${item.partName}?`, message: "It is removed from the parts inventory.", confirmLabel: "Delete part", tone: "danger" }))) return;
+    if (!(await confirmDialog({ title: `Delete ${item.partName}?`, message: "It is removed from the parts inventory.", confirmLabel: "Delete Part", tone: "danger" }))) return;
     setSaving(`delete-${item.id}`);
     try {
       await deleteInventoryItem(item.id);
@@ -418,30 +419,30 @@ function InventoryManager({ items = [], onChanged, onError }) {
     <div className="inventory-manager">
       <div className="inventory-summary-bar">
         <div>
-          <span><b>{items.filter((item) => item.status === "In stock").length}</b> In stock</span>
-          <span className="warning"><b>{items.filter((item) => item.status === "Low stock").length}</b> Low stock</span>
-          <span className="danger"><b>{items.filter((item) => item.status === "Out of stock").length}</b> Out of stock</span>
+          <span><b>{items.filter((item) => item.status === "In stock").length}</b> In Stock</span>
+          <span className="warning"><b>{items.filter((item) => item.status === "Low stock").length}</b> Low Stock</span>
+          <span className="danger"><b>{items.filter((item) => item.status === "Out of stock").length}</b> Out of Stock</span>
         </div>
-        <button type="button" className="inventory-add-button" onClick={openNew}>+ Add item</button>
+        <button type="button" className="inventory-add-button" onClick={openNew}>+ Add Item</button>
       </div>
 
       {formOpen && (
         <form className="inventory-editor" onSubmit={saveItem}>
           <div className="inventory-editor-head">
-            <strong>{editingId ? "Edit inventory item" : "Add inventory item"}</strong>
+            <strong>{editingId ? "Edit Inventory Item" : "Add Inventory Item"}</strong>
             <button type="button" onClick={() => setFormOpen(false)} aria-label="Close inventory form">×</button>
           </div>
           <div className="inventory-form-grid">
-            <label><span>Item name *</span><input required maxLength="120" value={form.partName} onChange={(e) => setForm({ ...form, partName: e.target.value })} placeholder="E.g. Air filter" /></label>
-            <label><span>Category</span><input maxLength="80" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Service parts" /></label>
-            <label><span>Current stock</span><input required min="0" step="1" type="number" value={form.stockQty} onChange={(e) => setForm({ ...form, stockQty: e.target.value })} /></label>
-            <label><span>Low-stock alert at</span><input required min="0" step="1" type="number" value={form.reorderLevel} onChange={(e) => setForm({ ...form, reorderLevel: e.target.value })} /></label>
-            <label><span>Unit cost (£)</span><input min="0" step="0.01" type="number" value={form.unitCostGbp} onChange={(e) => setForm({ ...form, unitCostGbp: e.target.value })} placeholder="0.00" /></label>
-            <label><span>Supplier</span><input maxLength="120" value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} placeholder="Supplier name" /></label>
+            <label><span>Item Name *</span><input required maxLength="120" value={form.partName} onChange={(e) => setForm({ ...form, partName: e.target.value })} placeholder="E.g. Air filter" /></label>
+            <label><span>Category</span><input maxLength="80" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Service Parts" /></label>
+            <label><span>Current Stock</span><input required min="0" step="1" type="number" value={form.stockQty} onChange={(e) => setForm({ ...form, stockQty: e.target.value })} /></label>
+            <label><span>Low-Stock Alert At</span><input required min="0" step="1" type="number" value={form.reorderLevel} onChange={(e) => setForm({ ...form, reorderLevel: e.target.value })} /></label>
+            <label><span>Unit Cost (£)</span><input min="0" step="0.01" type="number" value={form.unitCostGbp} onChange={(e) => setForm({ ...form, unitCostGbp: e.target.value })} placeholder="0.00" /></label>
+            <label><span>Supplier</span><input maxLength="120" value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} placeholder="Supplier Name" /></label>
           </div>
           <div className="inventory-form-actions">
             <button type="button" onClick={() => setFormOpen(false)}>Cancel</button>
-            <button type="submit" disabled={saving === "form"}>{saving === "form" ? "Saving…" : editingId ? "Save changes" : "Add to stock"}</button>
+            <button type="submit" disabled={saving === "form"}>{saving === "form" ? "Saving…" : editingId ? "Save Changes" : "Add to Stock"}</button>
           </div>
         </form>
       )}
@@ -458,15 +459,15 @@ function InventoryManager({ items = [], onChanged, onError }) {
             </div>
             <StatusPill tone={item.tone}>{item.status}</StatusPill>
             <div className="inventory-row-actions">
-              <button type="button" title="Remove one" disabled={saving || item.stockQty === 0} onClick={() => adjustStock(item, -1)}>−</button>
-              <button type="button" title="Add one" disabled={saving} onClick={() => adjustStock(item, 1)}>+</button>
+              <button type="button" title="Remove One" disabled={saving || item.stockQty === 0} onClick={() => adjustStock(item, -1)}>−</button>
+              <button type="button" title="Add One" disabled={saving} onClick={() => adjustStock(item, 1)}>+</button>
               <button type="button" className="edit" disabled={saving} onClick={() => openEdit(item)}>Edit</button>
               <button type="button" className="delete" disabled={saving} onClick={() => removeItem(item)}>Delete</button>
             </div>
           </div>
         ))}
         {!items.length && !formOpen && (
-          <div className="inventory-empty"><span>□</span><strong>No stock items yet</strong><p>Add your first part to start tracking quantities and reorder alerts.</p><button type="button" onClick={openNew}>Add first item</button></div>
+          <div className="inventory-empty"><span>□</span><strong>No Stock Items Yet</strong><p>Add your first part to start tracking quantities and reorder alerts.</p><button type="button" onClick={openNew}>Add First Item</button></div>
         )}
       </div>
     </div>
@@ -694,7 +695,7 @@ function toJobForm(job) {
 function Field({ label, children, autoFilled = false }) {
   return (
     <label className="af-field">
-      <span className="af-label">{label}{autoFilled && <em className="af-autofill-tag">Auto-filled</em>}</span>
+      <span className="af-label">{asLabel(label)}{autoFilled && <em className="af-autofill-tag">Auto-Filled</em>}</span>
       {children}
     </label>
   );
@@ -893,10 +894,10 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
             </select>
           </Field>
           {editingJob && (
-            <Field label="Service type">
+            <Field label="Service Type">
               <select className="af-select" value={form.service_type} onChange={(e) => set("service_type", e.target.value)} required>
                 <option value="">Select Maintenance Item</option>
-                {availableItems.map((item) => <option key={item.value} value={item.value}>{item.label} · {item.interval}</option>)}
+                {availableItems.map((item) => <option key={item.value} value={item.value}>{asLabel(item.label)} · {item.interval}</option>)}
               </select>
             </Field>
           )}
@@ -904,15 +905,15 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
             <input className="af-input" type="date" max={ukDateKey()} value={form.service_date} onChange={(e) => set("service_date", e.target.value)} required={!editingJob} />
           </Field>
           {needsPolicyExpiry && (
-            <Field label="Policy Expiry Date (from the policy)">
+            <Field label="Policy Expiry Date (From the Policy)">
               <input className="af-input" type="date" min={form.service_date || undefined} value={form.expiry_date} onChange={(e) => set("expiry_date", e.target.value)} required />
             </Field>
           )}
           {(!editingJob || form.service_type === "Road Tax") && (
             <Field label="Road Tax Period">
               <select className="af-select" value={form.road_tax_interval_months} onChange={(e) => set("road_tax_interval_months", e.target.value)}>
-                <option value="6">6 months</option>
-                <option value="12">12 months</option>
+                <option value="6">6 Months</option>
+                <option value="12">12 Months</option>
               </select>
             </Field>
           )}
@@ -931,19 +932,19 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
           )}
           <Field label="Status">
             <select className="af-select" value={form.status} onChange={(e) => set("status", e.target.value)}>
-              {statusOptions.map((status) => <option key={status} value={status}>{status.replace("_", " ")}</option>)}
+              {statusOptions.map((status) => <option key={status} value={status}>{asLabel(status.replace("_", " "))}</option>)}
             </select>
           </Field>
           <Field label="Priority">
             <select className="af-select" value={form.priority} onChange={(e) => set("priority", e.target.value)}>
-              {priorityOptions.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
+              {priorityOptions.map((priority) => <option key={priority} value={priority}>{asLabel(priority)}</option>)}
             </select>
           </Field>
           <Field label="Garage / Vendor" autoFilled={isAutoFilled("garage_name")}>
-            <input className="af-input" value={form.garage_name} onChange={(e) => set("garage_name", e.target.value)} placeholder="Workshop or vendor" />
+            <input className="af-input" value={form.garage_name} onChange={(e) => set("garage_name", e.target.value)} placeholder="Workshop or Vendor" />
           </Field>
           <Field label="Mechanic / Owner">
-            <input className="af-input" value={form.assigned_mechanic} onChange={(e) => set("assigned_mechanic", e.target.value)} placeholder="Assigned mechanic" />
+            <input className="af-input" value={form.assigned_mechanic} onChange={(e) => set("assigned_mechanic", e.target.value)} placeholder="Assigned Mechanic" />
           </Field>
           <Field label="Estimated Cost">
             <input className="af-input" type="number" min="0" step="0.01" value={form.estimated_cost_gbp} onChange={(e) => set("estimated_cost_gbp", e.target.value)} />
@@ -973,9 +974,9 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
               const tooLow = form.final_cost_gbp !== "" && Number(form.final_cost_gbp) + 0.005 < partsLabour;
               return (
                 <span className={`af-hint${tooLow ? " af-field-error" : ""}`}>
-                  {tooLow ? "Less than " : ""}Parts + labour = £{partsLabour.toFixed(2)}
+                  {tooLow ? "Less Than " : ""}Parts + labour = £{partsLabour.toFixed(2)}
                   {Number(form.final_cost_gbp) !== partsLabour && (
-                    <> · <button type="button" className="af-link-btn" onClick={() => set("final_cost_gbp", partsLabour.toFixed(2))}>Use this</button></>
+                    <> · <button type="button" className="af-link-btn" onClick={() => set("final_cost_gbp", partsLabour.toFixed(2))}>Use This</button></>
                   )}
                 </span>
               );
@@ -1001,9 +1002,9 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
                 <h2>Select Once, Save All Due Dates</h2>
               </div>
               <div className="maintenance-bulk-actions">
-                <button type="button" className="af-link-btn" onClick={() => setSelectedServices(availableItems.map((item) => item.value))}>Select all</button>
+                <button type="button" className="af-link-btn" onClick={() => setSelectedServices(availableItems.map((item) => item.value))}>Select All</button>
                 <button type="button" className="af-link-btn" disabled={!selectedServices.length} onClick={() => setSelectedServices([])}>Clear</button>
-                <StatusPill tone="neutral">{selectedServices.length} selected</StatusPill>
+                <StatusPill tone="neutral">{selectedServices.length} Selected</StatusPill>
               </div>
             </div>
             {selectedServices.length > 1 && hasItemDetails && (
@@ -1016,12 +1017,12 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
                 <label className={`maintenance-bulk-row${item.selected ? " selected" : ""}`} key={item.value}>
                   <input type="checkbox" checked={item.selected} onChange={() => toggleService(item.value)} />
                   <div>
-                    <strong>{item.label}</strong>
+                    <strong>{asLabel(item.label)}</strong>
                     <p>{item.interval}</p>
                   </div>
                   <div>
-                    <span>{item.value === "Full Service" ? "Mileage target" : "Next due"}</span>
-                    <strong>{item.value === "Full Service" ? (item.nextMileage ? `${Number(item.nextMileage).toLocaleString("en-GB")} km` : "Add mileage") : (item.nextDue ? formatDateKeyUk(item.nextDue) : "Select date")}</strong>
+                    <span>{item.value === "Full Service" ? "Mileage Target" : "Next Due"}</span>
+                    <strong>{item.value === "Full Service" ? (item.nextMileage ? `${Number(item.nextMileage).toLocaleString("en-GB")} km` : "Add Mileage") : (item.nextDue ? formatDateKeyUk(item.nextDue) : "Select Date")}</strong>
                   </div>
                 </label>
               ))}
@@ -1058,7 +1059,7 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
           </Field>
           <div className="maintenance-rule-note">
             <span>Document</span>
-            <strong>{form.bill_attachment_data ? "Document attached" : "No document attached"}</strong>
+            <strong>{form.bill_attachment_data ? "Document Attached" : "No Document Attached"}</strong>
           </div>
         </div>
         <AutofillStatus autofill={autofill} />
@@ -1281,7 +1282,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
   async function undoCompletion() {
     const jobId = activeCompletedJobId;
     if (!jobId || !activeType) return;
-    if (!(await confirmDialog({ title: `Mark ${activeType} as not done?`, message: "The completion and the next due date it created are rolled back.", confirmLabel: "Mark not done", tone: "danger" }))) return;
+    if (!(await confirmDialog({ title: `Mark ${activeType} as Not Done?`, message: "The completion and the next due date it created are rolled back.", confirmLabel: "Mark Not Done", tone: "danger" }))) return;
     setUndoing(true);
     setError("");
     try {
@@ -1301,7 +1302,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
   async function removeWrongDocument() {
     const jobId = activeCompletedJobId;
     if (!jobId || !activeHasAttachment) return;
-    if (!(await confirmDialog({ title: `Remove the document from this ${activeType} record?`, message: "It is kept in the recovery archive, so it can be restored.", confirmLabel: "Remove document", tone: "danger" }))) return;
+    if (!(await confirmDialog({ title: `Remove the Document from This ${activeType} Record?`, message: "It is kept in the recovery archive, so it can be restored.", confirmLabel: "Remove Document", tone: "danger" }))) return;
     setRemovingDocument(true);
     setError("");
     try {
@@ -1325,7 +1326,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
       <div className="maintenance-modal-backdrop">
         <div className="maintenance-modal">
           <div className="section-head">
-            <h2>Vehicle not found</h2>
+            <h2>Vehicle Not Found</h2>
             <button className="header-action-button" type="button" onClick={onClose}>Close</button>
           </div>
         </div>
@@ -1401,11 +1402,11 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
                 }}
               >
                 <span className="vehicle-detail-item-code" style={{ "--chip-accent": color.bg }}>{code}</span>
-                <strong>{item.type}</strong>
-                <p>{isSelectedCompleted ? "Selected completion" : "Last done"}: <b className="maintenance-profile-date">{displayedLastDone}{displayedLastDoneKm ? ` · ${Number(displayedLastDoneKm).toLocaleString("en-GB")} km` : ""}</b></p>
-                <p>Next due: <b className="maintenance-profile-date">{displayedNextDue}</b></p>
+                <strong>{asLabel(item.type)}</strong>
+                <p>{isSelectedCompleted ? "Selected Completion" : "Last Done"}: <b className="maintenance-profile-date">{displayedLastDone}{displayedLastDoneKm ? ` · ${Number(displayedLastDoneKm).toLocaleString("en-GB")} km` : ""}</b></p>
+                <p>Next Due: <b className="maintenance-profile-date">{displayedNextDue}</b></p>
                 <StatusPill tone={isSelectedCompleted ? "success" : isSelectedUpcoming ? "danger" : item.tone}>
-                  {isSelectedCompleted ? "Completed record" : isSelectedUpcoming ? "Upcoming" : item.status}
+                  {isSelectedCompleted ? "Completed Record" : isSelectedUpcoming ? "Upcoming" : item.status}
                 </StatusPill>
                 {displayedHasAttachment && !isSelectedUpcoming && (
                   <div className="vehicle-detail-item-document">
@@ -1417,7 +1418,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
                         openJobAttachment(displayedDocumentJobId);
                       }}
                     >
-                      View last document
+                      View Last Document
                     </button>
                     <small>{displayedDocumentSubmittedAt
                       ? `Submitted: ${displayedDocumentSubmittedAt}`
@@ -1433,7 +1434,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
           <div className="vehicle-detail-done-form">
             <div className="section-head">
               <div>
-                <h3>{activeType} is recorded in DVSA Compliance</h3>
+                <h3>{activeType} Is Recorded in DVSA Compliance</h3>
                 <p className="finance-empty">DVSA needs the inspection sheet, evidence and a QA check, so {activeType} is marked done in the DVSA Compliance tab, not here.</p>
               </div>
               <button className="header-action-button" type="button" onClick={() => setActiveType(null)}>Cancel</button>
@@ -1455,7 +1456,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
             </div>
             {nextDue && (
               <div className="event-done-next-due">
-                <span>{isInspectionCycle ? "Next due week" : "Next due date will be set to"}</span>
+                <span>{isInspectionCycle ? "Next Due Week" : "Next due date will be set to"}</span>
                 <strong>
                   {isInspectionCycle
                     ? `WK${isoWeekNumber(nextDueWeekStart)} · ${formatWeekStart(nextDueWeekStart)} to ${formatWeekStart(addDaysToKey(nextDueWeekStart, 6))}`
@@ -1466,8 +1467,8 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
             {activeType === "Road Tax" && (
               <Field label="Road Tax Period">
                 <select className="af-select" value={form.road_tax_interval_months} onChange={(e) => set("road_tax_interval_months", e.target.value)}>
-                  <option value="6">6 months</option>
-                  <option value="12">12 months</option>
+                  <option value="6">6 Months</option>
+                  <option value="12">12 Months</option>
                 </select>
               </Field>
             )}
@@ -1476,7 +1477,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
                 <input className="af-input" type="date" max={ukDateKey()} value={form.service_date} onChange={(e) => set("service_date", e.target.value)} required />
               </Field>
               {activeType === "Insurance" && (
-                <Field label="Policy Expiry Date (from the policy)">
+                <Field label="Policy Expiry Date (From the Policy)">
                   <input className="af-input" type="date" min={form.service_date || undefined} value={form.expiry_date} onChange={(e) => set("expiry_date", e.target.value)} required />
                 </Field>
               )}
@@ -1512,7 +1513,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
               </Field>
               <div className="maintenance-rule-note">
                 <span>Document</span>
-                <strong>{form.bill_attachment_data || activeHasAttachment ? "Document attached" : "No document"}</strong>
+                <strong>{form.bill_attachment_data || activeHasAttachment ? "Document Attached" : "No Document"}</strong>
                 {(form.bill_attachment_data || activeHasAttachment) && (
                   <button
                     className="vehicle-detail-item-doc-link"
@@ -1521,7 +1522,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
                       ? openAttachment(form.bill_attachment_data)
                       : openJobAttachment(activeDocumentJobId)}
                   >
-                    View document
+                    View Document
                   </button>
                 )}
                 {(form.bill_attachment_data || activeHasAttachment) && (
@@ -1531,7 +1532,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
                     disabled={autofill.status === "reading"}
                     onClick={() => readDocument(form.bill_attachment_data ? { attachmentData: form.bill_attachment_data } : { jobId: activeDocumentJobId })}
                   >
-                    {autofill.status === "reading" ? "Reading…" : "Read details from document"}
+                    {autofill.status === "reading" ? "Reading…" : "Read Details from Document"}
                   </button>
                 )}
               </div>
@@ -1542,16 +1543,16 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
               <button className="header-action-button" type="button" onClick={() => setActiveType(null)}>Cancel</button>
               {isEditingCompleted && (
                 <button className="header-action-button danger" disabled={saving || undoing || removingDocument} type="button" onClick={undoCompletion}>
-                  {undoing ? "Undoing..." : "Mark as not done"}
+                  {undoing ? "Undoing..." : "Mark as Not Done"}
                 </button>
               )}
               {isEditingCompleted && activeHasAttachment && (
                 <button className="header-action-button danger" disabled={saving || undoing || removingDocument} type="button" onClick={removeWrongDocument}>
-                  {removingDocument ? "Archiving..." : "Remove wrong document"}
+                  {removingDocument ? "Archiving..." : "Remove Wrong Document"}
                 </button>
               )}
               {DVSA_WORKFLOW_TYPES.has(activeType) ? (
-                <button className="af-submit-btn" type="button" onClick={onOpenCompliance}>Change it in DVSA Compliance</button>
+                <button className="af-submit-btn" type="button" onClick={onOpenCompliance}>Change It in DVSA Compliance</button>
               ) : (
                 <button className="af-submit-btn" disabled={saving || undoing || removingDocument} type="submit">
                   {saving ? "Saving..." : isEditingCompleted ? `Update ${activeType}` : `Mark ${activeType} Done`}
@@ -1639,7 +1640,7 @@ function BreakdownModal({ vehicles, onClose, onSaved }) {
           </Field>
           <Field label="Severity">
             <select className="af-select" value={form.severity} onChange={(e) => set("severity", e.target.value)}>
-              {severityOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+              {severityOptions.map((s) => <option key={s} value={s}>{asLabel(s)}</option>)}
             </select>
           </Field>
           <Field label="Reported By">
@@ -1649,15 +1650,15 @@ function BreakdownModal({ vehicles, onClose, onSaved }) {
             <input className="af-input" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="E.g. M6 J16 northbound, or postcode" />
           </Field>
           {!isTrailer && (
-            <Field label="Odometer (miles)">
+            <Field label="Odometer (Miles)">
               <input className="af-input" type="number" min="0" step="1" value={form.odometer_miles} onChange={(e) => set("odometer_miles", e.target.value)} />
             </Field>
           )}
-          <Field label="Safe to drive?">
+          <Field label="Safe to Drive?">
             <select className="af-select" value={form.safe_to_drive} onChange={(e) => set("safe_to_drive", e.target.value)} required>
               <option value="">Choose</option>
-              <option value="no">No: take it off the road now (VOR)</option>
-              <option value="yes">Yes: safe to drive to the garage</option>
+              <option value="no">No: Take It Off the Road Now (VOR)</option>
+              <option value="yes">Yes: Safe to Drive to the Garage</option>
             </select>
           </Field>
           <Field label="Description / Details">
@@ -1786,7 +1787,7 @@ function VorModal({ vehicles, profiles, onClose, onSaved }) {
               <Field label="Off Road Since">
                 <input className="af-input" type="date" value={since} onChange={(e) => { setSince(e.target.value); setError(""); }} required />
               </Field>
-              <Field label="Expected Back On Road (optional)">
+              <Field label="Expected Back On Road (Optional)">
                 <input className="af-input" type="date" value={till} min={since || undefined} onChange={(e) => { setTill(e.target.value); setError(""); }} />
               </Field>
             </div>
@@ -1867,7 +1868,7 @@ function ExportJobsModal({ vehicles, weeks, jobs, onClose }) {
         <div className="maintenance-form-grid">
           <Field label="Vehicle / Trailer">
             <select className="af-select" value={assetId} onChange={(e) => setAssetId(e.target.value)}>
-              <option value="">All vehicles &amp; trailers</option>
+              <option value="">All Vehicles & Trailers</option>
               {vehicles.filter((v) => v.assetType !== "trailer").map((v) => <option key={v.assetId} value={v.assetId}>{v.label}</option>)}
               <optgroup label="── Trailers ──">
                 {vehicles.filter((v) => v.assetType === "trailer").map((v) => <option key={v.assetId} value={v.assetId}>{v.label}</option>)}
@@ -1876,14 +1877,14 @@ function ExportJobsModal({ vehicles, weeks, jobs, onClose }) {
           </Field>
           <Field label="From Week">
             <select className="af-select" value={fromWeekKey} onChange={(e) => setFromWeekKey(e.target.value)}>
-              <option value="">Start of year</option>
-              {weeks.map((w) => <option key={w.key} value={w.key}>{w.label} · {w.range}</option>)}
+              <option value="">Start of Year</option>
+              {weeks.map((w) => <option key={w.key} value={w.key}>{asLabel(w.label)} · {w.range}</option>)}
             </select>
           </Field>
           <Field label="To Week">
             <select className="af-select" value={toWeekKey} onChange={(e) => setToWeekKey(e.target.value)}>
-              <option value="">End of year</option>
-              {weeks.map((w) => <option key={w.key} value={w.key}>{w.label} · {w.range}</option>)}
+              <option value="">End of Year</option>
+              {weeks.map((w) => <option key={w.key} value={w.key}>{asLabel(w.label)} · {w.range}</option>)}
             </select>
           </Field>
         </div>
@@ -1955,24 +1956,24 @@ function JobDrawer({ job, history, onClose, onEdit, onComplete, onBillStatus, sa
         <div><span>Owner</span><strong>{job.assignedMechanic}</strong></div>
         <div><span>Cost</span><strong>{job.costLabel}</strong></div>
         <div><span>Bill</span><strong>{job.billNumber || "-"}</strong></div>
-        <div><span>Bill amount</span><strong>{job.billAmountLabel}</strong></div>
-        <div><span>Bill status</span><strong>{job.billStatus} · {job.billPaymentStatus}</strong></div>
-        <div><span>Vehicle type</span><strong>{job.truckType}</strong></div>
-        <div><span>Date done</span><strong>{job.serviceDateRaw ? job.serviceDate : "-"}</strong></div>
+        <div><span>Bill Amount</span><strong>{job.billAmountLabel}</strong></div>
+        <div><span>Bill Status</span><strong>{job.billStatus} · {job.billPaymentStatus}</strong></div>
+        <div><span>Vehicle Type</span><strong>{job.truckType}</strong></div>
+        <div><span>Date Done</span><strong>{job.serviceDateRaw ? job.serviceDate : "-"}</strong></div>
         <div><span>Mileage</span><strong>{job.mileageLabel}</strong></div>
       </div>
       {(job.billNotes !== "-" || job.hasAttachment) && (
         <section className="maintenance-drawer-section">
-          <span className="card-label">Documents And Paperwork</span>
-          <p><strong>Bill date:</strong> {job.billDateRaw ? job.billDate : "-"}</p>
-          <p><strong>Document notes:</strong> {job.billNotes}</p>
+          <span className="card-label">Documents and Paperwork</span>
+          <p><strong>Bill Date:</strong> {job.billDateRaw ? job.billDate : "-"}</p>
+          <p><strong>Document Notes:</strong> {job.billNotes}</p>
           {job.hasAttachment && (
             <button
               type="button"
               className="header-action-button maintenance-bill-link"
               onClick={() => openJobAttachment(job.id)}
             >
-              Open attached document
+              Open Attached Document
             </button>
           )}
         </section>
@@ -1989,14 +1990,14 @@ function JobDrawer({ job, history, onClose, onEdit, onComplete, onBillStatus, sa
           <button className="header-action-button" disabled={savingAction === `bill-${job.id}`} type="button" onClick={() => onBillStatus(job, "paid", "paid")}>Mark Bill Paid</button>
         )}
         {!["completed", "cancelled", "failed"].includes(job.status) && (
-          <button className="af-submit-btn" type="button" onClick={() => onComplete(job)}>Mark complete</button>
+          <button className="af-submit-btn" type="button" onClick={() => onComplete(job)}>Mark Complete</button>
         )}
       </div>
       <section className="maintenance-drawer-section">
         <span className="card-label">Job Card</span>
         <p><strong>Problem/service:</strong> {job.serviceType}</p>
-        <p><strong>Parts required:</strong> {job.partsRequired}</p>
-        <p><strong>Breakdown/problem note:</strong> {job.notes}</p>
+        <p><strong>Parts Required:</strong> {job.partsRequired}</p>
+        <p><strong>Breakdown/problem Note:</strong> {job.notes}</p>
         <p><strong>Completion:</strong> {job.completionNotes}</p>
       </section>
 
@@ -2017,7 +2018,7 @@ function JobDrawer({ job, history, onClose, onEdit, onComplete, onBillStatus, sa
         <form className="maintenance-job-note-form" onSubmit={submitNote}>
           <input
             className="af-input"
-            placeholder="Your name"
+            placeholder="Your Name"
             value={authorName}
             onChange={(e) => setAuthorName(e.target.value)}
             required
@@ -2043,8 +2044,8 @@ function JobDrawer({ job, history, onClose, onEdit, onComplete, onBillStatus, sa
           {vehicleHistory.map((item, index) => (
             <div className="maintenance-timeline-item" key={item.id || `${item.source}-${index}`}>
               <StatusPill tone={item.tone}>{item.source}</StatusPill>
-              <strong>{item.title}</strong>
-              <p>{item.source === "defect" ? "Reported date" : "Service / inspection date"}: {item.date} · {item.garageName} · {item.cost}</p>
+              <strong>{asLabel(item.title, 14)}</strong>
+              <p>{item.source === "defect" ? "Reported Date" : "Service / Inspection Date"}: {item.date} · {item.garageName} · {item.cost}</p>
             </div>
           ))}
           {vehicleHistory.length === 0 && <p className="finance-empty">No history yet for this vehicle.</p>}
@@ -2060,11 +2061,11 @@ const EVENT_COLORS = {
   IB:  { bg: "#0F6CBD", text: "#fff", label: "Safety inspection" },
   BT:  { bg: "#03787C", text: "#fff", label: "Brake test" },
   MOT: { bg: "#8A6100", text: "#fff", label: "MOT" },
-  TAX: { bg: "#B45309", text: "#fff", label: "Road tax" },
+  TAX: { bg: "#B45309", text: "#fff", label: "Road Tax" },
   INS: { bg: "#1A7F37", text: "#fff", label: "Insurance" },
-  T:   { bg: "#6B3FA0", text: "#fff", label: "Tacho calibration" },
-  SRV: { bg: "#616161", text: "#fff", label: "Full service" },
-  VOR: { bg: "#C50F1F", text: "#fff", label: "Vehicle off road" }
+  T:   { bg: "#6B3FA0", text: "#fff", label: "Tacho Calibration" },
+  SRV: { bg: "#616161", text: "#fff", label: "Full Service" },
+  VOR: { bg: "#C50F1F", text: "#fff", label: "Vehicle Off Road" }
 };
 
 // Upcoming chips turn amber inside this window and red once overdue.
@@ -2333,7 +2334,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
     <span key="missed" className="excel-legend-status" style={{ color: "#C62828", fontWeight: 700 }}>! Missed</span>,
     <span key="divider" className="excel-legend-divider" aria-hidden="true" />,
     ...Object.entries(EVENT_COLORS).map(([code, { bg, label }]) => (
-      <span key={code} className="excel-legend-chip" style={{ "--chip-accent": bg }}><i /><strong>{code}</strong>{label !== code && <span>{label}</span>}</span>
+      <span key={code} className="excel-legend-chip" style={{ "--chip-accent": bg }}><i /><strong>{code}</strong>{label !== code && <span>{asLabel(label)}</span>}</span>
     ))
   ];
 
@@ -2349,7 +2350,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
           />
           {search && (
             <span className="schedule-search-count">
-              {filteredRows.length} of {allRows.length} vehicles
+              {filteredRows.length} of {allRows.length} Vehicles
             </span>
           )}
           <select
@@ -2360,7 +2361,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
           >
             {displayWeeks.map((week) => (
               <option key={week.key} value={week.key}>
-                {week.label} · {formatWeekStart(week.startRaw)}
+                {asLabel(week.label)} · {formatWeekStart(week.startRaw)}
               </option>
             ))}
           </select>
@@ -2369,7 +2370,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
             type="button"
             onClick={() => setIsFullscreen((current) => !current)}
           >
-            {isFullscreen ? "✕ Exit full screen" : "⛶ Full screen"}
+            {isFullscreen ? "✕ Exit Full Screen" : "⛶ Full Screen"}
           </button>
         </div>
         <div className="schedule-legend-chips" aria-label="Maintenance schedule legend">
@@ -2379,8 +2380,8 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
       {selectedWeek && (
         <div className="schedule-week-summary">
           <div>
-            <strong>{selectedWeek.label} · {selectedWeek.range}</strong>
-            <span>{selectedWeekItems.length} maintenance item{selectedWeekItems.length === 1 ? "" : "s"}</span>
+            <strong>{asLabel(selectedWeek.label)} · {selectedWeek.range}</strong>
+            <span>{selectedWeekItems.length} Maintenance Item{selectedWeekItems.length === 1 ? "" : "s"}</span>
           </div>
           <div className="schedule-week-summary-list">
             {selectedWeekItems.slice(0, 10).map((item) => {
@@ -2402,7 +2403,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
                 >
                   <span className="schedule-week-summary-code">{isForecast ? `~ ${item.code}` : item.code}</span>
                   <strong>{item.rowFleetCode || item.rowVehicle}</strong>
-                  <small>{item.rowVehicle} · {item.type} · {item.dueDate}</small>
+                  <small>{item.rowVehicle} · {asLabel(item.type)} · {item.dueDate}</small>
                 </button>
               );
             })}
@@ -2428,7 +2429,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
         <thead>
           <tr className="excel-month-row">
             <th className="excel-fixed-head" rowSpan={2}>Reg</th>
-            <th className="excel-fixed-head" rowSpan={2}>Fleet code</th>
+            <th className="excel-fixed-head" rowSpan={2}>Fleet Code</th>
             <th className="excel-fixed-head" rowSpan={2}>Frequency</th>
             <th className="excel-fixed-head" rowSpan={2}>Make</th>
             {monthGroups.map((group) => (
@@ -2442,10 +2443,10 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
               <th
                 key={week.key}
                 className={`excel-date-head${week.key === selectedWeekKey ? " selected-week" : ""}`}
-                title="Week commencing (Monday)"
+                title="Week Commencing (Monday)"
               >
                 <span>{formatWeekStart(week.startRaw)}</span>
-                <small>{week.label || `WK${isoWeekNumber(week.startRaw || week.key)}`}</small>
+                <small>{asLabel(week.label || `WK${isoWeekNumber(week.startRaw || week.key)}`)}</small>
               </th>
             ))}
           </tr>
@@ -2509,7 +2510,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
                                   onOpenVehicle(row, assetType);
                                 }}
                               >
-                                {label}
+                                {asLabel(label)}
                               </button>
                             );
                           }
@@ -2631,7 +2632,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
                   <span className="ccp-value">{ev.completedDate || ev.dueDate}</span>
                 </div>
                 <div className="ccp-row">
-                  <span className="ccp-label">Next due</span>
+                  <span className="ccp-label">Next Due</span>
                   <span className="ccp-value">{ev.nextDueDate || "-"}</span>
                 </div>
                 <button
@@ -2646,7 +2647,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
                     onOpenVehicle({ vehicleId: ev.vehicleId, assetType }, assetType, ev.type, ev.scheduledDateRaw || ev.dueDateRaw, "completed", ev.jobId);
                   }}
                 >
-                  {ev.hasAttachment ? `View paperwork${ev.billNumber ? ` · ${ev.billNumber}` : ""}` : "Attach paperwork"}
+                  {ev.hasAttachment ? `View Paperwork${ev.billNumber ? ` · ${ev.billNumber}` : ""}` : "Attach Paperwork"}
                 </button>
                 {ev.completionNotes && !isGeneratedMaintenanceNote(ev.completionNotes) && (
                   <p className="ccp-notes-text">{ev.completionNotes}</p>
@@ -2667,7 +2668,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
               <span className="ccp-value">{popover.vor.vorSince}</span>
             </div>
             <div className="ccp-row">
-              <span className="ccp-label">Expected back</span>
+              <span className="ccp-label">Expected Back</span>
               <span className="ccp-value">{popover.vor.vorTill}</span>
             </div>
             <div className="ccp-notes">
@@ -2688,7 +2689,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
               <span className="ccp-value">{popover.ev.completedDate || popover.ev.dueDate}</span>
             </div>
             <div className="ccp-row">
-              <span className="ccp-label">Next due</span>
+              <span className="ccp-label">Next Due</span>
               <span className="ccp-value">{popover.ev.nextDueDate || "-"}</span>
             </div>
             <button
@@ -2711,8 +2712,8 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
               }}
             >
               {popover.ev.hasAttachment
-                ? `View paperwork${popover.ev.billNumber ? ` · ${popover.ev.billNumber}` : ""}`
-                : "Attach paperwork"}
+                ? `View Paperwork${popover.ev.billNumber ? ` · ${popover.ev.billNumber}` : ""}`
+                : "Attach Paperwork"}
             </button>
             {popover.ev.completionNotes && !isGeneratedMaintenanceNote(popover.ev.completionNotes) && (
               <div className="ccp-notes">
@@ -2744,22 +2745,22 @@ function MaintenanceDocuments({ documents, loading, onOpenJob }) {
     <article className="content-card maintenance-documents-vault">
       <div className="section-head">
         <div><span className="card-label">Documents Vault</span><h2>All Vehicle & Trailer Papers</h2></div>
-        <StatusPill tone="neutral">{filtered.length} of {documents.length} records</StatusPill>
+        <StatusPill tone="neutral">{filtered.length} of {documents.length} Records</StatusPill>
       </div>
       <div className="maintenance-form-grid">
-        <Field label="Document type">
+        <Field label="Document Type">
           <select className="af-select" value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">All document types</option>
-            {types.map((value) => <option key={value} value={value}>{value}</option>)}
+            <option value="">All Document Types</option>
+            {types.map((value) => <option key={value} value={value}>{asLabel(value)}</option>)}
           </select>
         </Field>
-        <Field label="Asset type">
+        <Field label="Asset Type">
           <select className="af-select" value={assetType} onChange={(e) => setAssetType(e.target.value)}>
-            <option value="">All vehicles & trailers</option>
-            <option value="vehicle">Vehicles</option><option value="trailer">Trailers / trolleys</option>
+            <option value="">All Vehicles & Trailers</option>
+            <option value="vehicle">Vehicles</option><option value="trailer">Trailers / Trolleys</option>
           </select>
         </Field>
-        <Field label="Search papers">
+        <Field label="Search Papers">
           <input className="af-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Registration, fleet code or bill number" />
         </Field>
       </div>
@@ -2780,16 +2781,16 @@ function MaintenanceDocuments({ documents, loading, onOpenJob }) {
                 <strong>{doc.vehicle || doc.fleetCode || doc.jobNumber} · {doc.serviceType}</strong>
                 <span>{doc.assetType === "trailer" ? "Trailer" : "Vehicle"}{doc.fleetCode ? ` · ${doc.fleetCode}` : ""}</span>
                 <div className="maintenance-document-facts">
-                  <span><b>Service date</b>{doc.serviceDate || "Not recorded"}</span>
-                  <span><b>Bill number</b>{doc.billNumber && doc.billNumber !== "-" ? doc.billNumber : "Not recorded"}</span>
-                  <span><b>Bill date</b>{doc.billDate && doc.billDate !== "-" ? doc.billDate : "Not recorded"}</span>
-                  <span><b>Bill amount</b>{doc.billAmount && doc.billAmount !== "-" ? doc.billAmount : "Not recorded"}</span>
+                  <span><b>Service Date</b>{doc.serviceDate || "Not Recorded"}</span>
+                  <span><b>Bill Number</b>{doc.billNumber && doc.billNumber !== "-" ? doc.billNumber : "Not Recorded"}</span>
+                  <span><b>Bill Date</b>{doc.billDate && doc.billDate !== "-" ? doc.billDate : "Not Recorded"}</span>
+                  <span><b>Bill Amount</b>{doc.billAmount && doc.billAmount !== "-" ? doc.billAmount : "Not Recorded"}</span>
                 </div>
                 <p>{submitted ? `Submitted: ${submitted.dateTime} · ${submitted.weekLabel}` : doc.hasAttachment ? "Submission date, time & week not recorded for this older paper." : "No attachment uploaded."}</p>
               <div className="finance-row-actions">
-                {doc.hasAttachment && <button className="header-action-button primary" type="button" onClick={() => openVaultAttachment(doc)}>View paper</button>}
+                {doc.hasAttachment && <button className="header-action-button primary" type="button" onClick={() => openVaultAttachment(doc)}>View Paper</button>}
                 {doc.source === "maintenance_job" && (
-                  <button className="header-action-button" type="button" onClick={() => onOpenJob(doc.id)}>Job details</button>
+                  <button className="header-action-button" type="button" onClick={() => onOpenJob(doc.id)}>Job Details</button>
                 )}
               </div>
               </div>
@@ -2899,26 +2900,26 @@ export function AdminMaintenancePage() {
     const partsAndLabour = Number(job.partsCostGbp || 0) + Number(job.labourCostGbp || 0);
     const values = await formDialog({
       title: `Complete ${job.serviceType || "job"}${job.vehicle ? ` · ${job.vehicle}` : ""}`,
-      confirmLabel: "Mark completed",
+      confirmLabel: "Mark Completed",
       fields: [
         {
-          name: "finalCost", label: "Final cost", type: "money",
+          name: "finalCost", label: "Final Cost", type: "money",
           defaultValue: job.finalCostGbp ?? "",
           min: partsAndLabour || undefined,
           hint: partsAndLabour
             ? `Parts + labour come to £${partsAndLabour.toFixed(2)}. Leave empty if the bill has not arrived yet.`
             : "Leave empty if the bill has not arrived yet."
         },
-        { name: "serviceDate", label: "Date completed", type: "date", required: true, defaultValue: job.serviceDateRaw || ukDateKey(), max: ukDateKey() },
+        { name: "serviceDate", label: "Date Completed", type: "date", required: true, defaultValue: job.serviceDateRaw || ukDateKey(), max: ukDateKey() },
         ...(job.serviceType === "Insurance" ? [{
-          name: "expiryDate", label: "Policy expiry date", type: "date", required: true, defaultValue: job.certificateExpiryRaw || "",
+          name: "expiryDate", label: "Policy Expiry Date", type: "date", required: true, defaultValue: job.certificateExpiryRaw || "",
           hint: "The end date printed on the new policy."
         }] : []),
         ...(job.defectId ? [{
-          name: "repairedBy", label: "Repaired by", required: true, minLength: 2, placeholder: "Mechanic or garage name",
+          name: "repairedBy", label: "Repaired By", required: true, minLength: 2, placeholder: "Mechanic or garage name",
           defaultValue: [job.assignedMechanic, job.garageName].find((name) => name && !["-", "—"].includes(name)) || ""
         }] : []),
-        { name: "completionNotes", label: job.defectId ? "Repair done" : "Completion notes", type: "textarea", required: Boolean(job.defectId), minLength: job.defectId ? 5 : 0, defaultValue: job.completionNotes === "-" ? "" : job.completionNotes || "", placeholder: "What was done, parts fitted, advisories" }
+        { name: "completionNotes", label: job.defectId ? "Repair Done" : "Completion Notes", type: "textarea", required: Boolean(job.defectId), minLength: job.defectId ? 5 : 0, defaultValue: job.completionNotes === "-" ? "" : job.completionNotes || "", placeholder: "What was done, parts fitted, advisories" }
       ]
     });
     if (!values) return;
@@ -2984,7 +2985,7 @@ export function AdminMaintenancePage() {
   }
 
   async function handleMarkBackOnRoad(row) {
-    if (!(await confirmDialog({ title: `Put ${row.registrationNumber} back on the road?`, message: "It becomes available for dispatch again, if all its legal checks pass.", confirmLabel: "Back on road" }))) return;
+    if (!(await confirmDialog({ title: `Put ${row.registrationNumber} Back on the Road?`, message: "It becomes available for dispatch again, if all its legal checks pass.", confirmLabel: "Back on Road" }))) return;
     const assetType = row.assetType === "trailer" ? "trailer" : "vehicle";
     setSavingAction(`vor-${row.id}`);
     try {
@@ -3010,7 +3011,7 @@ export function AdminMaintenancePage() {
   const primaryCards = [
     {
       key: "offroad",
-      label: "Off road",
+      label: "Off Road",
       value: offRoadItems.length,
       split: splitByType(offRoadItems),
       note: "Unavailable because of maintenance or stopped status",
@@ -3018,7 +3019,7 @@ export function AdminMaintenancePage() {
     },
     {
       key: "notlegal",
-      label: "Not road-legal",
+      label: "Not Road-Legal",
       value: notRoadLegalItems.length,
       split: splitByType(notRoadLegalItems),
       note: "Not off road, but must not be dispatched: MOT, insurance, road tax, PMI or serious defect",
@@ -3027,16 +3028,16 @@ export function AdminMaintenancePage() {
   ];
 
   const maintenanceViews = [
-    { id: "annual", label: "Annual schedule" },
-    { id: "fleet", label: "Fleet checks" },
+    { id: "annual", label: "Annual Schedule" },
+    { id: "fleet", label: "Fleet Checks" },
     { id: "compliance", label: "DVSA Compliance" },
-    { id: "assets", label: "Parts & tyres" },
-    { id: "records", label: "History & docs" }
+    { id: "assets", label: "Parts & Tyres" },
+    { id: "records", label: "History & Docs" }
   ];
 
   return (
     <AdminWorkspaceLayout
-      badge={data?.header?.badge || "Maintenance planner"}
+      badge={data?.header?.badge || "Maintenance Planner"}
       title="Maintenance"
       description={data?.header?.description || "Plan services, inspections, defects, and workshop work from live fleet data."}
       highlights={[]}
@@ -3059,7 +3060,7 @@ export function AdminMaintenancePage() {
                 }
               }}
             >
-              <span>{card.label}</span>
+              <span>{asLabel(card.label)}</span>
               <strong>{card.value}</strong>
               {card.split && <small className="maintenance-summary-split">{card.split}</small>}
               <p>{card.note}</p>
@@ -3076,10 +3077,10 @@ export function AdminMaintenancePage() {
               setShowModal(true);
             }}
           >
-            + Add maintenance
+            + Add Maintenance
           </button>
-          <button className="header-action-button danger" type="button" onClick={() => setShowBreakdownModal(true)}>Report breakdown</button>
-          <button className="header-action-button" type="button" onClick={() => setShowVorModal(true)}>Mark off road (VOR)</button>
+          <button className="header-action-button danger" type="button" onClick={() => setShowBreakdownModal(true)}>Report Breakdown</button>
+          <button className="header-action-button" type="button" onClick={() => setShowVorModal(true)}>Mark Off Road (VOR)</button>
           <button
             className="header-action-button"
             type="button"
@@ -3088,15 +3089,15 @@ export function AdminMaintenancePage() {
           >
             {savingAction === "fleet-refresh" ? "Refreshing..." : "Refresh"}
           </button>
-          <button className="header-action-button" type="button" onClick={() => setShowExportModal(true)}>Export schedule</button>
-          <button className="header-action-button" type="button" onClick={() => navigate("/admin/vehicles")}>Vehicle register</button>
+          <button className="header-action-button" type="button" onClick={() => setShowExportModal(true)}>Export Schedule</button>
+          <button className="header-action-button" type="button" onClick={() => navigate("/admin/vehicles")}>Vehicle Register</button>
         </div>
       </div>
 
       {statPanel && (
         <div className="maintenance-stat-panel">
           <div className="section-head">
-            <h3>{statPanel === "notlegal" ? "Not road-legal" : "Off Road Vehicles"}</h3>
+            <h3>{statPanel === "notlegal" ? "Not Road-Legal" : "Off Road Vehicles"}</h3>
             <button className="header-action-button" type="button" onClick={() => setStatPanel(null)}>Close</button>
           </div>
           <div className="maintenance-stat-panel-list">
@@ -3140,7 +3141,7 @@ export function AdminMaintenancePage() {
                           handleMarkBackOnRoad(row);
                         }}
                       >
-                        {savingAction === `vor-${row.id}` ? "Saving..." : "Mark back on road"}
+                        {savingAction === `vor-${row.id}` ? "Saving..." : "Mark Back on Road"}
                       </button>
                     </div>
                   );
@@ -3186,7 +3187,7 @@ export function AdminMaintenancePage() {
             type="button"
             onClick={() => setActiveView(view.id)}
           >
-            {view.label}
+            {asLabel(view.label)}
           </button>
         ))}
       </nav>
@@ -3204,7 +3205,7 @@ export function AdminMaintenancePage() {
             <span className="card-label">Vehicle Maintenance Profiles</span>
             <h2>Vehicle-By-Vehicle Compliance</h2>
           </div>
-          <StatusPill tone="neutral">{(data?.vehicleProfiles || []).length} vehicles</StatusPill>
+          <StatusPill tone="neutral">{(data?.vehicleProfiles || []).length} Vehicles</StatusPill>
         </div>
         <div className="maintenance-profile-grid">
           {(data?.vehicleProfiles || []).slice(0, 8).map((profile) => (
@@ -3232,7 +3233,7 @@ export function AdminMaintenancePage() {
                     type="button"
                     onClick={() => openVehicleDetail(profile, profile.assetType === "trailer" ? "trailer" : "vehicle", item.type)}
                   >
-                    <span>{item.type}</span>
+                    <span>{asLabel(item.type)}</span>
                     <strong>{item.nextDue}</strong>
                     <p>{item.type === "Full Service" ? item.kmRemainingLabel : item.dueLabel}</p>
                     <StatusPill tone={item.tone}>{item.status}</StatusPill>
@@ -3253,7 +3254,7 @@ export function AdminMaintenancePage() {
             <span className="card-label">Licence-Based Safety Inspections</span>
             <h2>PMI / Roadworthiness Inspection Tracker</h2>
           </div>
-          <StatusPill tone="neutral">{(data?.plannerRows || []).length} vehicles</StatusPill>
+          <StatusPill tone="neutral">{(data?.plannerRows || []).length} Vehicles</StatusPill>
         </div>
         <div className="maintenance-inspection-grid">
           {(data?.plannerRows || []).map((row) => (
@@ -3267,11 +3268,11 @@ export function AdminMaintenancePage() {
                 <p>{row.inspectionFrequency}</p>
               </div>
               <div>
-                <span>Last done</span>
+                <span>Last Done</span>
                 <p>{row.lastInspection}</p>
               </div>
               <div>
-                <span>Next due</span>
+                <span>Next Due</span>
                 <p>{row.nextInspection} · {row.inspectionDueLabel}</p>
               </div>
               <StatusPill tone={row.inspectionTone}>{row.inspectionStatus}</StatusPill>
@@ -3309,8 +3310,8 @@ export function AdminMaintenancePage() {
         <div className="mx-records-col">
           <article className="content-card mx-records-card">
             <header className="mx-records-head">
-              <h2>Maintenance cost by vehicle</h2>
-              <span className="mx-records-meta">Recorded cost and open estimates</span>
+              <h2>Maintenance Cost by Vehicle</h2>
+              <span className="mx-records-meta">Recorded Cost and Open Estimates</span>
             </header>
             {(data?.costByVehicle || []).length > 0 ? (
               <div className="mx-records-table-shell">
@@ -3320,8 +3321,8 @@ export function AdminMaintenancePage() {
                       <th>Vehicle</th>
                       <th className="num">Completed</th>
                       <th className="num">Open</th>
-                      <th className="num">Recorded cost</th>
-                      <th className="num">Open estimate</th>
+                      <th className="num">Recorded Cost</th>
+                      <th className="num">Open Estimate</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3335,7 +3336,7 @@ export function AdminMaintenancePage() {
                         <td className="num">{item.openJobs}</td>
                         <td className="num">
                           <span className={Number(item.actual || 0) ? "" : "mx-muted"}>{item.amountLabel}</span>
-                          {item.unpricedJobs > 0 && <small className="mx-warn">{item.unpricedJobs} without a cost</small>}
+                          {item.unpricedJobs > 0 && <small className="mx-warn">{item.unpricedJobs} Without a Cost</small>}
                         </td>
                         <td className="num"><span className={Number(item.estimated || 0) ? "" : "mx-muted"}>{item.estimatedLabel}</span></td>
                       </tr>
@@ -3353,20 +3354,20 @@ export function AdminMaintenancePage() {
 
           <article className="content-card mx-records-card">
             <header className="mx-records-head">
-              <h2>Defects, vendors and running cost</h2>
+              <h2>Defects, Vendors and Running Cost</h2>
             </header>
             <div className="mx-insights">
               <div>
-                <h3>Repeated defects</h3>
+                <h3>Repeated Defects</h3>
                 {(data?.analytics?.repeatedDefects || []).length
-                  ? (data.analytics.repeatedDefects).map((item) => <p key={item.type}><strong>{item.type}</strong><span>{item.count}×</span></p>)
-                  : <p className="mx-muted">None repeated</p>}
+                  ? (data.analytics.repeatedDefects).map((item) => <p key={item.type}><strong>{asLabel(item.type)}</strong><span>{item.count}×</span></p>)
+                  : <p className="mx-muted">None Repeated</p>}
               </div>
               <div>
-                <h3>Vendor spend</h3>
+                <h3>Vendor Spend</h3>
                 {(data?.analytics?.vendorSpend || []).length
                   ? (data.analytics.vendorSpend).map((item) => <p key={item.vendor}><strong>{item.vendor}</strong><span>{item.amountLabel}</span></p>)
-                  : <p className="mx-muted">No vendor spend yet</p>}
+                  : <p className="mx-muted">No Vendor Spend Yet</p>}
               </div>
               <div>
                 <h3>Cost per km</h3>
@@ -3380,7 +3381,7 @@ export function AdminMaintenancePage() {
 
         <article className="content-card mx-records-card">
           <header className="mx-records-head">
-            <h2>Recent services, inspections and defects</h2>
+            <h2>Recent Services, Inspections and Defects</h2>
             <span className="mx-records-meta">{Math.min(10, (data?.history || []).length)} of {data?.historyTotal ?? (data?.history || []).length}</span>
           </header>
           <ol className="mx-timeline">
@@ -3399,8 +3400,8 @@ export function AdminMaintenancePage() {
                   </span>
                   <div className="mx-timeline-body">
                     <p className="mx-timeline-title">
-                      <strong>{item.title}</strong>
-                      <span className={`mx-kind ${item.source}`}>{item.source === "defect" ? "Defect reported" : "Service"}</span>
+                      <strong>{asLabel(item.title, 14)}</strong>
+                      <span className={`mx-kind ${item.source}`}>{item.source === "defect" ? "Defect Reported" : "Service"}</span>
                     </p>
                     <p className="mx-timeline-meta"><span className="mx-reg">{item.vehicle}</span> {details}</p>
                     {item.description && item.description !== "-" && <p className="mx-timeline-note">{item.description}</p>}
@@ -3425,7 +3426,7 @@ export function AdminMaintenancePage() {
             <StatusPill tone={(data?.inventory || []).some((item) => item.tone === "danger")
               ? "danger"
               : (data?.inventory || []).some((item) => item.tone === "warning") ? "warning" : "success"}>
-              {(data?.inventory || []).length} parts
+              {(data?.inventory || []).length} Parts
             </StatusPill>
           </div>
           {!loading && (
@@ -3443,7 +3444,7 @@ export function AdminMaintenancePage() {
               <span className="card-label">Tyre Management</span>
               <h2>Tread, Pressure And Replacement Watch</h2>
             </div>
-            <StatusPill tone={(data?.tyres || []).some((tyre) => tyre.status === "replace") ? "danger" : "neutral"}>{(data?.tyres || []).length} tyres</StatusPill>
+            <StatusPill tone={(data?.tyres || []).some((tyre) => tyre.status === "replace") ? "danger" : "neutral"}>{(data?.tyres || []).length} Tyres</StatusPill>
           </div>
           {(data?.tyres || []).length > 0
             ? <DigitalTyreMonitor tyres={data.tyres} />
@@ -3455,9 +3456,9 @@ export function AdminMaintenancePage() {
       <section className="content-card mx-defect-workflow">
         <div className="section-head">
           <div>
-            <h2>Driver defects awaiting repair</h2>
+            <h2>Driver Defects Awaiting Repair</h2>
           </div>
-          <StatusPill tone={(data?.defects || []).length ? "warning" : "success"}>{(data?.defects || []).length ? `${(data?.defects || []).length} open` : "All clear"}</StatusPill>
+          <StatusPill tone={(data?.defects || []).length ? "warning" : "success"}>{(data?.defects || []).length ? `${(data?.defects || []).length} Open` : "All Clear"}</StatusPill>
         </div>
         <div className="data-rows">
           {/* The defect a notification linked to is listed first, even when it is not in the top 8. */}

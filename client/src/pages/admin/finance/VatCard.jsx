@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { useEffect, useState } from "react";
 import { getVatTotal } from "../../../api/adminApi";
 import { apiErrorMessage } from "../../../utils/apiError";
@@ -27,18 +28,18 @@ export function VatCard() {
 
   return (
     <article className="content-card">
-      <div className="section-head"><div><span className="card-label">VAT</span><h2>VAT charged to customers</h2></div></div>
+      <div className="section-head"><div><span className="card-label">VAT</span><h2>VAT Charged to Customers</h2></div></div>
       <div className="vat-dates">
         <label className="filter-date"><span>From</span><input className="af-input" type="date" value={dates.from} onChange={event => setDates(prev => ({ ...prev, from: event.target.value }))} /></label>
         <label className="filter-date"><span>To</span><input className="af-input" type="date" value={dates.to} onChange={event => setDates(prev => ({ ...prev, to: event.target.value }))} /></label>
-        <button className="header-action-button" type="button" onClick={() => setDates(quarter(today))}>This quarter</button>
-        <button className="header-action-button" type="button" onClick={() => setDates(quarter(today, 1))}>Last quarter</button>
+        <button className="header-action-button" type="button" onClick={() => setDates(quarter(today))}>This Quarter</button>
+        <button className="header-action-button" type="button" onClick={() => setDates(quarter(today, 1))}>Last Quarter</button>
       </div>
       {error && <p className="billing-modal-error" role="alert">{error}</p>}
       {vat && (
         <table className="vat-table">
-          <thead><tr><th>Kind</th><th className="num">Sales without VAT</th><th className="num">VAT</th></tr></thead>
-          <tbody>{vat.rows.map(row => <tr key={row.label}><td>{row.label} <small>({row.count})</small></td><td className="num">{row.net}</td><td className="num">{row.vat}</td></tr>)}
+          <thead><tr><th>Kind</th><th className="num">Sales Without VAT</th><th className="num">VAT</th></tr></thead>
+          <tbody>{vat.rows.map(row => <tr key={row.label}><td>{asLabel(row.label)} <small>({row.count})</small></td><td className="num">{row.net}</td><td className="num">{row.vat}</td></tr>)}
             {!vat.rows.length && <tr><td colSpan={3}>No invoices sent in these dates.</td></tr>}</tbody>
           <tfoot><tr><td>Total</td><td className="num">{vat.net}</td><td className="num">{vat.vat}</td></tr></tfoot>
         </table>

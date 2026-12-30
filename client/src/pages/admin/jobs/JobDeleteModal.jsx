@@ -1,3 +1,4 @@
+import { asLabel } from "../../../utils/titleCase";
 import { statusLabel } from "../../../components/StatusPill";
 import { useEffect, useState } from "react";
 import { getJobDeletePreview } from "../../../api/jobApi";
@@ -30,7 +31,7 @@ export function JobDeleteModal({ job, loading, onCancel, onConfirm }) {
 
   const details = (
     <div className="job-delete-impact">
-      {!preview && !error && <p className="job-delete-muted">Checking linked records…</p>}
+      {!preview && !error && <p className="job-delete-muted">Checking Linked Records…</p>}
       {error && <p className="job-delete-blocker">{error}</p>}
       {preview?.blocker && <p className="job-delete-blocker">{preview.blocker}</p>}
 
@@ -38,16 +39,16 @@ export function JobDeleteModal({ job, loading, onCancel, onConfirm }) {
         <>
           {invoices.length > 0 && (
             <section className="job-delete-group danger">
-              <strong>Deleted with this job</strong>
+              <strong>Deleted with This Job</strong>
               {invoices.map(inv => (
                 <div className="job-delete-row" key={inv.id}>
                   <span>Invoice {inv.invoiceNo} <em>{statusLabel(inv.status)}</em></span>
-                  <span>{gbp(inv.amount)}{inv.paid > 0 ? ` · ${gbp(inv.paid)} received` : ""}</span>
+                  <span>{gbp(inv.amount)}{inv.paid > 0 ? ` · ${gbp(inv.paid)} Received` : ""}</span>
                 </div>
               ))}
               {paidInvoices.length > 0 && (
                 <small className="job-delete-warning">
-                  {paidInvoices.length === 1 ? "This invoice has" : "These invoices have"} payments recorded. Deleting removes that revenue from Billing and Finance.
+                  {paidInvoices.length === 1 ? "This Invoice Has" : "These Invoices Have"} payments recorded. Deleting removes that revenue from Billing and Finance.
                 </small>
               )}
             </section>
@@ -55,9 +56,9 @@ export function JobDeleteModal({ job, loading, onCancel, onConfirm }) {
 
           {preview.alerts.length > 0 && (
             <section className="job-delete-group">
-              <strong>Resolved automatically</strong>
+              <strong>Resolved Automatically</strong>
               {preview.alerts.map(alert => (
-                <div className="job-delete-row" key={alert.id}><span>{alert.code}</span><span>{alert.title}</span></div>
+                <div className="job-delete-row" key={alert.id}><span>{alert.code}</span><span>{asLabel(alert.title, 14)}</span></div>
               ))}
             </section>
           )}
@@ -66,7 +67,7 @@ export function JobDeleteModal({ job, loading, onCancel, onConfirm }) {
             <section className="job-delete-group">
               <strong>Hidden with the job (recoverable)</strong>
               {preview.hidden.map(item => (
-                <div className="job-delete-row" key={item.label}><span>{item.label}</span><span>{item.count}</span></div>
+                <div className="job-delete-row" key={item.label}><span>{asLabel(item.label)}</span><span>{item.count}</span></div>
               ))}
             </section>
           )}
@@ -76,7 +77,7 @@ export function JobDeleteModal({ job, loading, onCancel, onConfirm }) {
               <strong>Kept, not deleted</strong>
               {preview.kept.map(item => (
                 <div className="job-delete-row" key={item.label}>
-                  <span>{item.label} · {item.count}{item.amount ? ` · ${gbp(item.amount)}` : ""}</span>
+                  <span>{asLabel(item.label)} · {item.count}{item.amount ? ` · ${gbp(item.amount)}` : ""}</span>
                   <span>{item.note}</span>
                 </div>
               ))}
@@ -94,12 +95,12 @@ export function JobDeleteModal({ job, loading, onCancel, onConfirm }) {
   return (
     <DeleteReasonModal
       open={Boolean(job)}
-      title="Delete job"
+      title="Delete Job"
       recordLabel={job ? [job.code, job.customer].filter(Boolean).join(" · ") : ""}
       body="The job is removed from the jobs list, planner and driver app. A planned job's truck and trailer are released. Everything is soft-deleted and logged with this reason, so it can be recovered."
       details={details}
       confirmDisabled={!preview || Boolean(preview.blocker)}
-      confirmLabel={invoices.length ? `Delete Job + ${invoices.length} Invoice${invoices.length > 1 ? "s" : ""}` : "Delete job"}
+      confirmLabel={invoices.length ? `Delete Job + ${invoices.length} Invoice${invoices.length > 1 ? "s" : ""}` : "Delete Job"}
       loading={loading}
       onCancel={onCancel}
       onConfirm={payload => onConfirm({ ...payload, includeRelated: true })}

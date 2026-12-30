@@ -90,7 +90,7 @@ export function MaintenanceDocumentThumbnail({ documentId, source = "maintenance
   return (
     <button ref={buttonRef} className="maintenance-document-thumbnail" type="button" onClick={onOpen} aria-label={`Open ${label}`}>
       {preview ? <img src={preview} alt={`${label} preview`} onError={() => { setPreview(""); setStatus("Preview unavailable · Click to open"); }} /> : <span className="maintenance-thumbnail-status">{status}</span>}
-      <span className="maintenance-thumbnail-caption">View paper</span>
+      <span className="maintenance-thumbnail-caption">View Paper</span>
     </button>
   );
 }

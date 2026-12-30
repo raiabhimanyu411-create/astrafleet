@@ -1,3 +1,4 @@
+import { asLabel } from "../utils/titleCase";
 import { statusLabel } from "./StatusPill";
 import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
@@ -155,7 +156,7 @@ export function PanelLayout({
                   onClick={() => setSidebarOpen(false)}
                 >
                   <NavIcon name={item.icon} />
-                  <span className="nav-label">{item.label}</span>
+                  <span className="nav-label">{asLabel(item.label)}</span>
                 </NavLink>
               </div>
             ) : (
@@ -167,7 +168,7 @@ export function PanelLayout({
                   setSidebarOpen(false);
                 }}
               >
-                {item.label}
+                {asLabel(item.label)}
               </a>
             )
           ))}
@@ -176,7 +177,7 @@ export function PanelLayout({
         {scopeNote && (
           <div className="sidebar-note">
             <span className="card-label">{scopeNote.eyebrow}</span>
-            <strong>{scopeNote.title}</strong>
+            <strong>{asLabel(scopeNote.title, 14)}</strong>
             <p>{scopeNote.description}</p>
           </div>
         )}
@@ -185,11 +186,11 @@ export function PanelLayout({
           <div className="sidebar-account">
             <span className="sidebar-avatar" aria-hidden="true">{initialsOf(account.name)}</span>
             <span className="sidebar-account-text">
-              <strong>{account.name || "Signed in"}</strong>
+              <strong>{account.name || "Signed In"}</strong>
               <small>{statusLabel(account.role)}</small>
             </span>
             {account.onLogout && (
-              <button className="sidebar-logout" type="button" onClick={account.onLogout} aria-label="Log out" title="Log out">
+              <button className="sidebar-logout" type="button" onClick={account.onLogout} aria-label="Log out" title="Log Out">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.5H4.5v13H8M12.5 6.5 16 10l-3.5 3.5M16 10H7.5" /></svg>
               </button>
             )}
@@ -219,12 +220,12 @@ export function PanelLayout({
                 {!hideHeaderIntro && badge && <span className="section-chip">{badge}</span>}
                 {!hideHeaderIntro ? (
                   <>
-                    <h1>{title}</h1>
+                    <h1>{asLabel(title, 14)}</h1>
                     {description && <p>{description}</p>}
                   </>
                 ) : (
                   // Pages with their own toolbar still get one page title, the same size as everywhere else.
-                  <h1 className="panel-title-compact">{title}</h1>
+                  <h1 className="panel-title-compact">{asLabel(title, 14)}</h1>
                 )}
               </div>
             )}

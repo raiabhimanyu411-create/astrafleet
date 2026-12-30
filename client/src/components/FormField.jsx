@@ -1,3 +1,4 @@
+import { asLabel } from "../utils/titleCase";
 import { Children, cloneElement, isValidElement, useId } from "react";
 
 const CONTROLS = new Set(["input", "select", "textarea"]);
@@ -16,7 +17,7 @@ export function FormField({ label, hint, error, required = false, children, clas
   return (
     <div className={`af-field${className ? ` ${className}` : ""}`}>
       <label className="af-label" htmlFor={controlId}>
-        {label}{required && <span className="af-required" aria-hidden="true"> *</span>}
+        {asLabel(label)}{required && <span className="af-required" aria-hidden="true"> *</span>}
       </label>
       {items.map(child => (child === control
         ? cloneElement(child, { id: controlId, "aria-describedby": describedBy, "aria-invalid": error ? true : child.props["aria-invalid"], "aria-required": required || child.props["aria-required"] || undefined })

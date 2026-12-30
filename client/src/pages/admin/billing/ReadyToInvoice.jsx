@@ -35,7 +35,7 @@ export function ReadyToInvoice({ groups, onChanged }) {
 
   return (
     <section className="content-card ready-card">
-      <div className="section-head"><div><span className="card-label">Delivered, no invoice yet</span><h2>Ready to invoice</h2></div><span className="ready-count">{jobs} {jobs === 1 ? "job" : "jobs"}, {groups.length} {groups.length === 1 ? "customer" : "customers"}</span></div>
+      <div className="section-head"><div><span className="card-label">Delivered, No Invoice Yet</span><h2>Ready to Invoice</h2></div><span className="ready-count">{jobs} {jobs === 1 ? "Job" : "Jobs"}, {groups.length} {groups.length === 1 ? "Customer" : "Customers"}</span></div>
       {error && <p className="billing-modal-error" role="alert">{error}</p>}
       {(all ? groups : groups.slice(0, SHOWN)).map(group => {
         const isOpen = group.key === openKey, chosen = group.jobs.filter(ticked), can = group.jobs.filter(priced);
@@ -45,12 +45,12 @@ export function ReadyToInvoice({ groups, onChanged }) {
           <div className={`ready-group${isOpen ? " open" : ""}`} key={group.key}>
             <div className="ready-head">
               <button className="ready-name" type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : group.key)}>
-                <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span><strong>{group.client}</strong><small>{group.jobs.length} {group.jobs.length === 1 ? "job" : "jobs"}</small>
+                <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span><strong>{group.client}</strong><small>{group.jobs.length} {group.jobs.length === 1 ? "Job" : "Jobs"}</small>
               </button>
               {chosen.length > 0
                 ? <><span className="ready-total">{pounds(total)} <small>Without VAT</small></span>
-                  <button className="af-submit-btn" type="button" disabled={Boolean(busy)} onClick={() => make(group, chosen)}>{busy === group.key ? "Making..." : `Make 1 invoice (${chosen.length} ${chosen.length === 1 ? "job" : "jobs"})`}</button></>
-                : <span className="ready-total"><small>{can.length ? "Tick the jobs to invoice" : "No price yet"}</small></span>}
+                  <button className="af-submit-btn" type="button" disabled={Boolean(busy)} onClick={() => make(group, chosen)}>{busy === group.key ? "Making..." : `Make 1 Invoice (${chosen.length} ${chosen.length === 1 ? "Job" : "Jobs"})`}</button></>
+                : <span className="ready-total"><small>{can.length ? "Tick the jobs to invoice" : "No Price Yet"}</small></span>}
             </div>
             {isOpen && (
               <div className="ready-jobs">
@@ -59,9 +59,9 @@ export function ReadyToInvoice({ groups, onChanged }) {
                   <label className="ready-job" key={job.key}>
                     <input type="checkbox" disabled={!priced(job)} checked={ticked(job)} onChange={event => setTicks(prev => ({ ...prev, [job.key]: event.target.checked }))} />
                     <span className="ready-what"><strong>{job.code}</strong><small>{[job.delivered, job.lane, job.goods, job.reference && `Ref ${job.reference}`].filter(Boolean).join(" · ")}</small></span>
-                    <span className={job.pod ? "ready-pod ok" : "ready-pod"}>{job.pod ? "POD received" : "No POD yet"}</span>
+                    <span className={job.pod ? "ready-pod ok" : "ready-pod"}>{job.pod ? "POD Received" : "No POD Yet"}</span>
                     {priced(job) ? <strong className="ready-amount">{job.amountLabel}</strong>
-                      : <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/new?trip=${job.tripId}&client=${encodeURIComponent(job.client)}`)}>No price: type it</button>}
+                      : <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/new?trip=${job.tripId}&client=${encodeURIComponent(job.client)}`)}>No Price: Type It</button>}
                   </label>
                 ))}
               </div>
@@ -69,7 +69,7 @@ export function ReadyToInvoice({ groups, onChanged }) {
           </div>
         );
       })}
-      {groups.length > SHOWN && <button className="header-action-button" type="button" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${groups.length} customers`}</button>}
+      {groups.length > SHOWN && <button className="header-action-button" type="button" onClick={() => setAll(!all)}>{all ? "Show Fewer" : `Show All ${groups.length} Customers`}</button>}
     </section>
   );
 }
