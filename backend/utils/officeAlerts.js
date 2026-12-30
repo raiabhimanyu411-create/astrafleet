@@ -242,8 +242,22 @@ async function currentRows() {
   return lists.flat().map(row => ({ ...row, version: hash(row.version), title: row.title.slice(0, 200), body: row.body.replace(/\.{2,}/g, ".").replace(/([?!])\./g, "$1").slice(0, 600) }));
 }
 
+// One reader at a time writes office_alerts; another server process in between only means trying again.
+let queue = Promise.resolve();
+function officeAlerts() {
+  const run = async (tries = 4) => {
+    try { return await syncAlerts(); } catch (error) {
+      if (tries > 1 && ["ER_LOCK_DEADLOCK", "ER_LOCK_WAIT_TIMEOUT"].includes(error.code)) return run(tries - 1);
+      throw error;
+    }
+  };
+  const mine = queue.then(() => run());
+  queue = mine.catch(() => null);
+  return mine;
+}
+
 // Brings office_alerts in line with the records and adds since / handled by to each row.
-async function officeAlerts() {
+async function syncAlerts() {
   await ensureOfficeAlerts();
   const rows = await currentRows(), keys = rows.map(row => row.key);
   const read = async () => (await db.query(`SELECT * FROM office_alerts WHERE closed_at IS NULL${keys.length ? " OR alert_key IN (?)" : ""}`, [keys]))[0];
