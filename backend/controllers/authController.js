@@ -5,7 +5,7 @@ const path = require("path");
 const pool = require("../db/connection");
 const { clearOwnPasswordTries, countOwnPasswordTry, ownPasswordPause } = require("../middleware/loginLimit");
 const { checkDetails, nextEmployeeCode, passwordIssue } = require("../utils/officeLogin");
-const { closeUserSession, createUserSession, isUserSessionActive, leaveLiveRooms, logActivity, revokeUserSessions } = require("../utils/auditLogger");
+const { closeUserSession, createUserSession, isUserSessionActive, leaveLiveRooms, logActivity, markActive, revokeUserSessions } = require("../utils/auditLogger");
 
 const employeeModules = new Set(["jobs", "customers", "trips", "drivers", "vehicles", "maintenance", "finance", "billing", "tracking", "alerts"]);
 
@@ -185,6 +185,7 @@ async function login(req, res) {
     const sessionToken = signSessionToken(user);
 
     await createUserSession(req, user, sessionToken);
+    if (user.role !== "driver") markActive(user.id).catch(error => console.error("Active time:", error.message));   // must not stop a login
     await logActivity(req, {
       actor: { id: user.id, name: user.name, role: user.role },
       module: user.role === "employee" ? "employee_portal" : user.role,
@@ -256,6 +257,19 @@ async function getMySession(req, res) {
     });
   } catch (err) {
     res.status(500).json({ message: "Session check error", error: err.message });
+  }
+}
+
+// Office staff only: the open page says that somebody is really using it (see markActive).
+async function stillActive(req, res) {
+  try {
+    const payload = await verifyActiveSession(req.headers["x-session-token"]);
+    if (!payload) return res.status(401).json({ code: "SESSION_EXPIRED", message: "Login session has expired." });
+    if (payload.role !== "driver") await markActive(payload.id);
+    res.status(204).end();
+  } catch (err) {
+    console.error("Active time:", err);
+    res.status(500).json({ message: "Active time could not be saved" });
   }
 }
 
@@ -438,4 +452,5 @@ async function registerEmployee(req, res) {
   }
 }
 
-module.exports = { SESSION_TTL_MS, verifyActiveSession, login, logout, getMySession, getMyProfile, updateMyProfile, changeMyPassword, registerEmployee, ensureEmployeeAuthSchema, employeeModules, parseAccessModules, signSessionToken, verifySessionToken };
+module.exports = {
+  stillActive, SESSION_TTL_MS, verifyActiveSession, login, logout, getMySession, getMyProfile, updateMyProfile, changeMyPassword, registerEmployee, ensureEmployeeAuthSchema, employeeModules, parseAccessModules, signSessionToken, verifySessionToken };

@@ -134,6 +134,46 @@ async function run() {
   assert.equal((await call(driver, "GET", "/admin/activity")).status, 403);
   assert.equal((await call(null, "GET", "/admin/activity/sessions")).status, 401);
 
+  // Profiles: everybody of the office once, day by day, with device, city and active time.
+  const { cityOf } = require("../utils/cityOf"), { deviceOf } = require("../utils/deviceOf");
+  const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+  const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+  assert.deepEqual([deviceOf(CHROME), deviceOf(`${CHROME} Edg/140.0.0.0`), deviceOf(IPHONE), deviceOf("node")], ["Chrome, Windows", "Edge, Windows", "Safari, iPhone", ""]);
+  assert.deepEqual(["127.0.0.1", "192.168.1.4", "::1", "", "not-an-ip", null].map(cityOf), [null, null, null, null, null, null], "no city for an address inside a network");
+  const [made] = await db.query("INSERT INTO users (name,email,password,role,approval_status) VALUES ('New Clerk','clerk@test.local',?,'employee','active'), ('Not Approved','wait@test.local',?,'employee','pending')", [hash, hash]);
+  const people = async () => ok(await office("GET", "/admin/activity/people")).people;
+  const clerkRow = async () => (await people()).find(item => item.id === made.insertId);
+  assert.equal((await people()).filter(item => item.id === admin.id).length, 1, "many logins, one line");
+  assert.ok(!(await people()).some(item => ["Not Approved", someDriver.full_name].includes(item.name)));
+  assert.deepEqual([(await clerkRow()).lastLogin, (await clerkRow()).online, (await clerkRow()).access], [null, false, "on"]);
+  const login = (agent, forwarded) => fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json", "user-agent": agent, "x-forwarded-for": forwarded }, body: JSON.stringify({ email: "clerk@test.local", password: PASS }) }).then(answer => answer.json());
+  const clerk = await login(CHROME, "212.58.244.1");
+  assert.equal((await call(clerk, "POST", "/auth/active")).status, 204);
+  assert.equal((await call(clerk, "POST", "/auth/active")).status, 204);
+  assert.equal((await call(null, "POST", "/auth/active")).status, 401);
+  assert.equal((await call(driver, "POST", "/auth/active")).status, 204);
+  assert.equal(Number((await db.query("SELECT COUNT(DISTINCT user_id) AS n FROM user_active_slots WHERE user_id NOT IN (?,?)", [admin.id, clerk.id]))[0][0].n), 0, "nothing is measured for drivers");
+  assert.ok((await clerkRow()).online && [5, 10].includes((await clerkRow()).activeMinutes));
+  await login(IPHONE, "8.8.8.8");
+  await db.query("INSERT INTO user_sessions (user_id,session_token_hash,role,login_at,last_activity_at) VALUES (?,'y','employee',CURDATE()-INTERVAL 3 DAY + INTERVAL 2 HOUR,CURDATE()-INTERVAL 3 DAY + INTERVAL 3 HOUR)", [made.insertId]);
+  const profile = async () => ok(await office("GET", `/admin/activity/people/${made.insertId}`));
+  let days = (await profile()).days;
+  const old = days.find(item => item.logins.some(entry => entry.state === "expired"));
+  assert.deepEqual([old.activeMinutes, old.logins[0].notes], [null, ["Night Sign-In"]], "before the measuring started: not known");
+  const newestDay = days[0].logins;
+  assert.equal(newestDay[0].device, "Chrome, Windows");
+  assert.ok(!newestDay[0].notes.includes("New Device") && newestDay[1].notes.includes("New Device"));
+  if (cityOf("8.8.8.8")) assert.deepEqual([newestDay[0].city, newestDay[1].notes.includes("New City")], ["London", true]);
+  for (let i = 0; i < 3; i++) await signIn("clerk@test.local", "wrong");
+  days = (await profile()).days;
+  assert.equal(days[0].wrongPasswords, 3);
+  assert.equal((await call(clerk, "GET", "/admin/activity/people")).status, 403);
+  assert.equal((await call(clerk, "GET", `/admin/activity/people/${made.insertId}`)).status, 403);
+  assert.equal((await call(null, "GET", "/admin/activity/people")).status, 401);
+  assert.equal((await office("GET", `/admin/activity/people/${driver.id}`)).status, 404);
+  await db.query("DELETE FROM users WHERE id=?", [made.insertId]);
+  assert.deepEqual([(await clerkRow()).access, (await clerkRow()).name, (await profile()).person.access], ["deleted", "New Clerk", "deleted"]);
+
   // Older shapes and values read well too, and secrets never show.
   const text = describeActivity({ module_key: "vehicles", action_key: "inline_update", entity_type: "vehicle", entity_label: "AB12CDE", details: { changes: { mot_expiry: { before: "2026-01-02", after: "2027-01-02T00:00:00.000Z" }, status: { before: "available", after: "maintenance" }, portal_password: { before: "a", after: "b" } } } });
   assert.equal(text.text, "Changed truck AB12CDE");

@@ -48,8 +48,16 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   last_activity_at   DATETIME DEFAULT NULL,
   ip_address         VARCHAR(80) DEFAULT NULL,
   user_agent         VARCHAR(255) DEFAULT NULL,
+  city               VARCHAR(120) DEFAULT NULL,
   INDEX idx_sessions_user (user_id),
   INDEX idx_sessions_token (session_token_hash)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS user_active_slots (
+  user_id INT NOT NULL,
+  slot    DATETIME NOT NULL,
+  PRIMARY KEY (user_id, slot),
+  INDEX idx_active_slot (slot)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS notification_acknowledgements (

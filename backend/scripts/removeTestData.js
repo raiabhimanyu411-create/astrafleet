@@ -23,7 +23,7 @@ const JOB_PREFIX = option("job-prefix", "TEST-DRIVER-APP-");
 const CUSTOMER = option("customer", "TEST CUSTOMER - DO NOT INVOICE");
 const VEHICLE_PREFIX = option("vehicle-prefix", "TEST");
 const MAX_JOBS = 50; // a safety stop: this is a clean-up, not a bulk delete
-const NEVER_TOUCH = new Set(["activity_logs", "user_sessions"]);
+const NEVER_TOUCH = new Set(["activity_logs", "user_sessions", "user_active_slots"]);
 
 const like = prefix => `${prefix.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
 const list = ids => (ids.length ? ids : [0]);

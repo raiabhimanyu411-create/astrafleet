@@ -20,6 +20,8 @@ router.patch("/notifications/:id/priority", requireAdmin, adminController.setNot
 router.delete("/notifications/:id", requireAdmin, adminController.deleteNotification);
 router.get("/overview", requireAdmin, adminController.getOverview);
 router.get("/activity", requireAdmin, activity.getActivityReport);
+router.get("/activity/people", requireAdmin, activity.getPeople);
+router.get("/activity/people/:id", requireAdmin, activity.getPerson);
 router.get("/activity/sessions", requireAdmin, activity.getSessions);
 router.post("/activity/:id/restore", requireAdmin, billing, adminController.restoreActivityRecord);
 router.get("/employees", requireAdmin, employees.getEmployees);

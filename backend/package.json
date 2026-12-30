@@ -25,5 +25,8 @@
     "pdfjs-dist": "^4.10.38",
     "socket.io": "^4.8.3",
     "tesseract.js": "^6.0.1"
+  },
+  "optionalDependencies": {
+    "@ip-location-db/dbip-city-mmdb": "^2.3.2026060513"
   }
 }

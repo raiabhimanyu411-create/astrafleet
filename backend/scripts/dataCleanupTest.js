@@ -60,7 +60,7 @@ const run = (chosen, extra = {}) => office("POST", "/settings/cleanup", { chosen
 
 // Every row of every table except the audit trail, the sessions and the clean-up's own tables.
 async function snapshot() {
-  const [tables] = await db.query("SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('activity_logs','user_sessions','data_cleanups','data_cleanup_rows','maintenance_integrity_runs') ORDER BY 1");
+  const [tables] = await db.query("SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('activity_logs','user_sessions','user_active_slots','data_cleanups','data_cleanup_rows','maintenance_integrity_runs') ORDER BY 1");
   const all = {};
   for (const { t } of tables) all[t] = (await db.query(`SELECT * FROM \`${t}\``))[0].map(row => JSON.stringify(row)).sort();
   return all;

@@ -1,3 +1,4 @@
+const { cityOf } = require("./cityOf");
 const db = require("../db/connection");
 const crypto = require("crypto");
 const { emitAdminAuditEvent } = require("../realtime");
@@ -83,7 +84,23 @@ async function ensureSessionSchema() {
       INDEX idx_sessions_token (session_token_hash)
     ) ENGINE=InnoDB`
   );
+  await addColumnIfMissing("user_sessions", "city", "VARCHAR(120) DEFAULT NULL");
+  // The five-minute pieces of a day in which somebody really used the TMS (mouse, keyboard or touch).
+  await db.query(
+    `CREATE TABLE IF NOT EXISTS user_active_slots (
+      user_id INT NOT NULL,
+      slot DATETIME NOT NULL,
+      PRIMARY KEY (user_id, slot),
+      INDEX idx_active_slot (slot)
+    ) ENGINE=InnoDB`
+  );
   sessionSchemaReady = true;
+}
+
+// Called by the open page at most once per five minutes, and only after real use: an unattended tab adds nothing.
+async function markActive(userId) {
+  await ensureSessionSchema();
+  await db.query("INSERT IGNORE INTO user_active_slots (user_id, slot) VALUES (?, DATE_FORMAT(NOW() - INTERVAL MINUTE(NOW()) % 5 MINUTE, '%Y-%m-%d %H:%i:00'))", [userId]);
 }
 
 function readActorFromHeaders(req) {
@@ -171,9 +188,9 @@ async function createUserSession(req, user, sessionToken) {
   await ensureSessionSchema();
   const meta = requestMeta(req);
   await db.query(
-    `INSERT INTO user_sessions (user_id, session_token_hash, role, login_at, last_activity_at, ip_address, user_agent)
-     VALUES (?, ?, ?, NOW(), NOW(), ?, ?)`,
-    [user.id, tokenHash(sessionToken), user.role, meta.ip, meta.userAgent]
+    `INSERT INTO user_sessions (user_id, session_token_hash, role, login_at, last_activity_at, ip_address, user_agent, city)
+     VALUES (?, ?, ?, NOW(), NOW(), ?, ?, ?)`,
+    [user.id, tokenHash(sessionToken), user.role, meta.ip, meta.userAgent, user.role === "driver" ? null : cityOf(meta.ip)]
   );
 }
 
@@ -299,6 +316,7 @@ function logActivity(req, entry) {
 }
 
 module.exports = {
+  markActive,
   checkEntries,
   leaveLiveRooms,
   buildChangeSet,

@@ -5,9 +5,12 @@ import { subscribeActivity } from "../../api/realtime";
 import { toast } from "../../components/AppDialog";
 import { StateNotice } from "../../components/StateNotice";
 import { apiErrorMessage } from "../../utils/apiError";
-import { asLabel, titleCase } from "../../utils/titleCase";
+import { titleCase } from "../../utils/titleCase";
 import { ukNow } from "../../utils/ukJobTime";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
+import { ActivityPeople, ActivityProfile, CityNote } from "./activity/ActivityPeople";
+import { ActivityRow } from "./activity/ActivityRow";
+import { CHECKS, ROLES, changeText, duration } from "./activity/activityWords";
 import "./AdminActivityPage.css";
 
 const PAGE = 100;
@@ -18,27 +21,11 @@ const KINDS = [
   { key: "changed", count: "changed", label: "Changed" },
   { key: "deleted", count: "deleted", label: "Deleted" }
 ];
-const CHECKS = {
-  ok: { tone: "ok", label: "Not Altered", text: "This entry is exactly as it was saved." },
-  changed: { tone: "bad", label: "Altered", text: "Somebody edited this entry in the database after it was saved." },
-  gap: { tone: "bad", label: "Entry Missing", text: "The entry saved just before this one was removed from the database." },
-  old: { tone: "", label: "Cannot Be Checked", text: "Saved before the check was added on 30 Dec 2026." }
-};
-const ROLES = { admin: "Admin", employee: "Employee", driver: "Driver", visitor: "", system: "" };
 const SESSION_STATES = { active: "Signed In", ended: "Signed Out", expired: "Ran Out" };
 const emptyFilters = { q: "", person: "", area: "", from: "", to: "" };
 
 const today = () => ukNow().slice(0, 10);
 const daysAgo = (days) => ukNow(new Date(Date.now() - days * 86400000)).slice(0, 10);
-const changeText = (change) => {
-  if (change.from == null) return change.to == null ? "" : change.to;
-  return change.to == null ? change.from : `${change.from} → ${change.to}`;
-};
-function duration(minutes) {
-  if (minutes < 1) return "Under 1 min";
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-}
-
 // A name typed by a stranger must not run as a formula when the file is opened in Excel.
 const csvCell = (value) => {
   const text = String(value ?? "");
@@ -53,65 +40,18 @@ function saveCsv(name, rows) {
   URL.revokeObjectURL(url);
 }
 
-function ActivityRow({ log, open, onToggle, onRestore, restoring }) {
-  const only = log.changes.length === 1 ? log.changes[0] : null;
-  const check = CHECKS[log.check] || CHECKS.old;
-  const extra = [];
-  if (only) extra.push(only.from == null && only.to == null ? asLabel(only.label) : `${asLabel(only.label)}: ${changeText(only)}`);
-  else if (log.changes.length) extra.push(`${log.changes.length} changes`);
-  if (log.reason) extra.push(`Reason: ${log.reason}`);
-  if (!extra.length) extra.push(...log.facts.slice(0, 2).map((fact) => `${asLabel(fact.label)}: ${fact.value}`));
-  return (
-    <li className={`act-item${open ? " open" : ""}`}>
-      <div className="act-line">
-        <button type="button" className="act-main" aria-expanded={open} onClick={onToggle}>
-          <span className="act-time">{log.at}</span>
-          <span className={`act-dot ${log.kind}`} aria-hidden="true" />
-          <span className="act-text">
-            <span><strong>{log.actorName}</strong> {ROLES[log.actorRole] && <em>{ROLES[log.actorRole]}</em>} <span>{log.text}</span></span>
-            {extra.length > 0 && <small>{extra.join(" · ")}</small>}
-          </span>
-          {check.tone === "bad" && <span className="act-flag">{check.label}</span>}
-          <span className="act-area">{log.area}</span>
-          <span className="act-arrow" aria-hidden="true">›</span>
-        </button>
-        {log.canRestore && <button type="button" className="act-btn" disabled={restoring} onClick={onRestore}>{restoring ? "Restoring…" : "Restore"}</button>}
-      </div>
-      {open && (
-        <div className="act-detail">
-          {log.changes.length > 0 && (
-            <table>
-              <thead><tr><th>What Changed</th><th>Before</th><th>After</th></tr></thead>
-              <tbody>
-                {log.changes.map((change, index) => (
-                  <tr key={`${change.label}-${index}`}><td>{asLabel(change.label)}</td><td>{change.from ?? "—"}</td><td>{change.to ?? "—"}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <dl>
-            {log.reason && <div><dt>Reason</dt><dd>{log.reasonCategory && `${log.reasonCategory}: `}{log.reason}</dd></div>}
-            {log.facts.map((fact) => <div key={fact.label}><dt>{asLabel(fact.label)}</dt><dd>{fact.value}</dd></div>)}
-            <div><dt>Area</dt><dd>{log.area}</dd></div>
-            {log.ipAddress && <div><dt>Network Address</dt><dd>{log.ipAddress}</dd></div>}
-            <div><dt>Record Check</dt><dd className={check.tone === "bad" ? "bad" : ""}>{check.label}. {check.text}</dd></div>
-          </dl>
-        </div>
-      )}
-    </li>
-  );
-}
-
 function SessionsTable({ sessions }) {
   return (
     <div className="act-sessions" tabIndex={0} role="region" aria-label="Sessions table">
       <table>
-        <thead><tr><th>Name</th><th>Role</th><th>Signed In</th><th>Last Activity</th><th>Signed Out</th><th>Duration</th><th>Status</th></tr></thead>
+        <thead><tr><th>Name</th><th>Role</th><th>Device</th><th>City (Approx.)</th><th>Signed In</th><th>Last Activity</th><th>Signed Out</th><th>Duration</th><th>Status</th></tr></thead>
         <tbody>
           {sessions.map((session) => (
             <tr key={session.id}>
               <td><strong>{session.name}</strong><small>{session.email || "—"}</small></td>
               <td>{titleCase(session.role)}</td>
+              <td>{session.device || "—"}</td>
+              <td>{session.city || "—"}</td>
               <td>{session.loginAt || "—"}</td>
               <td>{session.lastActivityAt || "—"}</td>
               <td>{session.logoutAt || "—"}</td>
@@ -128,7 +68,8 @@ function SessionsTable({ sessions }) {
 export function AdminActivityPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const eventId = searchParams.get("event") || "";   // notifications link here with ?event=<id>
-  const [view, setView] = useState("audit");
+  const personId = searchParams.get("person") || "";
+  const [view, setView] = useState(eventId ? "audit" : "people");
   const [filters, setFilters] = useState(emptyFilters);
   const [typed, setTyped] = useState("");
   const [kind, setKind] = useState("");
@@ -149,6 +90,7 @@ export function AdminActivityPage() {
   }, [eventId, filters, kind, limit, showViews, view]);
 
   const load = useCallback(() => {
+    if (view === "people") return Promise.resolve();   // that tab loads its own list
     const turn = ++lastLoad.current;   // a slow older answer must not replace a newer one
     return (view === "audit" ? getActivityReport(params) : getActivitySessions(params))
       .then(({ data: next }) => {
@@ -183,7 +125,7 @@ export function AdminActivityPage() {
     setFilters((now) => ({ ...now, ...next }));
   }
   function chooseKind(key) { change({}); setKind(key); }
-  function chooseView(next) { setView(next); setLimit(PAGE); setError(""); }
+  function chooseView(next) { setView(next); setLimit(PAGE); setError(""); if (eventId || personId) setSearchParams({}); }
   function clearAll() { change(emptyFilters); setTyped(""); setKind(""); setShowViews(false); }
 
   async function restore(log) {
@@ -205,7 +147,7 @@ export function AdminActivityPage() {
       if (view === "audit") {
         const { data: all } = await getActivityReport({ ...params, limit: 20000 });
         saveCsv(`activity-report-${today()}.csv`, [
-          ["Time", "Name", "Role", "Area", "What Happened", "What Changed", "More Details", "Reason", "Network Address", "Record Check"],
+          ["Time", "Name", "Role", "Section", "What Happened", "What Changed", "More Details", "Reason", "Network Address", "Record Check"],
           ...all.logs.map((log) => [
             log.at, log.actorName, ROLES[log.actorRole] || "", log.area, log.text,
             log.changes.map((item) => `${item.label}${changeText(item) ? `: ${changeText(item)}` : ""}`).join("; "),
@@ -217,8 +159,8 @@ export function AdminActivityPage() {
       } else {
         const { data: all } = await getActivitySessions({ ...params, limit: 20000 });
         saveCsv(`sessions-${today()}.csv`, [
-          ["Name", "Email", "Role", "Signed In", "Last Activity", "Signed Out", "Minutes", "Status"],
-          ...all.sessions.map((item) => [item.name, item.email, titleCase(item.role), item.loginAt, item.lastActivityAt, item.logoutAt, item.minutes, SESSION_STATES[item.state]])
+          ["Name", "Email", "Role", "Device", "City (Approx.)", "Network Address", "Signed In", "Last Activity", "Signed Out", "Minutes", "Status"],
+          ...all.sessions.map((item) => [item.name, item.email, titleCase(item.role), item.device, item.city, item.ipAddress, item.loginAt, item.lastActivityAt, item.logoutAt, item.minutes, SESSION_STATES[item.state]])
         ]);
       }
     } catch (err) {
@@ -236,9 +178,14 @@ export function AdminActivityPage() {
   return (
     <AdminWorkspaceLayout title="Activity Report" description="Who did what, and when." highlights={[]} hideHeaderIntro className="activity-page-shell">
       <div className="act-tabs" role="tablist" aria-label="Activity report views">
+        <button type="button" role="tab" aria-selected={view === "people"} className={view === "people" ? "active" : ""} onClick={() => chooseView("people")}>People</button>
         <button type="button" role="tab" aria-selected={audit} className={audit ? "active" : ""} onClick={() => chooseView("audit")}>Actions</button>
-        <button type="button" role="tab" aria-selected={!audit} className={audit ? "" : "active"} onClick={() => chooseView("sessions")}>Sessions</button>
+        <button type="button" role="tab" aria-selected={view === "sessions"} className={view === "sessions" ? "active" : ""} onClick={() => chooseView("sessions")}>Sessions</button>
       </div>
+
+      {view === "people" && (personId
+        ? <ActivityProfile key={personId} id={personId} onBack={() => setSearchParams({})} />
+        : <ActivityPeople onOpen={(id) => setSearchParams({ person: id })} />)}
 
       {audit && (
         <div className="act-kinds">
@@ -251,7 +198,7 @@ export function AdminActivityPage() {
         </div>
       )}
 
-      <section className="act-filters" aria-label="Filters">
+      {view !== "people" && <section className="act-filters" aria-label="Filters">
         <input type="search" className="act-search" value={typed} placeholder={audit ? "Search a name, job number, truck or reason" : "Search a name or email"} aria-label="Search" onChange={(e) => { setTyped(e.target.value); if (eventId) setSearchParams({}); }} />
         {audit && <label className="act-views"><input type="checkbox" checked={showViews} onChange={(e) => { change({}); setShowViews(e.target.checked); }} /><span>Show Page Views</span></label>}
         <select aria-label="Person" value={filters.person} onChange={(e) => change({ person: e.target.value })}>
@@ -259,8 +206,8 @@ export function AdminActivityPage() {
           {(data?.people || []).map((person) => <option key={person.id} value={person.id}>{person.name}{person.deleted ? " (Deleted)" : person.role ? ` (${titleCase(person.role)})` : ""}</option>)}
         </select>
         {audit && (
-          <select aria-label="Area" value={filters.area} onChange={(e) => change({ area: e.target.value })}>
-            <option value="">All Areas</option>
+          <select aria-label="Section" value={filters.area} onChange={(e) => change({ area: e.target.value })}>
+            <option value="">All Sections</option>
             {(data?.areas || []).map((area) => <option key={area.key} value={area.key}>{area.label}</option>)}
           </select>
         )}
@@ -270,15 +217,15 @@ export function AdminActivityPage() {
         <button type="button" className="act-btn" onClick={() => change({ from: daysAgo(6), to: today() })}>7 Days</button>
         <button type="button" className="act-btn" onClick={exportAll} disabled={exporting || !shown.length}>{exporting ? "Exporting…" : "Export CSV"}</button>
         <button type="button" className="act-btn plain" onClick={clearAll} disabled={!hasFilters}>Clear</button>
-      </section>
+      </section>}
 
-      <StateNotice loading={!loaded && !error} error={error} />
+      {view !== "people" && <StateNotice loading={!loaded && !error} error={error} />}
 
       {audit && eventId && (
         <p className="act-focus">Showing the entry from your notification. <button type="button" className="act-btn" onClick={() => setSearchParams({})}>Show All Activity</button></p>
       )}
 
-      {loaded && !error && (
+      {view !== "people" && loaded && !error && (
         <section className="act-list">
           {audit
             ? <ul>{shown.map((log) => <ActivityRow key={log.id} log={log} open={openId === log.id || String(log.id) === eventId} onToggle={() => setOpenId(openId === log.id ? null : log.id)} onRestore={() => restore(log)} restoring={restoringId === log.id} />)}</ul>
@@ -292,6 +239,7 @@ export function AdminActivityPage() {
           )}
         </section>
       )}
+      {view === "sessions" && <p className="act-small"><CityNote /></p>}
     </AdminWorkspaceLayout>
   );
 }
