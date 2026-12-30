@@ -8,7 +8,7 @@ import "./DriversListPage.css";
 import { confirmDialog } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
 
-const SHIFT_LABEL = { ready: "Ready", on_trip: "On trip", rest: "Resting" };
+const SHIFT_LABEL = { ready: "Ready", on_trip: "On a job", rest: "Resting" };
 const SHIFT_TONE = { ready: "success", on_trip: "info", rest: "neutral" };
 function exportCsv(name, rows) {
   const csv = rows
@@ -120,12 +120,17 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
             <section className="dv-section">
               <h3>Status</h3>
               <div className="dv-fields">
-                <label className="dv-field">
+                {d.shiftStatus === "on_trip" ? (
+                  <div className="dv-field">
+                    <span>Shift</span>
+                    <p className="dv-static">On a job{d.currentJob ? `: ${d.currentJob}` : ""}</p>
+                  </div>
+                ) : <label className="dv-field">
                   <span>Shift</span>
                   <select className="dv-input" value={d.shiftStatus} onChange={e => onInline(d, "shiftStatus", e.target.value)}>
-                    {Object.entries(SHIFT_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {Object.entries(SHIFT_LABEL).filter(([value]) => value !== "on_trip").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
-                </label>
+                </label>}
               </div>
             </section>
           )}

@@ -102,9 +102,15 @@ test("a driver with only name, number and login is in the list, gets a job and s
   ok(await give(job, id));
   drivers[9] = await login("naya@test.local");
   ok(await driver(9, "POST", "/shift/start", {}));
-  ok(await step(9, job, "arrived_pickup"));
+  same((await listed(id)).shiftStatus, "ready", "booked, not started");
+  for (const status of ["arrived_pickup", "loaded", "in_transit"]) {
+    ok(await step(9, job, status));
+    const now = await listed(id);
+    same([now.shiftStatus, now.dispatchReady, Boolean(now.currentJob)], ["on_trip", false, true], status);
+  }
   same((await driver(9, "GET", "/panel")).body.docWarnings, []);
   await db.query("UPDATE trips SET dispatch_status='completed', driver_job_status='delivered' WHERE id=?", [job]);
+  same([(await listed(id)).shiftStatus, (await listed(id)).dispatchReady], ["ready", true], "free again after the job");
 });
 
 test("a driver who was blocked, or whose stored dates have passed, can be put on a job and causes no warning", async () => {

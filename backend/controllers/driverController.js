@@ -210,7 +210,8 @@ async function ensureDriverOpsSchema() {
   await ensureComplianceSchema();
   await addColumnIfMissing("trips", "deleted_at", "DATETIME DEFAULT NULL");
   // "In review" was a driver waiting for the document check, which no longer exists.
-  await db.query("UPDATE drivers SET shift_status='ready' WHERE shift_status='review' AND archived_at IS NULL");
+  // "On a job" is worked out from the jobs (listDrivers), so it is no longer a stored state either.
+  await db.query("UPDATE drivers SET shift_status='ready' WHERE shift_status IN ('review','on_trip') AND archived_at IS NULL");
   await addColumnIfMissing("drivers", "assigned_vehicle_id", "INT DEFAULT NULL");
   await addColumnIfMissing("drivers", "address", "TEXT DEFAULT NULL");
   await addColumnIfMissing("drivers", "postcode", "VARCHAR(20) DEFAULT NULL");
@@ -1894,11 +1895,7 @@ exports.listDrivers = async (req, res) => {
     await ensureDriverOpsSchema();
 
     const [[counts]] = await db.query(
-      `SELECT COUNT(*) as total,
-        COALESCE(SUM(shift_status='ready'), 0)           as ready,
-        COALESCE(SUM(shift_status='on_trip'), 0)         as on_trip
-       FROM drivers
-       WHERE archived_at IS NULL`
+      "SELECT COUNT(*) as total FROM drivers WHERE archived_at IS NULL"
     );
 
     const [rows] = await db.query(
@@ -1910,6 +1907,7 @@ exports.listDrivers = async (req, res) => {
               av.registration_number AS assigned_vehicle,
               COALESCE(t.total_trips, 0) AS total_trips,
               COALESCE(t.open_trips, 0) AS open_trips,
+              t.running_job,
               COALESCE(dd.total_docs, 0) AS total_docs,
               dm.last_message_at,
               COALESCE(dm.unread_messages, 0) AS unread_messages
@@ -1919,7 +1917,11 @@ exports.listDrivers = async (req, res) => {
        LEFT JOIN (
           SELECT driver_id,
                  COUNT(*) AS total_trips,
-                 SUM(dispatch_status IN ('planned','loading','active')) AS open_trips
+                 SUM(dispatch_status IN ('planned','loading','active')) AS open_trips,
+                 -- from "Arrived at collection" until the last delivery
+                 MIN(CASE WHEN dispatch_status IN ('loading','active')
+                            OR (dispatch_status='planned' AND driver_job_status IN ('arrived_pickup','loaded','in_transit','arrived_drop'))
+                          THEN trip_code END) AS running_job
           FROM trips WHERE deleted_at IS NULL GROUP BY driver_id
        ) t ON t.driver_id = d.id
        LEFT JOIN (
@@ -1936,6 +1938,7 @@ exports.listDrivers = async (req, res) => {
     );
 
     const shiftTone      = { ready: "success", on_trip: "warning", rest: "neutral", review: "neutral" };
+    const shiftOf = r => (r.running_job && !r.archived_at ? "on_trip" : r.shift_status);
     const isReady = r => !r.archived_at && r.shift_status === "ready" && !Number(r.open_trips || 0);
     const active = rows.filter(r => !r.archived_at);
     const readyCount = active.filter(isReady).length;
@@ -1945,7 +1948,7 @@ exports.listDrivers = async (req, res) => {
       stats: [
         { label: "Total drivers", value: Number(counts.total), description: "All registered drivers.", change: "Live from database", tone: "neutral" },
         { label: "Ready for dispatch", value: readyCount, description: "Ready shift, no open job.", change: "Dispatch ready", tone: "success" },
-        { label: "On trip", value: Number(counts.on_trip), description: "Currently assigned on road.", change: "Live fleet", tone: "warning" },
+        { label: "On trip", value: active.filter(r => shiftOf(r) === "on_trip").length, description: "Currently assigned on road.", change: "Live fleet", tone: "warning" },
       ],
       driverHealth: [
         { label: "Unread messages", value: rows.reduce((sum, r) => sum + Number(r.unread_messages || 0), 0), description: "Driver messages needing reply.", change: "Support desk", tone: rows.some(r => Number(r.unread_messages || 0) > 0) ? "danger" : "success" }
@@ -1957,8 +1960,9 @@ exports.listDrivers = async (req, res) => {
         phone: r.phone || "—",
         email: r.email || "—",
         homeDepot: r.home_depot || "—",
-        shiftStatus: r.shift_status,
-        shiftTone: shiftTone[r.shift_status] || "neutral",
+        shiftStatus: shiftOf(r),
+        currentJob: r.archived_at ? null : r.running_job || null,
+        shiftTone: shiftTone[shiftOf(r)] || "neutral",
         assignedVehicle: r.assigned_vehicle || "—",
         // Pay is personal data (UK GDPR): only admins receive it.
         salary: canSeePay ? fmtAmount(r.salary_gbp) : null,
@@ -2009,7 +2013,7 @@ exports.updateDriverInline = async (req, res) => {
     };
     const allowedValues = {
       onboarding_status: new Set(["new", "docs_pending", "approved", "rejected"]),
-      shift_status: new Set(["ready", "on_trip", "rest"]),
+      shift_status: new Set(["ready", "rest"]),
       compliance_status: new Set(["clear", "review", "blocked"])
     };
 
