@@ -51,7 +51,7 @@ function resourceName(kind, row) {
   return row.trailer_code || row.registration_number;
 }
 function resourceSub(kind, row) {
-  if (kind === "driver") return row.shift_status === "ready" ? "Ready" : row.shift_status === "rest" ? "On rest" : statusLabel(row.shift_status) || "";
+  if (kind === "driver") return row.shift_status === "ready" ? "Ready" : row.shift_status === "rest" ? "On Rest" : statusLabel(row.shift_status) || "";
   if (kind === "vehicle") return [row.truck_type, row.capacity_tonnes ? `${Number(row.capacity_tonnes)} t` : ""].filter(Boolean).join(" · ");
   return row.trailer_type || "";
 }
@@ -98,7 +98,7 @@ function Slot({ kind, job }) {
   return (
     <span className={`pb-slot${assigned ? " is-filled" : ""}`}>
       <small>{KIND_LABEL[kind]}</small>
-      <span>{assigned ? name : kind === "trailer" ? "No Trailer" : `Needs ${KIND_LABEL[kind].toLowerCase()}`}</span>
+      <span>{assigned ? name : kind === "trailer" ? "No Trailer" : `Needs ${KIND_LABEL[kind]}`}</span>
     </span>
   );
 }
