@@ -224,7 +224,8 @@
 .emp-table td strong { display: block; font-weight: 600; }
 .emp-cell-main { display: block; }
 .emp-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: nowrap; }
-.emp-table td:nth-child(4) { white-space: nowrap; }
+.emp-table td:nth-child(4),
+.emp-table td:nth-child(5) { white-space: nowrap; }
 .emp-actions-cell { width: 1%; text-align: right; }
 
 .emp-empty-row td {
@@ -484,8 +485,10 @@
   .emp-table td:nth-child(2),
   .emp-table th:nth-child(3),
   .emp-table td:nth-child(3),
-  .emp-table th:nth-child(6),
-  .emp-table td:nth-child(6) { display: none; }
+  .emp-table th:nth-child(5),
+  .emp-table td:nth-child(5),
+  .emp-table th:nth-child(7),
+  .emp-table td:nth-child(7) { display: none; }
   .emp-panel-head,
   .emp-panel-body,
   .emp-panel-foot { padding-inline: 16px; }
@@ -513,6 +516,12 @@
 .emp-role-option strong { display: block; font-size: 12px; font-weight: 600; }
 .emp-role-option small { display: block; color: var(--mx-text-3); font-size: 12px; }
 
-.emp-password-row { display: flex; gap: 8px; }
-.emp-password-row .emp-input { flex: 1; min-width: 0; }
-.emp-password-hint { margin: 6px 0 0; font-size: 12px; }
+.emp-form { display: grid; gap: 12px; }
+.emp-form p { margin: 0; }
+.emp-form p.emp-muted { margin-top: -6px; }
+.emp-field { display: grid; gap: 4px; }
+.emp-field > span { color: var(--mx-text-2); font-size: 12px; font-weight: 600; }
+.emp-field > small { color: var(--mx-danger); font-size: 12px; }
+.emp-field .emp-input { width: 100%; }
+.emp-field.has-error .emp-input { border-color: var(--mx-danger); }
+.emp-btn.danger { margin-left: auto; color: var(--mx-danger); }

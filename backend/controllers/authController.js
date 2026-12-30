@@ -3,7 +3,9 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const pool = require("../db/connection");
-const { closeUserSession, createUserSession, isUserSessionActive, logActivity, revokeUserSessions } = require("../utils/auditLogger");
+const { clearOwnPasswordTries, countOwnPasswordTry, ownPasswordPause } = require("../middleware/loginLimit");
+const { checkDetails, nextEmployeeCode, passwordIssue } = require("../utils/officeLogin");
+const { closeUserSession, createUserSession, isUserSessionActive, leaveLiveRooms, logActivity, revokeUserSessions } = require("../utils/auditLogger");
 
 const employeeModules = new Set(["jobs", "customers", "trips", "drivers", "vehicles", "maintenance", "finance", "billing", "tracking", "alerts"]);
 
@@ -208,6 +210,7 @@ async function logout(req, res) {
     const payload = await verifyActiveSession(req.headers["x-session-token"] || req.body?.sessionToken);
     await closeUserSession(req);
     if (payload) {
+      await leaveLiveRooms(payload.id);
       req.headers["x-session-user-id"] = String(payload.id);
       req.headers["x-session-role"] = payload.role;
       await logActivity(req, {
@@ -215,6 +218,7 @@ async function logout(req, res) {
         action: "logout",
         entityType: "user",
         entityId: payload.id,
+        entityLabel: (await pool.execute("SELECT name FROM users WHERE id = ?", [payload.id]))[0][0]?.name || null,
         details: { role: payload.role }
       });
     }
@@ -297,9 +301,10 @@ async function updateMyProfile(req, res) {
     if (name.includes("@")) {
       return res.status(400).json({ field: "name", message: "Enter your name, not your email address. It is used to greet you and on records you sign." });
     }
-    if (newPassword && newPassword.length < 6) {
-      return res.status(400).json({ message: "New password must be at least 6 characters." });
-    }
+    if (name.length > 100) return res.status(400).json({ field: "name", message: "The name can be 100 characters at most." });
+    if (email.length > 150) return res.status(400).json({ field: "email", message: "The email can be 150 characters at most." });
+    const weak = newPassword && passwordIssue(newPassword);
+    if (weak) return res.status(400).json({ field: "newPassword", message: weak });
 
     const [[user]] = await pool.execute(
       `SELECT id, name, email, password FROM users WHERE id = ? AND role='admin'`,
@@ -349,55 +354,82 @@ async function updateMyProfile(req, res) {
   }
 }
 
+// Any office user changes their own password. Every other device is signed out.
+async function changeMyPassword(req, res) {
+  try {
+    const token = req.headers["x-session-token"];
+    const payload = await verifyActiveSession(token);
+    const [[user]] = payload ? await pool.execute("SELECT id, name, role, password, approval_status FROM users WHERE id = ?", [payload.id]) : [[]];
+    if (!user || user.role === "driver" || user.approval_status !== "active") {
+      return res.status(401).json({ code: "SESSION_EXPIRED", message: "Login session has expired." });
+    }
+    const currentPassword = String(req.body.currentPassword || "");
+    const newPassword = String(req.body.newPassword || "");
+    if (!currentPassword) return res.status(400).json({ field: "currentPassword", message: "Enter your current password." });
+    const weak = passwordIssue(newPassword);
+    if (weak) return res.status(400).json({ field: "newPassword", message: weak });
+
+    const paused = ownPasswordPause(user.id);
+    if (paused) return res.status(429).json({ message: paused });
+    countOwnPasswordTry(user.id);
+    if (!(await bcrypt.compare(currentPassword, user.password))) {
+      return res.status(400).json({ field: "currentPassword", message: "Current password is incorrect." });
+    }
+    clearOwnPasswordTries(user.id);
+    if (newPassword === currentPassword) return res.status(400).json({ field: "newPassword", message: "Choose a password you are not using now." });
+
+    await pool.execute("UPDATE users SET password = ? WHERE id = ?", [await bcrypt.hash(newPassword, 10), user.id]);
+    await revokeUserSessions(user.id, { exceptToken: token });
+    await logActivity(req, {
+      actor: { id: user.id, name: user.name, role: user.role },
+      module: "profile", action: "password_change", entityType: "user", entityId: user.id, entityLabel: user.name
+    });
+    res.json({ message: "Password changed. Your other devices have been signed out." });
+  } catch (err) {
+    console.error("Password change error:", err);
+    res.status(500).json({ message: "Password change error" });
+  }
+}
+
+const REQUEST_SENT = "Request sent. An admin must approve it before you can sign in. If you already have an account with this email, sign in or ask your admin to reset the password.";
+
 async function registerEmployee(req, res) {
-  const name = String(req.body.name || "").trim();
-  const email = String(req.body.email || "").trim().toLowerCase();
+  // jobTitle and department are asked here; an admin adding somebody may leave them out.
+  const { details, issue } = checkDetails(req.body, { required: ["department", "jobTitle"] });
+  if (issue) return res.status(400).json({ field: issue.field, error: issue.message });
   const password = String(req.body.password || "");
-  const phone = String(req.body.phone || "").trim();
-  const department = String(req.body.department || "").trim();
-  const jobTitle = String(req.body.jobTitle || "").trim();
-
-  if (!name || !email || !password || !department || !jobTitle) {
-    return res.status(400).json({ error: "Name, email, password, department, and job title are required." });
-  }
-
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ error: "Enter a valid work email address." });
-  }
-  if (name.includes("@")) {
-    return res.status(400).json({ field: "name", error: "Enter your full name, not your email address." });
-  }
-
-  if (password.length < 6) {
-    return res.status(400).json({ error: "Password must be at least 6 characters." });
-  }
+  const weak = passwordIssue(password);
+  if (weak) return res.status(400).json({ field: "password", error: weak });
+  const { name, email, phone, department, jobTitle } = details;
 
   try {
     await ensureEmployeeAuthSchema();
 
     // Same answer whether or not the email is known: this page is open to anyone, so it must not tell
     // a stranger who has an account here.
-    const answer = {
-      message: "Request sent. An admin must approve it before you can sign in. If you already have an account with this email, sign in or ask your admin to reset the password."
-    };
+    const answer = { message: REQUEST_SENT };
     const [existing] = await pool.execute("SELECT id FROM users WHERE email = ?", [email]);
     const hash = await bcrypt.hash(password, 10);
     if (existing.length > 0) return res.status(201).json(answer);
 
-    const employeeCode = `EMP-${Date.now().toString().slice(-6)}`;
-
-    await pool.execute(
+    const employeeCode = await nextEmployeeCode();
+    const [added] = await pool.execute(
       `INSERT INTO users
         (name, email, password, role, employee_code, phone, department, job_title, access_modules, approval_status)
        VALUES (?, ?, ?, 'employee', ?, ?, ?, ?, JSON_ARRAY(), 'pending')`,
-      [name, email, hash, employeeCode, phone || null, department, jobTitle]
+      [name, email, hash, employeeCode, phone, department, jobTitle]
     );
+    await logActivity(req, {
+      actor: { id: null, name, role: "visitor" },
+      module: "employees", action: "access_request", entityType: "employee", entityId: added.insertId, entityLabel: name
+    });
 
     res.status(201).json(answer);
   } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") return res.status(201).json({ message: REQUEST_SENT });
     console.error("Employee registration error:", err);
     res.status(500).json({ error: "Server error. Please try again." });
   }
 }
 
-module.exports = { verifyActiveSession, login, logout, getMySession, getMyProfile, updateMyProfile, registerEmployee, ensureEmployeeAuthSchema, employeeModules, parseAccessModules, signSessionToken, verifySessionToken };
+module.exports = { verifyActiveSession, login, logout, getMySession, getMyProfile, updateMyProfile, changeMyPassword, registerEmployee, ensureEmployeeAuthSchema, employeeModules, parseAccessModules, signSessionToken, verifySessionToken };

@@ -1,7 +1,6 @@
 const { chooseArrival, drivenPath, gpsArrival, gpsLabel, nameTruckPlace, within } = require("../utils/gpsRoad");
 const { bookingBlock, findCustomerByName } = require("../utils/customerAccounts");
 const { firstMissing } = require("../utils/fieldErrors");
-const bcrypt = require("bcrypt");
 const db = require("../db/connection");
 const { addHistory } = require("../utils/jobHistory");
 const { getSettingsMap, settingNumber, settingText } = require("./settingsController");
@@ -18,11 +17,12 @@ const { JOB_OF_TRUCK_SQL, describeTruck, toMph } = require("../utils/liveTrackin
 const { ukDateKey } = require("../utils/maintenanceDates");
 const { invoiceStatusWithMoney, payoutIssue, pounds, profitSoFar, yearsFrom } = require("../utils/financeMoney");
 const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, canOverride, checkAssetsDispatchable, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
-const { ensureEmployeeAuthSchema, employeeModules, parseAccessModules } = require("./authController");
+const { ensureEmployeeAuthSchema, parseAccessModules } = require("./authController");
 const { CLOSED_DAYS, alertsFor, closeAlert, closedFor, setHandled } = require("../utils/officeAlerts");
-const { isWorkspaceRole, WORKSPACE_ROLES, workspaceRoleList } = require("../utils/workspaceRoles");
+const { departmentLabel } = require("../utils/officeLogin");
+const { canSeeMoney } = require("../utils/workspaceRoles");
 const { emitDriverChatMessage, emitDriverLocationUpdate } = require("../realtime");
-const { buildChangeSet, ensureActivitySchema, ensureSessionSchema, getActor, logActivity, requireDeleteReason, revokeUserSessions } = require("../utils/auditLogger");
+const { buildChangeSet, ensureActivitySchema, ensureSessionSchema, getActor, logActivity, requireDeleteReason } = require("../utils/auditLogger");
 
 function severityTone(s) {
   return s === "critical" || s === "high" ? "danger" : s === "medium" ? "warning" : "neutral";
@@ -628,7 +628,8 @@ exports.getFinance = async (req, res) => {
        FROM vendor_payouts WHERE deleted_at IS NULL
        ORDER BY payout_status='paid', due_date ASC, id ASC`
     );
-    const profit = await profitSoFar(db);
+    // Profit goes only to people whose job role may see it (utils/workspaceRoles.js), even with the Finance page.
+    const profit = canSeeMoney(req.sessionUser) ? await profitSoFar(db) : null;
 
     const payTone = { overdue: "danger", pending: "warning", sent: "warning", hold: "neutral", draft: "neutral", paid: "success" };
     const outTone = { hold: "warning", processing: "warning", scheduled: "neutral", paid: "success" };
@@ -642,7 +643,7 @@ exports.getFinance = async (req, res) => {
       highlights: [
         "Overdue invoices and near-due collections are visible in one place.",
         "The vendor payout queue is sorted by settlement date.",
-        "Profit so far is worked out without VAT."
+        ...(profit ? ["Profit so far is worked out without VAT."] : [])
       ],
       stats: [
         { label: "Total invoices", value: counts.total, description: "All invoices in system.", change: "Live from database", tone: "neutral" },
@@ -687,7 +688,7 @@ exports.getFinance = async (req, res) => {
         notes: r.notes || "",
         tone: Number(r.is_overdue) ? "danger" : outTone[r.payout_status] || "neutral"
       })),
-      profit: {
+      profit: profit && {
         received: fmtAmount(profit.received), drivers: fmtAmount(profit.drivers), repairs: fmtAmount(profit.repairs),
         suppliers: fmtAmount(profit.suppliers), total: fmtAmount(profit.profit), loss: profit.profit < 0
       }
@@ -3104,12 +3105,12 @@ exports.getActivityReport = async (req, res) => {
       ],
       employees,
       modules: ["employee_portal", "jobs", "trips", "finance", "billing", "employees"],
-      actions: ["login", "logout", "view", "create", "update", "status_update", "payment_recorded", "payment_removed", "credit_note", "credit_removed", "delete", "restore", "access_update"],
+      actions: ["login", "logout", "view", "create", "update", "status_update", "payment_recorded", "payment_removed", "credit_note", "credit_removed", "delete", "restore", "access_request", "access_update", "password_reset", "password_change"],
       reasonCategories: ["duplicate", "client_request", "incorrect_amount", "wrong_assignment", "compliance_issue", "data_correction", "other"],
       sessions: sessions.map(s => ({
         id: s.id,
         userId: s.user_id,
-        name: s.name || "Unknown user",
+        name: s.name || "Deleted user",
         email: s.email || "",
         role: s.role || "user",
         loginAt: fmtDateTime(s.login_at),
@@ -3463,7 +3464,7 @@ exports.getOverview = async (req, res) => {
         name: e.name,
         email: e.email,
         identity: `${e.employee_code || "No code"} · ${e.job_title || "Role pending"}`,
-        department: e.department || "Not selected",
+        department: departmentLabel(e.department) || "Not selected",
         status: e.approval_status,
         access: parseAccessModules(e.access_modules),
         tone: e.approval_status === "active" ? "success" : e.approval_status === "rejected" ? "danger" : "warning"
@@ -3519,163 +3520,6 @@ exports.getOverview = async (req, res) => {
       message: "Dashboard data error",
       error: error.message
     });
-  }
-};
-
-exports.getEmployees = async (_req, res) => {
-  try {
-    await ensureEmployeeAuthSchema();
-
-    const [rows] = await db.query(
-      `SELECT id, name, email, employee_code, phone, department, job_title,
-              approval_status, access_modules, workspace_role, created_at
-       FROM users
-       WHERE role='employee'
-       ORDER BY approval_status='pending' DESC, created_at DESC`
-    );
-
-    const employees = rows.map(e => ({
-      id: e.id,
-      name: e.name,
-      email: e.email,
-      employeeCode: e.employee_code,
-      phone: e.phone,
-      department: e.department,
-      jobTitle: e.job_title,
-      approvalStatus: e.approval_status,
-      accessModules: parseAccessModules(e.access_modules),
-      workspaceRole: isWorkspaceRole(e.workspace_role) ? e.workspace_role : null,
-      workspaceRoleLabel: isWorkspaceRole(e.workspace_role) ? WORKSPACE_ROLES[e.workspace_role].label : null,
-      createdAt: fmtDate(e.created_at)
-    }));
-
-    const counts = employees.reduce((acc, item) => {
-      acc.total += 1;
-      acc[item.approvalStatus] = (acc[item.approvalStatus] || 0) + 1;
-      return acc;
-    }, { total: 0, pending: 0, active: 0, rejected: 0 });
-    const moduleCoverage = Array.from(employeeModules).map(module => ({
-      module,
-      label: module.replace("_", " "),
-      activeCount: employees.filter(employee => (
-        employee.approvalStatus === "active" && employee.accessModules.includes(module)
-      )).length
-    }));
-    const activeWithoutAccess = employees.filter(employee => (
-      employee.approvalStatus === "active" && employee.accessModules.length === 0
-    )).length;
-
-    res.json({
-      header: {
-        badge: "Employee access control",
-        title: "Admin-controlled employee permissions",
-        description: "Approve employee registrations and decide which TMS workspaces each employee can handle."
-      },
-      highlights: [
-        "Employees register themselves with login credentials and work details.",
-        "Admin reviews every request before the employee can log in.",
-        "Approved employees only see the pages assigned by admin."
-      ],
-      stats: [
-        { label: "Employee requests", value: counts.total, description: "All employee accounts.", change: "Live from users", tone: "neutral" },
-        { label: "Waiting approval", value: counts.pending, description: "New registrations needing admin action.", change: "Admin action", tone: "warning" },
-        { label: "Active employees", value: counts.active, description: "Can log in to assigned pages.", change: "Access granted", tone: "success" },
-        { label: "Rejected", value: counts.rejected, description: "Blocked from employee login.", change: "Access denied", tone: "danger" }
-      ],
-      accessHealth: [
-        { label: "Configured active", value: counts.active - activeWithoutAccess, description: "Active users with at least one page.", change: "Access ready", tone: "success" },
-        { label: "Access gaps", value: activeWithoutAccess, description: "Active users without assigned pages.", change: "Needs fix", tone: activeWithoutAccess ? "danger" : "success" },
-        { label: "Pages covered", value: moduleCoverage.filter(item => item.activeCount > 0).length, description: "Modules with active users assigned.", change: "Coverage", tone: "neutral" },
-        { label: "Pending queue", value: counts.pending, description: "Employees waiting for review.", change: "Admin review", tone: counts.pending ? "warning" : "success" }
-      ],
-      moduleCoverage,
-      modules: Array.from(employeeModules),
-      workspaceRoles: workspaceRoleList(),
-      employees
-    });
-  } catch (error) {
-    res.status(500).json({ message: "Employees data error", error: error.message });
-  }
-};
-
-// No email service, so a forgotten password is reset here by an admin. Signs the employee out everywhere.
-exports.resetEmployeePassword = async (req, res) => {
-  const id = Number(req.params.id);
-  const password = String(req.body.password || "");
-  if (!id) return res.status(400).json({ message: "Valid employee id is required." });
-  if (password.length < 8) return res.status(400).json({ message: "Password must be at least 8 characters." });
-
-  try {
-    const hash = await bcrypt.hash(password, 10);
-    const [result] = await db.execute(`UPDATE users SET password = ? WHERE id = ? AND role = 'employee'`, [hash, id]);
-    if (result.affectedRows === 0) return res.status(404).json({ message: "Employee not found." });
-    await revokeUserSessions(id);
-    await logActivity(req, { module: "employees", action: "password_reset", entityType: "employee", entityId: id });
-    res.json({ message: "Password reset. The employee must sign in again with the new password." });
-  } catch (error) {
-    res.status(500).json({ message: "Password reset error", error: error.message });
-  }
-};
-
-exports.updateEmployeeAccess = async (req, res) => {
-  const id = Number(req.params.id);
-  const { approvalStatus, accessModules } = req.body;
-  // Role is optional: omitted = unchanged, null / "" = no role (custom pages only).
-  const roleGiven = Object.hasOwn(req.body, "workspaceRole");
-  const workspaceRole = req.body.workspaceRole || null;
-
-  if (!id) {
-    return res.status(400).json({ message: "Valid employee id is required." });
-  }
-
-  if (!["pending", "active", "rejected"].includes(approvalStatus)) {
-    return res.status(400).json({ message: "Valid approval status is required." });
-  }
-  if (workspaceRole && !isWorkspaceRole(workspaceRole)) {
-    return res.status(400).json({ message: "Unknown job role." });
-  }
-
-  // A role with no pages ticked gets that role's standard pages.
-  const requestedModules = Array.isArray(accessModules) && accessModules.length
-    ? accessModules
-    : workspaceRole ? WORKSPACE_ROLES[workspaceRole].modules : [];
-  const cleanModules = requestedModules.filter((module) => employeeModules.has(module));
-  // Kept on reject too: login is blocked by status, and re-approving restores the same pages.
-  const savedModules = Array.from(new Set(cleanModules));
-
-  if (approvalStatus === "active" && savedModules.length === 0) {
-    return res.status(400).json({ message: "Select at least one page before approving employee login." });
-  }
-
-  try {
-    await ensureEmployeeAuthSchema();
-    const [result] = await db.execute(
-      `UPDATE users
-       SET approval_status = ?, access_modules = ?${roleGiven ? ", workspace_role = ?" : ""}
-       WHERE id = ? AND role='employee'`,
-      roleGiven
-        ? [approvalStatus, JSON.stringify(savedModules), workspaceRole, id]
-        : [approvalStatus, JSON.stringify(savedModules), id]
-    );
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ message: "Employee not found." });
-    }
-    if (approvalStatus !== "active") {
-      await revokeUserSessions(id);
-    }
-
-    await logActivity(req, {
-      module: "employees",
-      action: "access_update",
-      entityType: "employee",
-      entityId: id,
-      details: { approvalStatus, accessModules: savedModules, ...(roleGiven ? { workspaceRole } : {}) }
-    });
-
-    res.json({ message: "Employee access updated.", approvalStatus, accessModules: savedModules, ...(roleGiven ? { workspaceRole } : {}) });
-  } catch (error) {
-    res.status(500).json({ message: "Employee access update error", error: error.message });
   }
 };
 

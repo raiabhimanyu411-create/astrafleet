@@ -5,6 +5,9 @@ export const getActivityReport = (params) => api.get("/api/admin/activity", { pa
 export const restoreActivityRecord = (id) => api.post(`/api/admin/activity/${id}/restore`);
 export const getEmployees = () => api.get("/api/admin/employees");
 export const updateEmployeeAccess = (id, data) => api.patch(`/api/admin/employees/${id}/access`, data);
+export const addEmployee = (data) => api.post("/api/admin/employees", data);
+export const updateEmployeeDetails = (id, data) => api.patch(`/api/admin/employees/${id}`, data);
+export const deleteEmployee = (id, data) => api.delete(`/api/admin/employees/${id}`, { data });
 export const resetEmployeePassword = (id, password) => api.post(`/api/admin/employees/${id}/password`, { password });
 export const getDrivers = () => api.get("/api/admin/drivers");
 export const getDriverChats = () => api.get("/api/admin/drivers/chats");

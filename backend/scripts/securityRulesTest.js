@@ -152,7 +152,7 @@ async function run() {
   expect("right passwords never lock an account", await tryLogin(driverRow.email, PASSWORD, "10.0.0.8"), 200);
 
   // Access requests.
-  const request = (address, mail) => call(null, "POST", "/auth/employees/register", { name: "New Person", email: mail, password: PASSWORD, department: "Ops", jobTitle: "Clerk" }, address);
+  const request = (address, mail) => call(null, "POST", "/auth/employees/register", { name: "New Person", email: mail, password: PASSWORD, department: "jobs", jobTitle: "Clerk" }, address);
   const fresh = expect("access request", await request("10.0.0.9", "sec-new@test.local"), 201);
   const known = expect("access request with a known email", await request("10.0.0.9", "admin@test.local"), 201);
   assert.deepEqual(known, fresh, "the answer does not tell who has an account");

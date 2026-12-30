@@ -241,6 +241,7 @@ export function HomePage() {
                     type="text"
                     autoComplete="name"
                     placeholder="Your Full Name"
+                    maxLength={100}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
@@ -251,12 +252,14 @@ export function HomePage() {
                   <label htmlFor="lp-dept">Work Area</label>
                   <select id="lp-dept" className="ln-input" value={department} onChange={(e) => setDepartment(e.target.value)} required>
                     <option value="finance">Finance</option>
+                    <option value="billing">Billing</option>
                     <option value="trips">Dispatch Planning</option>
                     <option value="jobs">Job Management</option>
-                    <option value="billing">Billing</option>
+                    <option value="customers">Customers</option>
                     <option value="tracking">Live Tracking</option>
                     <option value="drivers">Driver Management</option>
                     <option value="vehicles">Vehicle Management</option>
+                    <option value="maintenance">Maintenance</option>
                   </select>
                 </div>
 
@@ -267,7 +270,8 @@ export function HomePage() {
                     className="ln-input"
                     type="text"
                     autoComplete="organization-title"
-                    placeholder="E.g. Finance executive"
+                    maxLength={120}
+                    placeholder="E.g. Finance Executive"
                     value={jobTitle}
                     onChange={(e) => setJobTitle(e.target.value)}
                     required
@@ -281,6 +285,7 @@ export function HomePage() {
                     className="ln-input"
                     type="tel"
                     autoComplete="tel"
+                    maxLength={30}
                     placeholder="07911 123456"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -298,6 +303,7 @@ export function HomePage() {
                 autoComplete="email"
                 autoFocus
                 placeholder="name@company.co.uk"
+                maxLength={150}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -312,7 +318,7 @@ export function HomePage() {
                   className="ln-input"
                   type={showPass ? "text" : "password"}
                   autoComplete={isLogin ? "current-password" : "new-password"}
-                  placeholder={isLogin ? "" : "At least 6 characters"}
+                  placeholder={isLogin ? "" : "At least 8 characters"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   onKeyDown={trackCapsLock}

@@ -12,6 +12,7 @@ const { ensureJobGoodsSchema, goodsState } = require("./jobGoods");
 const { ensureHistorySchema, latePoint, lateReasons } = require("./jobHistory");
 const { buildJobPoints } = require("./jobPunctuality");
 const { GPS_FRESH_MINS, JOB_OF_TRUCK_SQL } = require("./liveTracking");
+const { departmentLabel } = require("./officeLogin");
 const { canSeeMoney } = require("./workspaceRoles");
 
 const RED_LATE_MINS = 60;       // 15 to 59 minutes late is amber
@@ -229,7 +230,7 @@ async function otherRows() {
       links: [{ label: "See on map", to: `/admin/tracking/vehicles/${row.id}`, page: "tracking" }], vehicle_id: row.id, trip_id: row.trip_id
     })),
     ...people.map(row => ({
-      key: `employee-${row.id}`, version: "1", type: "Team", tone: "warning", title: `${row.name} wants a login`, body: `${row.job_title || "Employee"}, ${row.department || "no department given"}. Approve or reject.`,
+      key: `employee-${row.id}`, version: "1", type: "Team", tone: "warning", title: `${row.name} wants a login`, body: `${row.job_title || "Employee"}, ${departmentLabel(row.department) || "no department given"}. Approve or reject.`,
       since: row.created_at, adminOnly: true, pages: [], links: [{ label: "Open Employees", to: "/admin/employees", page: "" }]
     }))
   ];
@@ -297,11 +298,13 @@ async function syncAlerts() {
   }).sort((a, b) => rank[a.tone] - rank[b.tone] || new Date(b.since || 0) - new Date(a.since || 0));
 }
 
+// What customers owe is no profit figure: somebody without a job role who has the Billing or Finance page sees it there anyway.
+const seesDebts = user => canSeeMoney(user) || !user.workspaceRole;
 const pagesOf = user => (user?.role === "admin" ? null : new Set(user?.accessModules || []));
 function mayOpen(user, row) {
   const pages = pagesOf(user);
   if (!pages) return true;
-  return !row.adminOnly && row.pages.some(page => pages.has(page)) && (!row.money || canSeeMoney(user));
+  return !row.adminOnly && row.pages.some(page => pages.has(page)) && (!row.money || seesDebts(user));
 }
 // Only the problems this person can do something about, with links to pages they have.
 async function alertsFor(user) {
@@ -328,6 +331,17 @@ async function setHandled(user, key, on) {
   return row;
 }
 
+// Alerts this person took but can no longer deal with (access off, page removed, deleted) are open to all again.
+async function freeAlerts(user) {
+  await ensureOfficeAlerts();
+  const [rows] = await db.query("SELECT id, pages FROM office_alerts WHERE handled_by=? AND closed_at IS NULL", [user.id]);
+  const lost = rows.filter(row => {
+    const list = row.pages.split(",");
+    return user.approvalStatus !== "active" || !mayOpen(user, { pages: list, adminOnly: list[0] === "admin", money: list.includes("money") });
+  });
+  if (lost.length) await db.query("UPDATE office_alerts SET handled_by=NULL, handled_name=NULL, handled_at=NULL WHERE id IN (?)", [lost.map(row => row.id)]);
+}
+
 async function closeAlert(user, key) {
   const row = (await alertsFor(user)).find(item => item.key === key);
   if (!row) return null;
@@ -337,4 +351,4 @@ async function closeAlert(user, key) {
   return row;
 }
 
-module.exports = { CLOSED_DAYS, alertsFor, closeAlert, closedFor, ensureOfficeAlerts, officeAlerts, setHandled };
+module.exports = { CLOSED_DAYS, alertsFor, closeAlert, closedFor, ensureOfficeAlerts, freeAlerts, officeAlerts, setHandled };

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { getMySession, logout } from "../../api/authApi";
+import { ChangePasswordDialog } from "../../components/ChangePasswordDialog";
 import { NotificationBell } from "../../components/NotificationBell";
 import { PanelLayout } from "../../components/PanelLayout";
 import { clearAuthSession, getAuthSession, saveAuthSession } from "../../utils/authSession";
@@ -49,6 +50,7 @@ export function AdminWorkspaceLayout({ badge, title, description, highlights, hi
     window.addEventListener("astrafleet:session", sync);
     return () => window.removeEventListener("astrafleet:session", sync);
   }, []);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const isEmployee = session?.role === "employee";
 
   // Refresh the signed-in user's name (and, for employees, their assigned pages)
@@ -114,13 +116,14 @@ export function AdminWorkspaceLayout({ badge, title, description, highlights, hi
       menu={visibleMenu}
       roleLabel={isEmployee ? "Employee Workspace" : "Admin Workspace"}
       scopeNote={null}
-      account={{ name: session?.name, role: isEmployee ? "Employee" : "Administrator", onLogout: handleLogout }}
+      account={{ name: session?.name, role: isEmployee ? "Employee" : "Administrator", onLogout: handleLogout, onChangePassword: isEmployee ? () => setPasswordOpen(true) : null }}
       headerContent={!isEmployee && !pageOwnsBell
         ? <NotificationBell fetchUrl="/api/admin/notifications" viewAllTo="/admin/alerts?tab=updates" />
         : null}
       className={className}
     >
       {children}
+      {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
     </PanelLayout>
   );
 }

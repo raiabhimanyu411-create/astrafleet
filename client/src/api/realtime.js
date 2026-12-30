@@ -82,3 +82,19 @@ export function subscribeDriverStatus(handler) {
     if (!driverStatusSubscribers) s.emit("admin-drivers:leave");
   };
 }
+
+// Admin only: calls handler for each recorded action (somebody signs in, asks for access, changes a record),
+// and after a lost connection comes back.
+export function subscribeActivity(handler) {
+  const s = getRealtimeSocket();
+  const join = () => { s.emit("admin-audit:join"); handler(null); };
+  s.on("admin-audit:event", handler);
+  s.on("connect", join);
+  if (s.connected) s.emit("admin-audit:join");
+  s.connect();
+  return () => {
+    s.off("admin-audit:event", handler);
+    s.off("connect", join);
+    s.emit("admin-audit:leave");
+  };
+}

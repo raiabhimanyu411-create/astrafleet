@@ -2,7 +2,7 @@
 //   modules  the pages they get (preset; the admin can still add or remove pages per person)
 //   money    whether job cost / profit numbers are sent to them at all (stripped on the server)
 //   home     which "My dashboard" they land on (utils/homeDashboard.js)
-// Employees saved before roles existed have no role: they keep exactly the pages and data they had.
+// An employee without a role keeps the pages ticked for them, but sees no cost or profit.
 const WORKSPACE_ROLES = {
   owner: {
     label: "Owner / Director",
@@ -54,16 +54,15 @@ function workspaceRoleList() {
 }
 
 // Can this signed-in user see job cost, profit and margin? Admins always; employees only when their
-// role allows it. Employees without a role keep the old behaviour (they could already see it).
+// role allows it. No role = hidden (Rai, 30 Dec 2026).
 function canSeeMoney(sessionUser) {
   if (!sessionUser || sessionUser.role === "admin") return true;
   if (sessionUser.role !== "employee") return false;
   const role = sessionUser.workspaceRole;
-  return !role || !isWorkspaceRole(role) || WORKSPACE_ROLES[role].money;
+  return isWorkspaceRole(role) && WORKSPACE_ROLES[role].money;
 }
 
 // Drivers' bank account and National Insurance number: admins, owners and accounts only (UK GDPR).
-// An employee without a job role does not see them, unlike job costs above.
 function canSeeBankDetails(sessionUser) {
   if (sessionUser?.role === "admin") return true;
   return sessionUser?.role === "employee" && ["owner", "finance"].includes(sessionUser.workspaceRole);

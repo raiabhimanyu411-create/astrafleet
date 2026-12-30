@@ -59,3 +59,9 @@ export function firstNameOf(name) {
   }
   return text.split(/\s+/)[0] || "";
 }
+
+// May the signed-in person open this page (key as in backend authController employeeModules)?
+export function canOpenPage(key) {
+  const session = getAuthSession();
+  return session?.role !== "employee" || Boolean(session.accessModules?.includes(key));
+}

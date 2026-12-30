@@ -21,7 +21,9 @@ const actionLabels = {
   payment_removed: "Payment Removed",
   delete: "Deleted",
   restore: "Restored",
-  access_update: "Access Changed"
+  access_request: "Access Requested",
+  access_update: "Access Changed",
+  password_change: "New Password"
 };
 
 const actionTone = {
@@ -33,6 +35,7 @@ const actionTone = {
   payment_removed: "danger",
   delete: "danger",
   restore: "success",
+  access_request: "warning",
   access_update: "warning"
 };
 
@@ -66,7 +69,7 @@ function ChangeList({ changes }) {
     <div className="audit-change-list">
       {entries.slice(0, 5).map(([field, change]) => (
         <div className="audit-change-item" key={field}>
-          <strong>{field.replaceAll("_", " ")}</strong>
+          <strong>{sentence(field)}</strong>
           <span>{formatValue(change.before)} {"->"} {formatValue(change.after)}</span>
         </div>
       ))}
@@ -327,7 +330,7 @@ export function AdminActivityPage() {
                   <td><strong>{log.actorName}</strong><small>{sentence(log.actorRole)}</small></td>
                   <td><strong>{moduleName(log.module)}</strong>{log.entityType && log.entityType !== "panel" && <small>{sentence(log.entityType)}</small>}</td>
                   <td><StatusPill tone={actionTone[log.action] || "neutral"}>{actionName(log.action)}</StatusPill></td>
-                  <td><strong>{recordName(log)}</strong>{log.entityId ? <small>ID {log.entityId}</small> : null}</td>
+                  <td><strong>{recordName(log)}</strong>{log.entityId && String(log.entityId) !== log.entityLabel ? <small>ID {log.entityId}</small> : null}</td>
                   <td>
                     {log.reason && <p className="activity-reason"><strong>Reason:</strong> {log.reasonCategory ? `${log.reasonCategory.replaceAll("_", " ")} · ` : ""}{log.reason}</p>}
                     <ChangeList changes={log.details?.changes} />

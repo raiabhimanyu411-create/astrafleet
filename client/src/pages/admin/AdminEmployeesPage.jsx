@@ -1,10 +1,12 @@
 import { asLabel } from "../../utils/titleCase";
-import { useEffect, useMemo, useState } from "react";
-import { getEmployees, resetEmployeePassword, updateEmployeeAccess } from "../../api/adminApi";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { addEmployee, deleteEmployee, getEmployees, resetEmployeePassword, updateEmployeeAccess, updateEmployeeDetails } from "../../api/adminApi";
+import { subscribeActivity } from "../../api/realtime";
+import { confirmDialog, formDialog } from "../../components/AppDialog";
 import { StateNotice } from "../../components/StateNotice";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import "./AdminEmployeesPage.css";
-import { apiErrorMessage } from "../../utils/apiError";
+import { apiErrorField, apiErrorMessage } from "../../utils/apiError";
 
 const moduleLabels = {
   jobs: "Jobs",
@@ -56,224 +58,382 @@ function PagesSummary({ modules, muted }) {
   );
 }
 
-function PasswordReset({ employee, disabled }) {
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState(null);
+const MIN_PASSWORD = 8;
+const detailsOf = (employee) => ({
+  name: employee.name || "", email: employee.email || "", phone: employee.phone || "",
+  department: employee.departmentKey || "", jobTitle: employee.jobTitle || ""
+});
+const sameDetails = (a, b) => Object.keys(a).every((key) => a[key].trim() === b[key]);
 
-  async function handleReset() {
-    setBusy(true);
-    setNote(null);
+// What the chosen role does and does not see, in the same words when adding and when managing.
+function MoneyNote({ role, modules }) {
+  if (role?.money) return <p className="emp-inline-note warning">This role sees job cost, profit and margins.</p>;
+  const money = ["finance", "billing"].filter((key) => modules.includes(key)).map((key) => moduleLabels[key]);
+  return (
+    <p className="emp-inline-note">
+      Job cost, profit and margins are hidden{role ? " from this role" : " without a role"}. The customer&apos;s price stays visible
+      {money.length ? `, and the ${money.join(" and ")} ${money.length > 1 ? "pages show" : "page shows"} invoice amounts` : ""}.
+    </p>
+  );
+}
+
+function PanelField({ label, error, children }) {
+  return (
+    <label className={`emp-field${error ? " has-error" : ""}`}>
+      <span>{label}</span>
+      {children}
+      {error && <small role="alert">{error}</small>}
+    </label>
+  );
+}
+
+// Side panel shared by Add and Manage. Escape, a click outside, × and Cancel ask first when something would be lost.
+function SidePanel({ title, subtitle, avatar, dirty, busy, onClose, footer, children }) {
+  const asking = useRef(false);
+
+  const requestClose = useCallback(async () => {
+    if (busy || asking.current) return;
+    if (dirty) {
+      asking.current = true;
+      const leave = await confirmDialog({ title: "Discard Your Changes?", message: "What you changed here has not been saved.", confirmLabel: "Discard", cancelLabel: "Keep Editing", tone: "danger" });
+      asking.current = false;
+      if (!leave) return;
+    }
+    onClose();
+  }, [busy, dirty, onClose]);
+
+  useEffect(() => {
+    // defaultPrevented: that Escape closed a dialog on top of this panel.
+    const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented) requestClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [requestClose]);
+
+  return (
+    <div className="emp-panel-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
+      <aside className="emp-panel" role="dialog" aria-modal="true" aria-labelledby="emp-panel-title">
+        <header className="emp-panel-head">
+          <div className="emp-person">
+            {avatar && <span className="emp-avatar large">{avatar}</span>}
+            <div>
+              <h2 id="emp-panel-title">{title}</h2>
+              <p>{subtitle}</p>
+            </div>
+          </div>
+          <button className="emp-icon-btn" type="button" aria-label="Close" onClick={requestClose} disabled={busy}>×</button>
+        </header>
+        <div className="emp-panel-body">{children}</div>
+        <footer className="emp-panel-foot">{footer(requestClose)}</footer>
+      </aside>
+    </div>
+  );
+}
+
+const emptyEmployee = { name: "", email: "", phone: "", workspaceRole: "", password: "" };
+
+function AddEmployeePanel({ roles, onClose, onSaved }) {
+  const [form, setForm] = useState(emptyEmployee);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState({ field: "", text: "" });
+  const role = roles.find((item) => item.key === form.workspaceRole);
+  const dirty = Object.values(form).some(Boolean);
+  const set = (key) => (e) => { const { value } = e.target; setForm((now) => ({ ...now, [key]: value })); setError({ field: "", text: "" }); };
+  const errorOf = (key) => (error.field === key ? error.text : "");
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!form.name.trim()) return setError({ field: "name", text: "Enter the full name." });
+    if (!form.email.trim()) return setError({ field: "email", text: "Enter the work email." });
+    if (!form.workspaceRole) return setError({ field: "workspaceRole", text: "Choose a job role." });
+    if (form.password.trim().length < MIN_PASSWORD) return setError({ field: "password", text: "Use at least 8 characters." });
+    setSaving(true);
     try {
-      const { data } = await resetEmployeePassword(employee.id, password);
-      setPassword("");
-      setNote({ tone: "success", text: data.message || "Password reset." });
+      await addEmployee(form);
+      return await onSaved(`${form.name.trim()} can sign in now. Give them the email and password in person or by phone.`);
     } catch (err) {
-      setNote({ tone: "danger", text: apiErrorMessage(err, "Could not reset the password.") });
-    } finally {
-      setBusy(false);
+      setError({ field: apiErrorField(err) || "", text: apiErrorMessage(err, "Could not add the employee.") });
+      return setSaving(false);
     }
   }
 
   return (
-    <section className="emp-panel-section">
-      <div className="emp-section-head">
-        <h3>Reset Password</h3>
-        <span className="emp-muted">For a Forgotten Password</span>
-      </div>
-      <div className="emp-password-row">
-        <input
-          aria-label={`New password for ${employee.name}`}
-          className="emp-input"
-          type="text"
-          autoComplete="new-password"
-          placeholder="New password (8+ characters)"
-          value={password}
-          onChange={(e) => { setPassword(e.target.value); setNote(null); }}
-          disabled={busy || disabled}
-        />
-        <button className="emp-btn" type="button" onClick={handleReset} disabled={busy || disabled || password.length < 8}>
-          {busy ? "Resetting…" : "Reset Password"}
-        </button>
-      </div>
-      <p className="emp-muted emp-password-hint">Tell the employee the new password in person or by phone. They are signed out everywhere.</p>
-      {note && <p className={`emp-inline-note ${note.tone}`} role="status">{note.text}</p>}
-    </section>
+    <SidePanel
+      title="Add Employee"
+      subtitle="They can sign in as soon as you save."
+      dirty={dirty}
+      busy={saving}
+      onClose={onClose}
+      footer={(cancel) => (
+        <>
+          {error.text && !error.field && <p className="emp-inline-note danger" role="alert">{error.text}</p>}
+          <div className="emp-panel-actions">
+            <button className="emp-btn primary" type="submit" form="emp-add-form" disabled={saving}>{saving ? "Adding…" : "Add Employee"}</button>
+            <button className="emp-btn" type="button" onClick={cancel} disabled={saving}>Cancel</button>
+          </div>
+        </>
+      )}
+    >
+      <form id="emp-add-form" className="emp-form" onSubmit={handleSubmit} noValidate autoComplete="off">
+        <PanelField label="Full Name" error={errorOf("name")}>
+          <input className="emp-input" value={form.name} onChange={set("name")} maxLength={100} autoFocus />
+        </PanelField>
+        <PanelField label="Work Email" error={errorOf("email")}>
+          <input className="emp-input" type="email" value={form.email} onChange={set("email")} maxLength={150} placeholder="name@company.co.uk" />
+        </PanelField>
+        <PanelField label="Phone (Optional)" error={errorOf("phone")}>
+          <input className="emp-input" type="tel" value={form.phone} onChange={set("phone")} maxLength={30} placeholder="07911 123456" />
+        </PanelField>
+        <PanelField label="Job Role" error={errorOf("workspaceRole")}>
+          <select className="emp-input" value={form.workspaceRole} onChange={set("workspaceRole")}>
+            <option value="">Choose a Role</option>
+            {roles.map((item) => <option key={item.key} value={item.key}>{asLabel(item.label)}</option>)}
+          </select>
+        </PanelField>
+        {role && (
+          <>
+            <p className="emp-muted emp-role-pages">Opens: {role.modules.map((key) => moduleLabels[key] || key).join(", ")}. You can change this later under Manage.</p>
+            <MoneyNote role={role} modules={role.modules} />
+          </>
+        )}
+        <PanelField label="Password" error={errorOf("password")}>
+          <input className="emp-input" type="text" autoComplete="new-password" value={form.password} onChange={set("password")} placeholder="At least 8 characters" />
+        </PanelField>
+        <p className="emp-muted">The employee can change it with the key button next to their name.</p>
+      </form>
+    </SidePanel>
   );
 }
 
-function EmployeeAccessPanel({ employee, modules, roles = [], onClose, onSaved }) {
+function EmployeeAccessPanel({ employee, modules, departments, roles = [], onClose, onSaved, onReload }) {
   // Seeded once per open: a reload of the list must not wipe edits in progress.
   const [approvalStatus, setApprovalStatus] = useState(employee.approvalStatus);
   const [accessModules, setAccessModules] = useState(employee.accessModules || []);
   const [workspaceRole, setWorkspaceRole] = useState(employee.workspaceRole || "");
+  const [details, setDetails] = useState(() => detailsOf(employee));
+  const [editDetails, setEditDetails] = useState(false);
+  const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState({ field: "", text: "" });
 
-  const dirty = approvalStatus !== employee.approvalStatus
+  const accessDirty = approvalStatus !== employee.approvalStatus
     || !sameModules(accessModules, employee.accessModules)
     || workspaceRole !== (employee.workspaceRole || "");
+  const detailsDirty = editDetails && !sameDetails(details, detailsOf(employee));
+  const dirty = accessDirty || detailsDirty || Boolean(password);
   const chosenRole = roles.find((role) => role.key === workspaceRole);
+  const needsPages = approvalStatus === "active" && accessModules.length === 0;
+  const clearError = () => setError({ field: "", text: "" });
+  const errorOf = (key) => (error.field === key ? error.text : "");
+  const setDetail = (key) => (e) => { const { value } = e.target; setDetails((now) => ({ ...now, [key]: value })); clearError(); };
 
   // Picking a job role ticks that role's standard pages; the admin can still change them below.
   function chooseRole(key) {
-    setError("");
+    clearError();
     setWorkspaceRole(key);
     const role = roles.find((item) => item.key === key);
     if (role) setAccessModules(role.modules.filter((module) => modules.includes(module)));
   }
-  const needsPages = approvalStatus === "active" && accessModules.length === 0;
-
-  useEffect(() => {
-    function onKey(e) {
-      if (e.key === "Escape" && !saving) onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, saving]);
 
   function toggleModule(module) {
-    setError("");
+    clearError();
     setAccessModules((current) => (
       current.includes(module) ? current.filter((item) => item !== module) : [...current, module]
     ));
   }
 
   function applyModules(next) {
-    setError("");
+    clearError();
     setAccessModules(next.filter((module) => modules.includes(module)));
   }
 
+  // One button saves everything that was changed here: details, access and a new password.
   async function handleSave() {
-    setError("");
+    if (password && password.trim().length < MIN_PASSWORD) return setError({ field: "password", text: "Use at least 8 characters." });
+    clearError();
     setSaving(true);
     try {
-      await updateEmployeeAccess(employee.id, { approvalStatus, accessModules, workspaceRole: workspaceRole || null });
-      await onSaved(`Access saved for ${employee.name}.`);
+      if (detailsDirty) await updateEmployeeDetails(employee.id, details);
+      if (accessDirty) await updateEmployeeAccess(employee.id, { approvalStatus, accessModules, workspaceRole: workspaceRole || null });
+      if (password) await resetEmployeePassword(employee.id, password);
+      return await onSaved(`Saved for ${detailsDirty ? details.name.trim() : employee.name}.${password ? " Give them the new password in person or by phone. They must sign in again." : ""}`);
     } catch (err) {
-      setError(apiErrorMessage(err, "Could not update employee access."));
+      const field = apiErrorField(err) || "";
+      setError({ field, text: apiErrorMessage(err, "Could not save the changes.") });
+      setSaving(false);
+      return onReload();   // an earlier part may already be saved
+    }
+  }
+
+  async function handleDelete() {
+    const pending = employee.approvalStatus === "pending";
+    const values = await formDialog({
+      title: pending ? "Delete This Request?" : "Delete This Employee?",
+      message: `${employee.name} (${employee.email}) ${pending ? "will not get a login" : "is signed out at once and can no longer sign in"}. What they did stays in the Activity Report. This cannot be undone.${pending ? "" : " To stop them for a while only, use Access Off instead."}`,
+      fields: [{ name: "reason", label: "Reason", type: "textarea", required: true, minLength: 5, placeholder: pending ? "E.g. Asked twice" : "E.g. Left the company" }],
+      confirmLabel: "Delete",
+      tone: "danger"
+    });
+    if (!values) return;
+    clearError();
+    setSaving(true);
+    try {
+      await deleteEmployee(employee.id, { reason: values.reason, reasonCategory: "other" });
+      await onSaved(`${employee.name} deleted.`);
+    } catch (err) {
+      setError({ field: "", text: apiErrorMessage(err, "Could not delete the employee.") });
       setSaving(false);
     }
   }
 
   return (
-    <div className="emp-panel-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) onClose(); }}>
-      <aside className="emp-panel" role="dialog" aria-modal="true" aria-labelledby="emp-panel-title">
-        <header className="emp-panel-head">
-          <div className="emp-person">
-            <span className="emp-avatar large">{initials(employee.name)}</span>
-            <div>
-              <h2 id="emp-panel-title">{employee.name}</h2>
-              <p>{employee.jobTitle || "Role Not Set"} · {employee.department || "Department Not Set"}</p>
-            </div>
+    <SidePanel
+      title={employee.name}
+      subtitle={`${employee.jobTitle || employee.workspaceRoleLabel || "Role Not Set"}${employee.department ? ` · ${employee.department}` : ""}`}
+      avatar={initials(employee.name)}
+      dirty={dirty}
+      busy={saving}
+      onClose={onClose}
+      footer={(cancel) => (
+        <>
+          {error.text && <p className="emp-inline-note danger" role="alert">{error.text}</p>}
+          <div className="emp-panel-actions">
+            <button className="emp-btn primary" type="button" onClick={handleSave} disabled={saving || !dirty || needsPages}>
+              {saving ? "Saving…" : "Save Changes"}
+            </button>
+            <button className="emp-btn" type="button" onClick={cancel} disabled={saving}>Cancel</button>
+            <button className="emp-btn subtle danger" type="button" onClick={handleDelete} disabled={saving}>Delete</button>
           </div>
-          <button className="emp-icon-btn" type="button" aria-label="Close" onClick={onClose} disabled={saving}>×</button>
-        </header>
-
-        <div className="emp-panel-body">
+        </>
+      )}
+    >
+      {editDetails ? (
+        <div className="emp-form">
+          <PanelField label="Full Name" error={errorOf("name")}>
+            <input className="emp-input" value={details.name} onChange={setDetail("name")} maxLength={100} autoFocus />
+          </PanelField>
+          <PanelField label="Work Email (Used to Sign In)" error={errorOf("email")}>
+            <input className="emp-input" type="email" value={details.email} onChange={setDetail("email")} maxLength={150} />
+          </PanelField>
+          <PanelField label="Phone" error={errorOf("phone")}>
+            <input className="emp-input" type="tel" value={details.phone} onChange={setDetail("phone")} maxLength={30} placeholder="07911 123456" />
+          </PanelField>
+          <PanelField label="Job Title" error={errorOf("jobTitle")}>
+            <input className="emp-input" value={details.jobTitle} onChange={setDetail("jobTitle")} maxLength={120} />
+          </PanelField>
+          <PanelField label="Work Area" error={errorOf("department")}>
+            <select className="emp-input" value={details.department} onChange={setDetail("department")}>
+              <option value="">Not Set</option>
+              {employee.departmentKey && !departments.some((item) => item.key === employee.departmentKey) && <option value={employee.departmentKey}>{employee.department}</option>}
+              {departments.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+            </select>
+          </PanelField>
+        </div>
+      ) : (
+        <>
           <dl className="emp-details">
             <div><dt>Email</dt><dd>{employee.email}</dd></div>
             <div><dt>Phone</dt><dd>{employee.phone || "—"}</dd></div>
             <div><dt>Employee Code</dt><dd>{employee.employeeCode || "—"}</dd></div>
             <div><dt>Registered</dt><dd>{employee.createdAt}</dd></div>
+            <div><dt>Last Login</dt><dd>{employee.lastLogin || "Never"}</dd></div>
           </dl>
+          <button className="emp-chip-btn" type="button" onClick={() => { setDetails(detailsOf(employee)); setEditDetails(true); }}>Edit Details</button>
+        </>
+      )}
 
-          <section className="emp-panel-section">
-            <h3>Login Status</h3>
-            <div className="emp-status-options" role="radiogroup" aria-label="Login status">
-              {statusOptions.map((option) => (
-                <label className={`emp-status-option${approvalStatus === option.value ? " selected" : ""}`} key={option.value}>
-                  <input
-                    type="radio"
-                    name="approvalStatus"
-                    value={option.value}
-                    checked={approvalStatus === option.value}
-                    onChange={() => { setApprovalStatus(option.value); setError(""); }}
-                  />
-                  <span>
-                    <strong>{asLabel(option.label)}</strong>
-                    <small>{option.hint}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </section>
-
-          <section className="emp-panel-section">
-            <div className="emp-section-head">
-              <h3>Job Role</h3>
-              <span className="emp-muted">Sets Their Home Dashboard</span>
-            </div>
-            <div className="emp-role-options" role="radiogroup" aria-label="Job role">
-              {roles.map((role) => (
-                <label className={`emp-role-option${workspaceRole === role.key ? " selected" : ""}`} key={role.key}>
-                  <input type="radio" name="workspaceRole" value={role.key} checked={workspaceRole === role.key} onChange={() => chooseRole(role.key)} />
-                  <span>
-                    <strong>{asLabel(role.label)}</strong>
-                    <small>{role.summary}</small>
-                  </span>
-                </label>
-              ))}
-              <label className={`emp-role-option${workspaceRole === "" ? " selected" : ""}`}>
-                <input type="radio" name="workspaceRole" value="" checked={workspaceRole === ""} onChange={() => { setWorkspaceRole(""); setError(""); }} />
-                <span>
-                  <strong>No Role</strong>
-                  <small>Only the pages ticked below.</small>
-                </span>
-              </label>
-            </div>
-            {chosenRole && (
-              <p className={`emp-inline-note ${chosenRole.money ? "warning" : ""}`}>
-                {chosenRole.money
-                  ? "This role sees job cost, profit and margins."
-                  : "Job cost, profit and margins are hidden from this role (the customer's price stays visible)."}
-              </p>
-            )}
-          </section>
-
-          <section className="emp-panel-section">
-            <div className="emp-section-head">
-              <h3>Pages This Employee Can Open</h3>
-              <span className="emp-muted">{accessModules.length} of {modules.length}</span>
-            </div>
-            <div className="emp-presets">
-              {chosenRole && (
-                <button
-                  className={`emp-chip-btn${sameModules(accessModules, chosenRole.modules.filter((m) => modules.includes(m))) ? " selected" : ""}`}
-                  type="button"
-                  onClick={() => applyModules(chosenRole.modules)}
-                >
-                  {asLabel(chosenRole.label)} Pages
-                </button>
-              )}
-              <button className={`emp-chip-btn${accessModules.length === modules.length ? " selected" : ""}`} type="button" onClick={() => applyModules(modules)}>All Pages</button>
-              <button className="emp-chip-btn subtle" type="button" onClick={() => applyModules([])} disabled={!accessModules.length}>Clear</button>
-            </div>
-            <div className="emp-module-grid">
-              {modules.map((module) => (
-                <label className={`emp-check${accessModules.includes(module) ? " checked" : ""}`} key={module}>
-                  <input type="checkbox" checked={accessModules.includes(module)} onChange={() => toggleModule(module)} />
-                  <span>{moduleLabels[module] || module}</span>
-                </label>
-              ))}
-            </div>
-            {needsPages && <p className="emp-inline-note warning">Select at least one page to make this employee active.</p>}
-          </section>
-
-          <PasswordReset employee={employee} disabled={saving} />
+      <section className="emp-panel-section">
+        <h3>Login Status</h3>
+        <div className="emp-status-options" role="radiogroup" aria-label="Login status">
+          {statusOptions.map((option) => (
+            <label className={`emp-status-option${approvalStatus === option.value ? " selected" : ""}`} key={option.value}>
+              <input
+                type="radio"
+                name="approvalStatus"
+                value={option.value}
+                checked={approvalStatus === option.value}
+                onChange={() => { setApprovalStatus(option.value); clearError(); }}
+              />
+              <span>
+                <strong>{asLabel(option.label)}</strong>
+                <small>{option.hint}</small>
+              </span>
+            </label>
+          ))}
         </div>
+      </section>
 
-        <footer className="emp-panel-foot">
-          {error && <p className="emp-inline-note danger" role="alert">{error}</p>}
-          <div className="emp-panel-actions">
-            <button className="emp-btn primary" type="button" onClick={handleSave} disabled={saving || !dirty || needsPages}>
-              {saving ? "Saving…" : "Save Changes"}
+      <section className="emp-panel-section">
+        <div className="emp-section-head">
+          <h3>Job Role</h3>
+          <span className="emp-muted">Sets Their Home Dashboard</span>
+        </div>
+        <div className="emp-role-options" role="radiogroup" aria-label="Job role">
+          {roles.map((role) => (
+            <label className={`emp-role-option${workspaceRole === role.key ? " selected" : ""}`} key={role.key}>
+              <input type="radio" name="workspaceRole" value={role.key} checked={workspaceRole === role.key} onChange={() => chooseRole(role.key)} />
+              <span>
+                <strong>{asLabel(role.label)}</strong>
+                <small>{role.summary}</small>
+              </span>
+            </label>
+          ))}
+          <label className={`emp-role-option${workspaceRole === "" ? " selected" : ""}`}>
+            <input type="radio" name="workspaceRole" value="" checked={workspaceRole === ""} onChange={() => { setWorkspaceRole(""); clearError(); }} />
+            <span>
+              <strong>No Role</strong>
+              <small>Only the pages ticked below, without cost and profit.</small>
+            </span>
+          </label>
+        </div>
+        <MoneyNote role={chosenRole} modules={accessModules} />
+      </section>
+
+      <section className="emp-panel-section">
+        <div className="emp-section-head">
+          <h3>Pages This Employee Can Open</h3>
+          <span className="emp-muted">{accessModules.length} of {modules.length}</span>
+        </div>
+        <div className="emp-presets">
+          {chosenRole && (
+            <button
+              className={`emp-chip-btn${sameModules(accessModules, chosenRole.modules.filter((m) => modules.includes(m))) ? " selected" : ""}`}
+              type="button"
+              onClick={() => applyModules(chosenRole.modules)}
+            >
+              {asLabel(chosenRole.label)} Pages
             </button>
-            <button className="emp-btn" type="button" onClick={onClose} disabled={saving}>Cancel</button>
-          </div>
-        </footer>
-      </aside>
-    </div>
+          )}
+          <button className={`emp-chip-btn${accessModules.length === modules.length ? " selected" : ""}`} type="button" onClick={() => applyModules(modules)}>All Pages</button>
+          <button className="emp-chip-btn subtle" type="button" onClick={() => applyModules([])} disabled={!accessModules.length}>Clear</button>
+        </div>
+        <div className="emp-module-grid">
+          {modules.map((module) => (
+            <label className={`emp-check${accessModules.includes(module) ? " checked" : ""}`} key={module}>
+              <input type="checkbox" checked={accessModules.includes(module)} onChange={() => toggleModule(module)} />
+              <span>{moduleLabels[module] || module}</span>
+            </label>
+          ))}
+        </div>
+        {needsPages && <p className="emp-inline-note warning">Select at least one page to make this employee active.</p>}
+      </section>
+
+      <section className="emp-panel-section">
+        <div className="emp-form">
+          <PanelField label="New Password (Only If They Forgot It)" error={errorOf("password")}>
+            <input
+              className="emp-input"
+              type="text"
+              autoComplete="new-password"
+              placeholder="At least 8 characters"
+              value={password}
+              onChange={(e) => { setPassword(e.target.value); clearError(); }}
+              disabled={saving}
+            />
+          </PanelField>
+          <p className="emp-muted">Set with Save Changes. They are signed out everywhere, and a pause after wrong passwords ends.</p>
+        </div>
+      </section>
+    </SidePanel>
   );
 }
 
@@ -285,25 +445,33 @@ export function AdminEmployeesPage() {
   const [status, setStatus] = useState("");
   const [moduleFilter, setModuleFilter] = useState("");
   const [editingId, setEditingId] = useState(null);
+  const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState("");
+  const lastLoad = useRef(0);
 
-  function load() {
+  const load = useCallback(() => {
+    const turn = ++lastLoad.current;   // a slow older answer must not replace a newer one
     return getEmployees()
       .then((res) => {
+        if (turn !== lastLoad.current) return;
         setData(res.data);
         setError("");
       })
-      .catch((err) => setError(apiErrorMessage(err, "Could not load employee access requests.")))
+      .catch((err) => { if (turn === lastLoad.current) setError(apiErrorMessage(err, "Could not load employee access requests.")); })
       .finally(() => setLoading(false));
-  }
+  }, []);
 
+  // The list keeps itself up to date: a new request, a sign-in, or another admin's change.
   useEffect(() => {
     load();
-  }, []);
+    return subscribeActivity((event) => {
+      if (!event || event.module === "employees" || event.action === "login") load();
+    });
+  }, [load]);
 
   useEffect(() => {
     if (!notice) return undefined;
-    const timer = window.setTimeout(() => setNotice(""), 5000);
+    const timer = window.setTimeout(() => setNotice(""), 12000);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
@@ -322,7 +490,7 @@ export function AdminEmployeesPage() {
       if (status && employee.approvalStatus !== status) return false;
       if (moduleFilter && !employee.accessModules.includes(moduleFilter)) return false;
       if (!query) return true;
-      return [employee.name, employee.email, employee.employeeCode, employee.department, employee.jobTitle]
+      return [employee.name, employee.email, employee.employeeCode, employee.department, employee.jobTitle, employee.workspaceRoleLabel, employee.phone]
         .some((value) => value?.toLowerCase().includes(query));
     });
   }, [allEmployees, moduleFilter, search, status]);
@@ -346,14 +514,15 @@ export function AdminEmployeesPage() {
   async function handleSaved(message) {
     await load();
     setEditingId(null);
+    setAdding(false);
     setNotice(message);
   }
 
   return (
     <AdminWorkspaceLayout
-      badge={data?.header?.badge || "Employee Access Control"}
+      badge="Employee Access Control"
       title="Employees"
-      description={data?.header?.description || "Approve employees and assign the pages they can use."}
+      description="Approve employees and assign the pages they can use."
       highlights={[]}
       hideHeaderIntro
       className="employees-page-shell"
@@ -374,6 +543,7 @@ export function AdminEmployeesPage() {
           ))}
         </div>
         <button className="emp-btn" type="button" onClick={() => { setLoading(true); load(); }} disabled={loading}>Refresh</button>
+        <button className="emp-btn primary" type="button" onClick={() => setAdding(true)} disabled={!data}>Add Employee</button>
       </div>
 
       <StateNotice loading={loading && !data} error={error} />
@@ -418,6 +588,7 @@ export function AdminEmployeesPage() {
                 <th>Role</th>
                 <th>Code</th>
                 <th>Registered</th>
+                <th>Last Login</th>
                 <th>Status</th>
                 <th>Pages</th>
                 <th aria-label="Actions" />
@@ -436,11 +607,12 @@ export function AdminEmployeesPage() {
                     </div>
                   </td>
                   <td>
-                    <span className="emp-cell-main">{employee.jobTitle || "—"}</span>
-                    <small>{[employee.workspaceRoleLabel !== employee.jobTitle && employee.workspaceRoleLabel, employee.department].filter(Boolean).join(" · ")}</small>
+                    <span className="emp-cell-main">{employee.jobTitle || employee.workspaceRoleLabel || "—"}</span>
+                    <small>{[employee.jobTitle && employee.workspaceRoleLabel !== employee.jobTitle && employee.workspaceRoleLabel, employee.department].filter(Boolean).join(" · ")}</small>
                   </td>
                   <td className="emp-mono">{employee.employeeCode || "—"}</td>
                   <td>{employee.createdAt}</td>
+                  <td>{employee.lastLogin || <span className="emp-muted">Never</span>}</td>
                   <td><StatusBadge status={employee.approvalStatus} /></td>
                   <td><PagesSummary modules={employee.accessModules} muted={employee.approvalStatus !== "active"} /></td>
                   <td className="emp-actions-cell">
@@ -456,8 +628,8 @@ export function AdminEmployeesPage() {
               ))}
               {!loading && employees.length === 0 && (
                 <tr className="emp-empty-row">
-                  <td colSpan="7">
-                    {hasFilters ? "No employees match these filters." : "No employee registrations yet."}
+                  <td colSpan="8">
+                    {hasFilters ? "No employees match these filters." : "No employees yet. Add the first one with Add Employee."}
                   </td>
                 </tr>
               )}
@@ -471,11 +643,14 @@ export function AdminEmployeesPage() {
           key={editingEmployee.id}
           employee={editingEmployee}
           modules={modules}
+          departments={data?.departments || []}
           roles={data?.workspaceRoles || []}
           onClose={() => setEditingId(null)}
           onSaved={handleSaved}
+          onReload={load}
         />
       )}
+      {adding && <AddEmployeePanel roles={data?.workspaceRoles || []} onClose={() => setAdding(false)} onSaved={handleSaved} />}
     </AdminWorkspaceLayout>
   );
 }

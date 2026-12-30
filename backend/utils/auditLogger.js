@@ -182,6 +182,15 @@ async function isUserSessionActive(token) {
   return Boolean(session);
 }
 
+// An open page keeps its live connection; without this it would go on receiving chat and job events.
+async function leaveLiveRooms(userId) {
+  try {
+    await require("./socketAccess").recheckRooms(userId);   // required here: socketAccess loads this file
+  } catch (error) {
+    console.error("[Realtime] Room check failed:", error.message);
+  }
+}
+
 async function revokeUserSessions(userId, { exceptToken = null } = {}) {
   await ensureSessionSchema();
   await db.query(
@@ -189,6 +198,7 @@ async function revokeUserSessions(userId, { exceptToken = null } = {}) {
      WHERE user_id=? AND logout_at IS NULL AND session_token_hash <> ?`,
     [userId, exceptToken ? tokenHash(exceptToken) : ""]
   );
+  await leaveLiveRooms(userId);
 }
 
 async function touchUserSession(req) {
@@ -293,6 +303,7 @@ async function logActivity(req, entry, connection = db) {
 }
 
 module.exports = {
+  leaveLiveRooms,
   buildChangeSet,
   closeUserSession,
   createUserSession,

@@ -151,6 +151,8 @@
 
 .panel-sidebar .sidebar-logout svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .panel-sidebar .sidebar-logout:hover { background: rgba(255, 90, 90, 0.16); color: #FF9A9A; }
+.panel-sidebar .sidebar-logout.is-key { margin-right: -8px; }
+.panel-sidebar .sidebar-logout.is-key:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
 .panel-sidebar .sidebar-logout:focus-visible { outline: 2px solid #7DB9F2; outline-offset: 1px; }
 
 /* ── Footer ───────────────────────────────────────────────────────────────── */

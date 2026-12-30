@@ -8,6 +8,7 @@ const { serialise } = require("../middleware/serialise");
 // cannot be duplicated or overpaid by two saves at the same moment.
 const booking = serialise("bookings");
 const { trackJob } = require("../utils/jobHistory");
+const employees = require("../controllers/employeeController");
 const billing = serialise("billing");
 
 router.get("/notifications", requireAdmin, adminController.getNotifications);
@@ -19,9 +20,12 @@ router.delete("/notifications/:id", requireAdmin, adminController.deleteNotifica
 router.get("/overview", requireAdmin, adminController.getOverview);
 router.get("/activity", requireAdmin, adminController.getActivityReport);
 router.post("/activity/:id/restore", requireAdmin, billing, adminController.restoreActivityRecord);
-router.get("/employees", requireAdmin, adminController.getEmployees);
-router.patch("/employees/:id/access", requireAdmin, adminController.updateEmployeeAccess);
-router.post("/employees/:id/password", requireAdmin, adminController.resetEmployeePassword);
+router.get("/employees", requireAdmin, employees.getEmployees);
+router.post("/employees", requireAdmin, employees.createEmployee);
+router.patch("/employees/:id", requireAdmin, employees.updateEmployeeDetails);
+router.delete("/employees/:id", requireAdmin, employees.deleteEmployee);
+router.patch("/employees/:id/access", requireAdmin, employees.updateEmployeeAccess);
+router.post("/employees/:id/password", requireAdmin, employees.resetEmployeePassword);
 router.get("/drivers/chats", requireModuleAccess("drivers"), adminController.getDriverChats);
 router.get("/drivers/:id/messages", requireModuleAccess("drivers"), adminController.getDriverChatMessages);
 router.post("/drivers/:id/messages", requireModuleAccess("drivers"), adminController.sendDriverChatMessage);

@@ -189,6 +189,11 @@ export function PanelLayout({
               <strong>{account.name || "Signed In"}</strong>
               <small>{statusLabel(account.role)}</small>
             </span>
+            {account.onChangePassword && (
+              <button className="sidebar-logout is-key" type="button" onClick={account.onChangePassword} aria-label="Change password" title="Change Password">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 11.5a4 4 0 1 0-3.6-2.3L3.5 14.6v2h2.4v-1.8h1.8V13l1.5-1.5a4 4 0 0 0 3.3 0ZM13.4 7h.01" /></svg>
+              </button>
+            )}
             {account.onLogout && (
               <button className="sidebar-logout" type="button" onClick={account.onLogout} aria-label="Log out" title="Log Out">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.5H4.5v13H8M12.5 6.5 16 10l-3.5 3.5M16 10H7.5" /></svg>

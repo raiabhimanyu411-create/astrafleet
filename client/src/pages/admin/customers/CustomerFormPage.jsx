@@ -42,10 +42,10 @@ function validateCustomer(fields) {
   return errors;
 }
 
-// Same rule as the server (utils/workspaceRoles.js); an employee without a role sees prices.
+// Same rule as the server (utils/workspaceRoles.js); an employee without a role does not see prices.
 function canSeeMoney() {
   const session = getAuthSession();
-  return session?.role !== "employee" || !session.workspaceRole || ["owner", "finance"].includes(session.workspaceRole);
+  return session?.role !== "employee" || ["owner", "finance"].includes(session.workspaceRole);
 }
 
 const empty = {

@@ -85,6 +85,30 @@ function loginLimit(req, res, next) {
   return next();
 }
 
+// An admin gave this account a new password: whoever was locked out may sign in at once.
+function clearLoginPause(email) {
+  const account = String(email || "").trim().toLowerCase();
+  for (const key of failures.keys()) {
+    if (key === `account:${account}` || key.startsWith(`pair:${account}|`)) failures.delete(key);
+  }
+}
+
+// Changing your own password asks for the current one: 5 wrong tries, then the same 15-minute pause.
+// Returns the message to refuse with, or null.
+function ownPasswordPause(userId) {
+  const now = Date.now();
+  const list = recent(failures, `own:${userId}`, now, WINDOW_MS);
+  return list.length >= MAX_PER_ACCOUNT_AND_ADDRESS
+    ? `Too many wrong passwords. Try again in ${plural(minutesLeft(list, now, WINDOW_MS))}.`
+    : null;
+}
+// Counted when the try starts, so many tries at the same moment do not get past the limit; a right one clears it.
+function countOwnPasswordTry(userId) {
+  const now = Date.now();
+  failures.set(`own:${userId}`, [...recent(failures, `own:${userId}`, now, WINDOW_MS), now]);
+}
+const clearOwnPasswordTries = userId => failures.delete(`own:${userId}`);
+
 function registerLimit(req, res, next) {
   const now = Date.now();
   const list = recent(registrations, req.ip, now, REGISTER_WINDOW_MS);
@@ -104,4 +128,4 @@ setInterval(() => {
   for (const key of registrations.keys()) recent(registrations, key, now, REGISTER_WINDOW_MS);
 }, WINDOW_MS).unref();
 
-module.exports = { loginLimit, registerLimit };
+module.exports = { clearLoginPause, clearOwnPasswordTries, countOwnPasswordTry, loginLimit, ownPasswordPause, registerLimit };

@@ -16,7 +16,7 @@ import { StateNotice } from "../../../components/StateNotice";
 import { StatusPill } from "../../../components/StatusPill";
 import { DriverChatWidget } from "../DriverChatWidget";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
-import { getAuthSession } from "../../../utils/authSession";
+import { canOpenPage, getAuthSession } from "../../../utils/authSession";
 import { dispatchBlockLabel, withComplianceOverride } from "../../../utils/complianceOverride";
 import { saveAssignment } from "../../../utils/assignment";
 import { formatUkWall, ukMinutes, ukNow } from "../../../utils/ukJobTime";
@@ -508,7 +508,8 @@ export function JobsListPage() {
   useEffect(() => { load(); }, []);
 
   function loadChatDrivers() {
-    return getDriverChats()
+    if (!canOpenPage("drivers")) return;   // chat belongs to the Drivers page
+    getDriverChats()
       .then(res => setChatDrivers(res.data.drivers || []))
       .catch(() => {});
   }
