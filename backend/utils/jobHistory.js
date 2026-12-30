@@ -292,7 +292,23 @@ async function recordChange(conn, tripId, before, { source, actorName, reason, o
     const when = eventTime(occurredAt);
     const entries = source === "driver" ? driverEntries(before, after, { reason: cleanReason, at: when.at }) : officeEntries(before, after, { reason: cleanReason, orderAdded });
     await insert(conn, tripId, entries, { ...when, actorName: actorName || (source === "driver" ? after.trip.driver_name : null), source });
+    return { code: after.trip.trip_code, entries };
   } catch (error) { console.error("[Job history] Not saved:", error.message); }
+}
+
+// The Activity Report gets the same differences as the job's history. `held` are the entries the request wrote itself.
+async function logJobChanges(req, id, held, saved) {
+  const { logActivity } = require("./auditLogger");
+  const changes = (saved?.entries || []).flatMap(entry => (entry.changes?.length ? (entry.kind === "edit" || entry.kind === "created" ? [] : [{ what: entry.label }]).concat(entry.changes)
+    : [{ what: entry.label }]));
+  // The job had no other change than the entry already says ("Deleted job ...").
+  const list = held.length ? held : changes.length ? [{ module: "jobs", action: "update", entityType: "job", entityId: id }] : [];
+  for (const [index, entry] of list.entries()) {
+    const own = entry.details || {};
+    const useful = index === 0 && changes.length && entry.action !== "delete" && entry.action !== "status_update" ? { changes }
+      : entry.action === "status_update" && own.from ? { changes: [{ what: "Status", from: STATUS[own.from] || own.from, to: STATUS[own.status] || own.status }, ...changes.filter(item => item.from !== undefined || /assigned|taken off|changed/.test(item.what))] } : {};
+    await logActivity(req, { ...entry, entityLabel: entry.entityLabel || saved?.code, details: { ...own, ...useful } });
+  }
 }
 
 // Express middleware for the office routes: the answer goes out once the history is saved, so the screen that asked
@@ -305,12 +321,19 @@ function trackJob(newId) {
       await ensureHistorySchema();
       if (tripId) before = await takeSnapshot(db, tripId);
     } catch (error) { console.error("[Job history] Not started:", error.message); return next(); }
+    req.jobLog = [];
     const send = res.json.bind(res);
     res.json = body => {
       const id = newId ? newId(body) : tripId;
-      if (res.statusCode >= 400 || !id || (!newId && !before)) return send(body);
+      const held = req.jobLog || [];
+      req.jobLog = null;
+      if (res.statusCode >= 400 || !id || (!newId && !before)) {
+        logJobChanges(req, id, held).finally(() => send(body));
+        return res;
+      }
       const { change_reason, reason, delete_reason } = req.body || {};
-      recordChange(db, id, before, { source: "office", actorName: req.sessionUser?.name, reason: change_reason || reason || delete_reason, orderAdded: /\/goods\/?$/.test(req.path) }).finally(() => send(body));
+      recordChange(db, id, before, { source: "office", actorName: req.sessionUser?.name, reason: change_reason || reason || delete_reason, orderAdded: /\/goods\/?$/.test(req.path) })
+        .then(saved => logJobChanges(req, id, held, saved)).finally(() => send(body));
       return res;
     };
     next();

@@ -151,12 +151,18 @@ async function login(req, res) {
 
     if (rows.length === 0) {
       await bcrypt.compare(String(password), UNKNOWN_USER_HASH);
+      // What was typed is not kept: people sometimes type their password into the email box.
+      await logActivity(req, { actor: { id: null, name: "Not signed in", role: "visitor" }, module: "session", action: "login_failed", entityType: "user", entityLabel: "an unknown email" });
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
     const user = rows[0];
     const match = await bcrypt.compare(String(password), user.password);
     if (!match) {
+      await logActivity(req, {
+        actor: { id: null, name: "Not signed in", role: "visitor" },
+        module: "session", action: "login_failed", entityType: "user", entityId: user.id, entityLabel: user.name
+      });
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
@@ -432,4 +438,4 @@ async function registerEmployee(req, res) {
   }
 }
 
-module.exports = { verifyActiveSession, login, logout, getMySession, getMyProfile, updateMyProfile, changeMyPassword, registerEmployee, ensureEmployeeAuthSchema, employeeModules, parseAccessModules, signSessionToken, verifySessionToken };
+module.exports = { SESSION_TTL_MS, verifyActiveSession, login, logout, getMySession, getMyProfile, updateMyProfile, changeMyPassword, registerEmployee, ensureEmployeeAuthSchema, employeeModules, parseAccessModules, signSessionToken, verifySessionToken };

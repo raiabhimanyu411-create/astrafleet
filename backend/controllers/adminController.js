@@ -19,6 +19,7 @@ const { invoiceStatusWithMoney, payoutIssue, pounds, profitSoFar, yearsFrom } = 
 const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, canOverride, checkAssetsDispatchable, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const { ensureEmployeeAuthSchema, parseAccessModules } = require("./authController");
 const { CLOSED_DAYS, alertsFor, closeAlert, closedFor, setHandled } = require("../utils/officeAlerts");
+const { describeActivity } = require("../utils/activityText");
 const { departmentLabel } = require("../utils/officeLogin");
 const { canSeeMoney } = require("../utils/workspaceRoles");
 const { emitDriverChatMessage, emitDriverLocationUpdate } = require("../realtime");
@@ -581,6 +582,8 @@ exports.sendDriverChatMessage = async (req, res) => {
     const [[created]] = await db.query(`SELECT * FROM driver_messages WHERE id=?`, [result.insertId]);
     const message = mapChatMessage(created, driver.full_name);
     emitDriverChatMessage(message);
+    // Who wrote to whom; the text itself stays in the chat.
+    await logActivity(req, { module: "drivers", action: "message", entityType: "driver", entityId: id, entityLabel: driver.full_name });
 
     res.status(201).json({ message: "Message sent to driver.", chatMessage: message });
   } catch (error) {
@@ -2152,14 +2155,14 @@ const alertAction = (action, run) => async (req, res) => {
     const row = await run(req.sessionUser, String(req.params.key || ""), req.body || {});
     if (!row) return res.status(404).json({ message: "This alert is already closed." });
     if (row.refused) return res.status(409).json({ message: "This closes by itself once the problem is fixed. Open it to fix it." });
-    await logActivity(req, { module: "alerts", action, entityType: "alert", entityId: row.key, entityLabel: row.title });
+    await logActivity(req, { module: "alerts", action: typeof action === "function" ? action(req.body || {}) : action, entityType: "alert", entityId: row.key, entityLabel: row.title });
     res.json({ message: action === "close" ? "Closed." : "Saved." });
   } catch (error) {
     res.status(500).json({ message: "Alert update error", error: error.message });
   }
 };
 // POST /admin/alerts/:key/handle  { on: true | false }: everybody sees the name.
-exports.handleAlert = alertAction("status_update", (user, key, body) => setHandled(user, key, body.on !== false));
+exports.handleAlert = alertAction(body => (body.on === false ? "alert_released" : "alert_taken"), (user, key, body) => setHandled(user, key, body.on !== false));
 // POST /admin/alerts/:key/close: only for the few that no record can close.
 exports.closeAlert = alertAction("close", closeAlert);
 
@@ -2374,6 +2377,7 @@ exports.listRoutes = async (_req, res) => {
   }
 };
 
+const ROUTE_FIELDS = ["route_code", "origin_hub", "destination_hub", "distance_km", "toll_estimate_gbp", "standard_eta_hours", "status"];
 exports.createRoute = async (req, res) => {
   try {
     const {
@@ -2409,6 +2413,7 @@ exports.createRoute = async (req, res) => {
       ]
     );
 
+    await logActivity(req, { module: "trips", action: "create", entityType: "route", entityId: result.insertId, entityLabel: route_code, details: { origin_hub, destination_hub, distance_km } });
     res.status(201).json({ message: "Route created.", id: result.insertId });
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
@@ -2431,7 +2436,7 @@ exports.updateRoute = async (req, res) => {
       status
     } = req.body;
 
-    const [[existing]] = await db.query("SELECT id FROM routes WHERE id = ?", [id]);
+    const [[existing]] = await db.query("SELECT * FROM routes WHERE id = ?", [id]);
     if (!existing) return res.status(404).json({ message: "Route not found." });
 
     await db.query(
@@ -2451,6 +2456,8 @@ exports.updateRoute = async (req, res) => {
       ]
     );
 
+    const [[after]] = await db.query("SELECT * FROM routes WHERE id = ?", [id]);
+    await logActivity(req, { module: "trips", action: "update", entityType: "route", entityId: id, entityLabel: after.route_code, details: { changes: buildChangeSet(existing, after, ROUTE_FIELDS) } });
     res.json({ message: "Route updated." });
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
@@ -2469,7 +2476,9 @@ exports.deleteRoute = async (req, res) => {
       return res.status(409).json({ message: "Route is assigned to trips. Block it instead of deleting." });
     }
 
+    const [[route]] = await db.query("SELECT * FROM routes WHERE id = ?", [id]);
     await db.query("DELETE FROM routes WHERE id = ?", [id]);
+    if (route) await logActivity(req, { module: "trips", action: "delete", entityType: "route", entityId: id, entityLabel: route.route_code, details: { origin_hub: route.origin_hub, destination_hub: route.destination_hub } });
     res.json({ message: "Route deleted." });
   } catch (error) {
     res.status(500).json({ message: "Route delete error", error: error.message });
@@ -2882,7 +2891,7 @@ async function notificationsForUser(req) {
      WHERE e.created_at >= NOW() - INTERVAL 3 DAY ORDER BY e.id DESC LIMIT 5`
   );
   const [auditRows] = await db.query(
-    `SELECT id, actor_name, module_key, entity_type, entity_label, reason, created_at
+    `SELECT id, actor_name, module_key, action_key, entity_type, entity_label, reason, created_at
      FROM activity_logs
      WHERE action_key='delete' AND ${NOT_CORRECTED_DELETE}
      ORDER BY created_at DESC LIMIT 6`
@@ -2915,8 +2924,8 @@ async function notificationsForUser(req) {
       id: `audit-${r.id}`,
       // A delete is a normal, reasoned action (it is in the audit log): tell people, don't alarm them.
       type: "info",
-      title: `${r.actor_name || "Employee"} deleted ${r.entity_type || "record"}`,
-      body: `${r.entity_label || r.module_key} removed from ${r.module_key}. Reason: ${r.reason || "No reason recorded"}.`,
+      title: `${r.actor_name || "Employee"}: ${describeActivity(r).text}`,
+      body: r.reason ? `Reason: ${r.reason.replace(/[.\s]+$/, "")}.` : `In ${describeActivity(r).area}.`,
       link: `/admin/activity?event=${r.id}`,
       source: "Audit log",
       createdAt: isoDateTime(r.created_at)
@@ -3027,125 +3036,6 @@ exports.markAllNotificationsRead = async (req, res) => {
   }
 };
 
-exports.getActivityReport = async (req, res) => {
-  try {
-    await ensureActivitySchema();
-    await ensureSessionSchema();
-    const { employeeId, module, action, from, to, eventId } = req.query;
-    const where = [];
-    const params = [];
-
-    // Opened from a notification: show exactly that event, whatever its date.
-    if (eventId) {
-      where.push("id = ?");
-      params.push(eventId);
-    }
-
-    if (employeeId) {
-      where.push("actor_user_id = ?");
-      params.push(employeeId);
-    }
-    if (module) {
-      where.push("module_key = ?");
-      params.push(module);
-    }
-    if (action) {
-      where.push("action_key = ?");
-      params.push(action);
-    } else if (!eventId && req.query.views !== "1") {
-      // Page views are many; left out unless asked for, so they never push real changes past the limit.
-      where.push("action_key <> 'view'");
-    }
-    if (from) {
-      where.push("created_at >= ?");
-      params.push(`${from} 00:00:00`);
-    }
-    if (to) {
-      where.push("created_at <= ?");
-      params.push(`${to} 23:59:59`);
-    }
-
-    const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
-    const [rows] = await db.query(
-      `SELECT id, actor_user_id, actor_name, actor_role, module_key, action_key,
-              entity_type, entity_id, entity_label, reason, reason_category, details,
-              previous_hash, entry_hash, ip_address, created_at
-       FROM activity_logs
-       ${clause}
-       ORDER BY id DESC
-       LIMIT 300`,
-      params
-    );
-    const [employees] = await db.query(
-      `SELECT id, name, email FROM users WHERE role='employee' ORDER BY name ASC`
-    );
-    const correctedDeletes = await correctedDeleteLogIds();
-    const [[summary]] = await db.query(
-      `SELECT
-        COUNT(*) AS total,
-        COALESCE(SUM(action_key='login'), 0) AS logins,
-        COALESCE(SUM(action_key='create'), 0) AS created,
-        COALESCE(SUM(action_key='delete'), 0) AS deleted
-       FROM activity_logs`
-    );
-    const [sessions] = await db.query(
-      `SELECT s.id, s.user_id, u.name, u.email, s.role, s.login_at, s.logout_at, s.last_activity_at,
-              TIMESTAMPDIFF(MINUTE, s.login_at, COALESCE(s.logout_at, s.last_activity_at, NOW())) AS duration_minutes
-       FROM user_sessions s
-       LEFT JOIN users u ON u.id = s.user_id
-       ORDER BY s.login_at DESC LIMIT 80`
-    );
-
-    res.json({
-      summary: [
-        { label: "Total events", value: summary.total, description: "All tracked portal activity.", change: "Audit trail", tone: "neutral" },
-        { label: "Logins", value: summary.logins, description: "Successful portal login events.", change: "Session trail", tone: "success" },
-        { label: "Records added", value: summary.created, description: "Create actions across panels.", change: "Additions", tone: "neutral" },
-        { label: "Records deleted", value: Math.max(0, Number(summary.deleted) - correctedDeletes.size), description: "Delete actions with reasons.", change: "Reason required", tone: Number(summary.deleted) - correctedDeletes.size > 0 ? "danger" : "success" }
-      ],
-      employees,
-      modules: ["employee_portal", "jobs", "trips", "finance", "billing", "employees"],
-      actions: ["login", "logout", "view", "create", "update", "status_update", "payment_recorded", "payment_removed", "credit_note", "credit_removed", "delete", "restore", "access_request", "access_update", "password_reset", "password_change"],
-      reasonCategories: ["duplicate", "client_request", "incorrect_amount", "wrong_assignment", "compliance_issue", "data_correction", "other"],
-      sessions: sessions.map(s => ({
-        id: s.id,
-        userId: s.user_id,
-        name: s.name || "Deleted user",
-        email: s.email || "",
-        role: s.role || "user",
-        loginAt: fmtDateTime(s.login_at),
-        logoutAt: fmtDateTime(s.logout_at),
-        lastActivityAt: fmtDateTime(s.last_activity_at),
-        durationMinutes: Number(s.duration_minutes || 0),
-        active: !s.logout_at
-      })),
-      logs: rows.map(row => ({
-        id: row.id,
-        employeeId: row.actor_user_id,
-        actorName: row.actor_name || "System",
-        actorRole: row.actor_role || "system",
-        module: row.module_key,
-        action: row.action_key,
-        entityType: row.entity_type || "record",
-        entityId: row.entity_id,
-        entityLabel: row.entity_label || row.entity_id || "—",
-        reason: row.reason || "",
-        reasonCategory: row.reason_category || "",
-        details: parseJsonValue(row.details),
-        hashVerified: Boolean(row.entry_hash),
-        entryHash: row.entry_hash || "",
-        previousHash: row.previous_hash || "",
-        canRestore: row.action_key === "delete" && ["invoice", "payout", "trip", "job"].includes(row.entity_type) && !correctedDeletes.has(String(row.id)),
-        ipAddress: row.ip_address || "—",
-        at: fmtDateTime(row.created_at),
-        atRaw: row.created_at
-      }))
-    });
-  } catch (error) {
-    res.status(500).json({ message: "Activity report error", error: error.message });
-  }
-};
-
 // Before 27 Dec 2026 "Cancel job" (and the Jobs list Block) were logged as "delete" while the job stayed.
 // scripts/fixOldCancelledJobs.js adds a correcting status_update row ({ correctsLogId }) for each of them;
 // the log is a hash chain, so the old row is never edited. A corrected "delete" is not a delete:
@@ -3243,7 +3133,7 @@ exports.restoreActivityRecord = async (req, res) => {
     if (table === "trips") await addHistory(db, Number(log.entity_id), { kind: "status", tone: "info", label: "Deleted job brought back" }, { actorName: req.sessionUser?.name });
 
     await logActivity(req, {
-      module: "activity",
+      module: { invoice: "billing", payout: "finance" }[log.entity_type] || "jobs",
       action: "restore",
       entityType: log.entity_type,
       entityId: log.entity_id,

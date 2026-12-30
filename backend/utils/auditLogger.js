@@ -1,7 +1,7 @@
 const db = require("../db/connection");
 const crypto = require("crypto");
 const { emitAdminAuditEvent } = require("../realtime");
-const { ukNowDateTimeKey } = require("./jobDateTimes");
+const { dateTimeKey, ukNowDateTimeKey } = require("./jobDateTimes");
 
 let schemaReady = false;
 let sessionSchemaReady = false;
@@ -58,6 +58,11 @@ async function ensureActivitySchema() {
   await addColumnIfMissing("activity_logs", "details", "JSON DEFAULT NULL");
   await addColumnIfMissing("activity_logs", "previous_hash", "CHAR(64) DEFAULT NULL");
   await addColumnIfMissing("activity_logs", "entry_hash", "CHAR(64) DEFAULT NULL");
+  await addColumnIfMissing("activity_logs", "hash_version", "TINYINT DEFAULT NULL");
+  const [index] = await db.query("SHOW INDEX FROM activity_logs WHERE Key_name='idx_activity_hash'");
+  if (!index.length) {
+    await db.query("ALTER TABLE activity_logs ADD INDEX idx_activity_hash (entry_hash)").catch(error => { if (error.code !== "ER_DUP_KEYNAME") throw error; });
+  }
   schemaReady = true;
 }
 
@@ -227,82 +232,74 @@ async function closeUserSession(req) {
   );
 }
 
-async function lastAuditHash(connection = db) {
-  const [[last]] = await connection.query(
-    `SELECT entry_hash FROM activity_logs WHERE entry_hash IS NOT NULL ORDER BY id DESC LIMIT 1`
-  );
-  return last?.entry_hash || null;
-}
-
-function computeEntryHash(payload) {
+// ── The record check ──────────────────────────────────────────────────────────
+// Every entry carries a fingerprint of what was saved, made together with the fingerprint of the entry before it.
+// The report works it out again from the row itself: a row edited in the database no longer matches, and when an
+// entry is taken out, the next one points to something that is not there.
+// Entries saved before 30 Dec 2026 (hash_version NULL) had a fingerprint that cannot be worked out again.
+const HASH_VERSION = 2;
+const sorted = value => {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])]));
+  return value ?? null;
+};
+const HASHED = ["actor_user_id", "actor_name", "actor_role", "module_key", "action_key", "entity_type", "entity_id", "entity_label", "reason", "reason_category", "ip_address", "user_agent"];
+function fingerprint(row) {
+  const details = typeof row.details === "string" ? JSON.parse(row.details) : row.details;
+  const payload = [row.previous_hash || null, ...HASHED.map(key => (row[key] == null ? null : String(row[key]))), sorted(details ?? null), dateTimeKey(row.created_at)];
   return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
 
-async function logActivity(req, entry, connection = db) {
-  try {
-    await ensureActivitySchema();
-    const actor = entry.actor || await getActor(req);
-    const meta = requestMeta(req);
-    const previousHash = await lastAuditHash(connection);
-    const hashPayload = {
-      previousHash,
-      actorId: actor.id,
-      actorName: actor.name,
-      actorRole: actor.role,
-      module: entry.module,
-      action: entry.action,
-      entityType: entry.entityType || null,
-      entityId: entry.entityId == null ? null : String(entry.entityId),
-      entityLabel: entry.entityLabel || null,
-      reason: cleanReason(entry.reason) || null,
-      reasonCategory: entry.reasonCategory || null,
-      details: entry.details || null,
-      createdAt: new Date().toISOString()
-    };
-    const entryHash = computeEntryHash(hashPayload);
-    const [result] = await connection.query(
-      `INSERT INTO activity_logs
-        (actor_user_id, actor_name, actor_role, module_key, action_key, entity_type,
-         entity_id, entity_label, reason, reason_category, details, previous_hash, entry_hash, ip_address, user_agent, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        actor.id,
-        actor.name,
-        actor.role,
-        entry.module,
-        entry.action,
-        entry.entityType || null,
-        entry.entityId == null ? null : String(entry.entityId),
-        entry.entityLabel || null,
-        cleanReason(entry.reason) || null,
-        entry.reasonCategory || null,
-        entry.details ? JSON.stringify(entry.details) : null,
-        previousHash,
-        entryHash,
-        meta.ip,
-        meta.userAgent,
-        // UK wall-clock like every other operational time; the MySQL server clock may be in any timezone.
-        ukNowDateTimeKey()
-      ]
-    );
-    emitAdminAuditEvent(publicActivityPayload({
-      id: result.insertId,
-      actor_name: actor.name,
-      actor_role: actor.role,
-      module_key: entry.module,
-      action_key: entry.action,
-      entity_type: entry.entityType || null,
-      entity_id: entry.entityId == null ? null : String(entry.entityId),
-      entity_label: entry.entityLabel || null,
-      reason: cleanReason(entry.reason) || null,
-      created_at: new Date().toISOString()
-    }));
-  } catch (error) {
-    console.error("Activity log error:", error.message);
+// id → "ok", "changed", "gap" (the entry before it is gone) or "old" (cannot be checked).
+async function checkEntries(rows) {
+  const previous = [...new Set(rows.filter(row => row.hash_version).map(row => row.previous_hash).filter(Boolean))];
+  const known = new Set();
+  for (let i = 0; i < previous.length; i += 1000) {
+    const [found] = await db.query("SELECT entry_hash FROM activity_logs WHERE entry_hash IN (?)", [previous.slice(i, i + 1000)]);
+    for (const row of found) known.add(row.entry_hash);
   }
+  return new Map(rows.map(row => {
+    if (!row.hash_version) return [row.id, "old"];
+    let same = false;
+    try { same = fingerprint(row) === row.entry_hash; } catch { /* details were made unreadable */ }
+    return [row.id, !same ? "changed" : row.previous_hash && !known.has(row.previous_hash) ? "gap" : "ok"];
+  }));
+}
+
+const cut = (value, most) => (value == null || value === "" ? null : String(value).slice(0, most));
+async function saveActivity(req, entry) {
+  await ensureActivitySchema();
+  const actor = entry.actor || await getActor(req);
+  const meta = requestMeta(req);
+  const [[last]] = await db.query("SELECT entry_hash FROM activity_logs WHERE entry_hash IS NOT NULL ORDER BY id DESC LIMIT 1");
+  const row = {
+    actor_user_id: actor.id ?? null, actor_name: cut(actor.name, 120), actor_role: cut(actor.role, 40), module_key: cut(entry.module, 60), action_key: cut(entry.action, 60),
+    entity_type: cut(entry.entityType, 80), entity_id: cut(entry.entityId, 80), entity_label: cut(entry.entityLabel, 180),
+    reason: cleanReason(entry.reason) || null, reason_category: cut(entry.reasonCategory, 60),
+    details: entry.details ? JSON.stringify(entry.details) : null, previous_hash: last?.entry_hash || null, ip_address: cut(meta.ip, 80), user_agent: cut(meta.userAgent, 255),
+    // UK wall-clock like every other operational time; the MySQL server clock may be in any timezone.
+    created_at: ukNowDateTimeKey(), hash_version: HASH_VERSION
+  };
+  row.entry_hash = fingerprint(row);
+  const [result] = await db.query("INSERT INTO activity_logs SET ?", [row]);
+  // Page views are not news: an open report would load again at every click of everybody.
+  if (row.action_key !== "view") emitAdminAuditEvent(publicActivityPayload({ ...row, id: result.insertId, created_at: new Date().toISOString() }));
+}
+
+// One after another, so each entry really follows the one before it. Never throws: the record must not stop the work.
+let queue = Promise.resolve();
+function logActivity(req, entry) {
+  // A change of a job waits until the job's history has compared before and after (utils/jobHistory.js).
+  if (req?.jobLog && ["job", "trip"].includes(entry.entityType)) {
+    req.jobLog.push(entry);
+    return Promise.resolve();
+  }
+  queue = queue.then(() => saveActivity(req, entry)).catch(error => console.error("Activity log error:", error.message));
+  return queue;
 }
 
 module.exports = {
+  checkEntries,
   leaveLiveRooms,
   buildChangeSet,
   closeUserSession,

@@ -1052,6 +1052,7 @@ exports.startMyShift = async (req, res) => {
     );
     await db.query(`UPDATE drivers SET shift_status='ready' WHERE id=?`, [driver.id]);
     emitDriverStatusChanged();
+    await logActivity(req, { module: "drivers", action: "shift_start", entityType: "driver", entityId: driver.id, entityLabel: driver.full_name, details: { start: startedAt } });
     res.status(201).json({ message: "Shift started.", id: result.insertId });
   } catch (err) {
     res.status(500).json({ message: "Shift start error", error: err.message });
@@ -1080,6 +1081,7 @@ exports.endMyShift = async (req, res) => {
     );
     await db.query(`UPDATE drivers SET shift_status='rest' WHERE id=?`, [driver.id]);
     emitDriverStatusChanged();
+    await logActivity(req, { module: "drivers", action: "shift_end", entityType: "driver", entityId: driver.id, entityLabel: driver.full_name, details: { start: dateTimeKey(active.shift_start), end: shiftEnd } });
     res.json({ message: "Shift ended." });
   } catch (err) {
     res.status(500).json({ message: "Shift end error", error: err.message });
@@ -1124,6 +1126,7 @@ exports.createMyExpense = async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [driver.id, tripId || null, allowedCategory, amountValue, finalNotes, receiptData || null, ukNowDateTimeKey()]
     );
+    await logActivity(req, { module: "drivers", action: "expense", entityType: "driver", entityId: driver.id, entityLabel: driver.full_name, details: { expense_type: allowedCategory, amount_gbp: amountValue } });
     res.status(201).json({ message: "Expense saved and sent to admin.", id: result.insertId });
   } catch (err) {
     res.status(500).json({ message: "Expense create error", error: err.message });
@@ -1190,6 +1193,9 @@ exports.createMyDefectReport = async (req, res) => {
       driverId: driver.id,
       tripId: targetTripId
     });
+
+    const [[truck]] = targetVehicleId ? await db.query("SELECT registration_number FROM vehicles WHERE id=?", [targetVehicleId]) : [[]];
+    await logActivity(req, { module: "drivers", action: "defect", entityType: "vehicle", entityId: targetVehicleId, entityLabel: truck?.registration_number || "not known", details: { defect_type: defectType || "Driver report", severity: allowedSeverity } });
 
     res.status(201).json({
       message: targetVehicleId ? "Defect report submitted and admin alerted." : "Alert sent to admin. No vehicle is assigned to this driver yet.",
@@ -1263,6 +1269,7 @@ exports.submitWalkaround = async (req, res) => {
       });
     }
 
+    await logActivity(req, { module: "drivers", action: "walkaround", entityType: "driver", entityId: driver.id, entityLabel: driver.full_name, details: { result: allClear ? "All clear" : "Problems found", problems: issues || null } });
     res.status(201).json({ message: allClear ? "Walkaround passed — all clear." : "Walkaround submitted with issues. Admin alerted.", id: result.insertId });
   } catch (err) {
     res.status(500).json({ message: "Walkaround submit error", error: err.message });

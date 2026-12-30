@@ -8,6 +8,7 @@ const { serialise } = require("../middleware/serialise");
 // cannot be duplicated or overpaid by two saves at the same moment.
 const booking = serialise("bookings");
 const { trackJob } = require("../utils/jobHistory");
+const activity = require("../controllers/activityController");
 const employees = require("../controllers/employeeController");
 const billing = serialise("billing");
 
@@ -18,7 +19,8 @@ router.patch("/notifications/:id/read", requireAdmin, adminController.markNotifi
 router.patch("/notifications/:id/priority", requireAdmin, adminController.setNotificationPriority);
 router.delete("/notifications/:id", requireAdmin, adminController.deleteNotification);
 router.get("/overview", requireAdmin, adminController.getOverview);
-router.get("/activity", requireAdmin, adminController.getActivityReport);
+router.get("/activity", requireAdmin, activity.getActivityReport);
+router.get("/activity/sessions", requireAdmin, activity.getSessions);
 router.post("/activity/:id/restore", requireAdmin, billing, adminController.restoreActivityRecord);
 router.get("/employees", requireAdmin, employees.getEmployees);
 router.post("/employees", requireAdmin, employees.createEmployee);

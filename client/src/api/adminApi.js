@@ -2,6 +2,7 @@ import api from "./axios";
 
 export const getAdminDashboard = () => api.get("/api/admin/overview");
 export const getActivityReport = (params) => api.get("/api/admin/activity", { params });
+export const getActivitySessions = (params) => api.get("/api/admin/activity/sessions", { params });
 export const restoreActivityRecord = (id) => api.post(`/api/admin/activity/${id}/restore`);
 export const getEmployees = () => api.get("/api/admin/employees");
 export const updateEmployeeAccess = (id, data) => api.patch(`/api/admin/employees/${id}/access`, data);

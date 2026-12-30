@@ -1,7 +1,7 @@
 const { cleanMaintenanceHistory, maintenanceCostRows } = require("../utils/maintenanceHistory");
 const db = require("../db/connection");
 const { returnTrailerToRoad, returnVehicleToRoad } = require("../utils/assetStatus");
-const { logActivity } = require("../utils/auditLogger");
+const { buildChangeSet, logActivity } = require("../utils/auditLogger");
 const { closeDefect, inspectionDefectBlock, readRepairDetails } = require("../utils/defectClosure");
 const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const { legalDateRangeIssue } = require("../utils/complianceDates");
@@ -3819,7 +3819,7 @@ exports.markVehicleInspectionDone = async (req, res) => {
   }
 };
 
-exports.autoPlanDueWork = async (_req, res) => {
+exports.autoPlanDueWork = async (req, res) => {
   try {
     const [completedRows] = await db.query(`
       SELECT
@@ -3901,6 +3901,9 @@ exports.autoPlanDueWork = async (_req, res) => {
       }
     }
 
+    for (const job of [...created, ...defectJobs]) {
+      await logActivity(req, { module: "maintenance", action: "job_create", entityType: "maintenance_job", entityId: job.jobId, entityLabel: `${job.serviceType} · ${job.vehicle}`, details: { dueDate: job.dueDate } });
+    }
     res.json({
       message: "Automation completed.",
       createdCount: created.length + defectJobs.length,
@@ -3950,6 +3953,7 @@ exports.createInventoryItem = async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?)`,
       [item.partName, item.category, item.stockQty, item.reorderLevel, item.unitCost, item.supplier]
     );
+    await logActivity(req, { module: "maintenance", action: "create", entityType: "maintenance_part", entityId: result.insertId, entityLabel: item.partName, details: { category: item.category, stock_qty: item.stockQty, reorder_level: item.reorderLevel, unit_cost_gbp: item.unitCost, supplier: item.supplier } });
     res.status(201).json({ message: "Inventory item added.", id: result.insertId });
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ message: "An inventory item with this name already exists." });
@@ -3964,6 +3968,7 @@ exports.updateInventoryItem = async (req, res) => {
     const item = cleanInventoryPayload(req.body);
     const validationError = inventoryPayloadError(item);
     if (validationError) return res.status(400).json({ message: validationError });
+    const [[before]] = await db.query("SELECT * FROM maintenance_inventory WHERE id=?", [id]);
     const [result] = await db.query(
       `UPDATE maintenance_inventory
        SET part_name=?, category=?, stock_qty=?, reorder_level=?, unit_cost_gbp=?, supplier=?
@@ -3971,6 +3976,11 @@ exports.updateInventoryItem = async (req, res) => {
       [item.partName, item.category, item.stockQty, item.reorderLevel, item.unitCost, item.supplier, id]
     );
     if (!result.affectedRows) return res.status(404).json({ message: "Inventory item was not found." });
+    const [[after]] = await db.query("SELECT * FROM maintenance_inventory WHERE id=?", [id]);
+    await logActivity(req, {
+      module: "maintenance", action: "update", entityType: "maintenance_part", entityId: id, entityLabel: item.partName,
+      details: { changes: buildChangeSet(before, after, ["part_name", "category", "stock_qty", "reorder_level", "unit_cost_gbp", "supplier"]) }
+    });
     res.json({ message: "Inventory item updated." });
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ message: "An inventory item with this name already exists." });
@@ -3982,8 +3992,10 @@ exports.deleteInventoryItem = async (req, res) => {
   try {
     const id = Number(req.params.id);
     if (!id) return res.status(400).json({ message: "Valid inventory item is required." });
+    const [[part]] = await db.query("SELECT part_name, stock_qty FROM maintenance_inventory WHERE id=?", [id]);
     const [result] = await db.query(`DELETE FROM maintenance_inventory WHERE id=?`, [id]);
     if (!result.affectedRows) return res.status(404).json({ message: "Inventory item was not found." });
+    await logActivity(req, { module: "maintenance", action: "delete", entityType: "maintenance_part", entityId: id, entityLabel: part.part_name, details: { stock_qty: part.stock_qty } });
     res.json({ message: "Inventory item deleted." });
   } catch (err) {
     res.status(500).json({ message: "Could not delete inventory item.", error: err.message });
@@ -4676,6 +4688,7 @@ exports.createJobFromDefect = async (req, res) => {
       estimatedCostGbp: req.body.estimated_cost_gbp,
       partsRequired: req.body.parts_required
     });
+    if (planned.created) await logActivity(req, { module: "maintenance", action: "job_create", entityType: "maintenance_job", entityId: planned.id, entityLabel: `${planned.jobNumber || "Repair"} · ${defect.defect_type}` });
     res.status(planned.created ? 201 : 200).json({
       message: planned.created ? "Repair job created from defect." : "Repair job already exists for this defect.",
       id: planned.id,
@@ -4711,6 +4724,8 @@ exports.addJobNote = async (req, res) => {
       `INSERT INTO maintenance_job_notes (job_id, note_text, author_name) VALUES (?, ?, ?)`,
       [id, noteText, authorName]
     );
+    const [[noted]] = await db.query("SELECT job_number, service_type FROM maintenance_jobs WHERE id=?", [id]);
+    await logActivity(req, { module: "maintenance", action: "note", entityType: "maintenance_job", entityId: id, entityLabel: noted ? `${noted.job_number} · ${noted.service_type}` : null, details: { note: noteText } });
     res.status(201).json({ message: "Note added.", id: result.insertId });
   } catch (err) {
     res.status(500).json({ message: "Could not add job note.", error: err.message });
@@ -4854,6 +4869,11 @@ exports.reportBreakdown = async (req, res) => {
       );
     }
 
+    const [[asset]] = await db.query(`SELECT registration_number FROM ${assetType === "trailer" ? "trailers" : "vehicles"} WHERE id=?`, [assetNumericId]);
+    await logActivity(req, {
+      module: "maintenance", action: "breakdown", entityType: assetType, entityId: assetNumericId, entityLabel: asset?.registration_number,
+      details: { defect_type: defectType, severity, location, off_road: !safeToDrive, repair_job: jobNumber }
+    });
     res.status(201).json({
       message: safeToDrive ? "Breakdown reported and repair job created. Vehicle left on the road." : "Breakdown reported, repair job created and vehicle marked off road (VOR).",
       defectId, jobId: jobResult.insertId, jobNumber

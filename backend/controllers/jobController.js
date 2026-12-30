@@ -3015,13 +3015,14 @@ exports.addJobNote = async (req, res) => {
     const noteText = String(req.body.note_text || "").trim();
     const authorName = String(req.body.author_name || "Admin").trim();
     if (!id || !noteText) return res.status(400).json({ message: "Job id and note text are required." });
-    const [[job]] = await db.query(`SELECT id FROM trips WHERE id=? AND deleted_at IS NULL`, [id]);
+    const [[job]] = await db.query(`SELECT id, trip_code FROM trips WHERE id=? AND deleted_at IS NULL`, [id]);
     if (!job) return res.status(404).json({ message: "Job not found." });
     const [result] = await db.query(
       `INSERT INTO job_notes (job_id, note_text, author_name, created_at) VALUES (?, ?, ?, ?)`,
       [id, noteText, authorName, ukNowDateTimeKey()]
     );
     await addHistory(db, id, { kind: "note", label: "Office note", changes: [{ what: "Note", to: noteText.slice(0, 1000) }] }, { actorName: req.sessionUser?.name || authorName });
+    await logActivity(req, { module: "jobs", action: "note", entityType: "job", entityId: id, entityLabel: job.trip_code, details: { note: noteText } });
     res.status(201).json({ message: "Note added.", id: result.insertId });
   } catch (err) {
     res.status(500).json({ message: "Could not add job note.", error: err.message });
