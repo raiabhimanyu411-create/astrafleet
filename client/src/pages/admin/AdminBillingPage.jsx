@@ -252,9 +252,10 @@ export function AdminBillingPage() {
             </dl>
             <div className={`billing-pod-state ${selectedInvoice.podVerified ? "verified" : "pending"}`}><span>{selectedInvoice.podVerified ? "POD Verified" : "POD Pending"}</span><button type="button" onClick={() => togglePod(selectedInvoice)}>{selectedInvoice.podVerified ? "Mark pending" : "Verify POD"}</button></div>
             <div className="billing-inspector-actions">
-              <button className="af-submit-btn" type="button" onClick={() => navigate(`/admin/billing/${selectedInvoice.id}`)}>{selectedInvoice.status === "paid" ? "Open invoice" : "Open and record payment"}</button>
-              {selectedInvoice.status !== "sent" && selectedInvoice.status !== "paid" && <button className="header-action-button" type="button" onClick={() => updateStatus(selectedInvoice.id, "sent")}>Send invoice</button>}
+              <button className="af-submit-btn" type="button" onClick={() => navigate(`/admin/billing/${selectedInvoice.id}`)}>{["paid", "draft"].includes(selectedInvoice.status) ? "Open invoice" : "Open and record payment"}</button>
+              {!["sent", "paid", "hold"].includes(selectedInvoice.status) && <button className="header-action-button" type="button" onClick={() => updateStatus(selectedInvoice.id, "sent")}>Send invoice</button>}
               {selectedInvoice.status !== "hold" && selectedInvoice.status !== "paid" && <button className="header-action-button" type="button" onClick={() => updateStatus(selectedInvoice.id, "hold")}>Place on hold</button>}
+              {selectedInvoice.status === "hold" && <button className="header-action-button" type="button" onClick={() => updateStatus(selectedInvoice.id, "release")}>Release hold</button>}
               <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/${selectedInvoice.id}/edit`)}>Edit invoice</button>
               <button className="header-action-button danger" type="button" onClick={() => setDeleteTarget(selectedInvoice)}>Delete invoice</button>
             </div>

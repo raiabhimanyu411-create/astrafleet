@@ -47,7 +47,7 @@ const kpiHints = {
   "Active trips": "Loading or on the road",
   "Delayed deliveries": "Behind schedule",
   "Available vehicles": "Free and road-legal",
-  "Profit / loss": "Paid revenue minus costs"
+  "Profit / loss": "Money in minus costs, no VAT"
 };
 
 // Shown instead of the hint when an exception card is at zero.

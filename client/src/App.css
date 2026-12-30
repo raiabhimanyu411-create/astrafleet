@@ -1933,6 +1933,19 @@ p.lp-success {
   padding: 22px 12px;
 }
 
+.finance-of { display: block; color: var(--muted); font-weight: 400; }
+.finance-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; color: var(--muted); font-size: 13px; }
+.finance-check { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; cursor: pointer; }
+.finance-check input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; }
+.finance-profit { margin: 0; font-size: 14px; }
+.finance-profit > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.finance-profit dt { color: var(--muted); }
+.finance-profit dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.finance-profit .total { border-bottom: 0; font-size: 16px; }
+.finance-profit .total dt { color: inherit; font-weight: 700; }
+.finance-profit .loss { color: var(--danger, #c4262e); }
+.finance-note { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+
 .finance-table-link {
   border: 0;
   background: transparent;

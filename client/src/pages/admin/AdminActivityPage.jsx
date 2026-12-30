@@ -16,6 +16,8 @@ const actionLabels = {
   create: "Added",
   update: "Updated",
   status_update: "Status changed",
+  payment_recorded: "Payment recorded",
+  payment_removed: "Payment removed",
   delete: "Deleted",
   restore: "Restored",
   access_update: "Access changed"
@@ -26,6 +28,8 @@ const actionTone = {
   create: "success",
   update: "neutral",
   status_update: "warning",
+  payment_recorded: "success",
+  payment_removed: "danger",
   delete: "danger",
   restore: "success",
   access_update: "warning"

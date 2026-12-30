@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { deleteInvoice, getInvoiceById, recordInvoicePayment, updateInvoiceStatus } from "../../../api/adminApi";
+import { deleteInvoice, getInvoiceById, recordInvoicePayment, removeInvoicePayment, updateInvoiceStatus } from "../../../api/adminApi";
 import { DeleteReasonModal } from "../../../components/DeleteReasonModal";
 import { StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
@@ -25,6 +25,7 @@ export function InvoiceDetailPage() {
   const [actionError, setActionError] = useState("");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [paymentToRemove, setPaymentToRemove] = useState(null);
   const [recordingPayment, setRecordingPayment] = useState(false);
   const [payment, setPayment] = useState({
     payment_date: ukNow().slice(0, 10),
@@ -75,6 +76,20 @@ export function InvoiceDetailPage() {
     } catch (err) {
       setActionError(apiErrorMessage(err, "Invoice could not be deleted."));
     } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function handleRemovePayment(payload) {
+    setActionError("");
+    setDeleting(true);
+    try {
+      await removeInvoicePayment(id, paymentToRemove.id, payload);
+      load();
+    } catch (err) {
+      setActionError(apiErrorMessage(err, "Payment could not be removed."));
+    } finally {
+      setPaymentToRemove(null);
       setDeleting(false);
     }
   }
@@ -147,7 +162,12 @@ export function InvoiceDetailPage() {
               </div>
 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                {["draft", "sent", "pending", "overdue", "hold"].map(status => (
+                {invoice.paymentStatus === "hold" && (
+                  <button className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleStatus("release")}>
+                    Release hold
+                  </button>
+                )}
+                {(["hold", "paid"].includes(invoice.paymentStatus) ? [] : ["draft", "sent", "pending", "overdue", "hold"]).filter(status => status !== "draft" || !invoice.payments?.length).map(status => (
                   invoice.paymentStatus !== status && (
                     <button key={status} className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleStatus(status)}>
                       Set {status}
@@ -231,11 +251,13 @@ export function InvoiceDetailPage() {
                     <div className="data-row" key={item.id}>
                       <div><strong>{item.amount}</strong><p>{item.date} · {item.method.replaceAll("_", " ")}</p></div>
                       <div><strong>{item.reference}</strong><p>{item.notes || "No note"}</p></div>
+                      <button className="header-action-button" type="button" onClick={() => setPaymentToRemove(item)}>Remove</button>
                     </div>
                   ))}
                   {(invoice.payments || []).length === 0 && <p className="finance-empty">No payments recorded.</p>}
                 </div>
-                {invoice.paymentStatus !== "paid" && (
+                {invoice.paymentStatus === "draft" && <p className="finance-empty">Send this invoice first, then record its payment here.</p>}
+                {!["paid", "draft"].includes(invoice.paymentStatus) && (
                   <form className="af-form" onSubmit={handlePayment} style={{ marginTop: 12 }}>
                     <div className="af-cols af-cols-2 tight">
                       <input className="af-input" type="date" value={payment.payment_date} onChange={e => setPayment(prev => ({ ...prev, payment_date: e.target.value }))} required />
@@ -278,6 +300,15 @@ export function InvoiceDetailPage() {
         loading={deleting}
         onCancel={() => setShowDeleteModal(false)}
         onConfirm={handleDelete}
+      />
+      <DeleteReasonModal
+        open={Boolean(paymentToRemove)}
+        title="Remove payment"
+        confirmLabel="Remove payment"
+        recordLabel={paymentToRemove ? `${paymentToRemove.amount} · ${paymentToRemove.date} · ${paymentToRemove.reference}` : ""}
+        loading={deleting}
+        onCancel={() => setPaymentToRemove(null)}
+        onConfirm={handleRemovePayment}
       />
     </AdminWorkspaceLayout>
   );

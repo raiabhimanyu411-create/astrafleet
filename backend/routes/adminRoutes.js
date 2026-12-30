@@ -37,6 +37,7 @@ router.post("/billing", requireModuleAccess("billing"), billing, adminController
 router.put("/billing/:id", requireModuleAccess("billing"), billing, adminController.updateInvoice);
 router.patch("/billing/:id/status", requireModuleAccess("billing"), billing, adminController.updateInvoiceStatus);
 router.post("/billing/:id/payments", requireModuleAccess("billing"), billing, adminController.recordInvoicePayment);
+router.delete("/billing/:id/payments/:paymentId", requireModuleAccess("billing"), billing, adminController.removeInvoicePayment);
 router.delete("/billing/:id", requireModuleAccess("billing"), adminController.deleteInvoice);
 router.get("/tracking", requireModuleAccess("tracking"), adminController.getTracking);
 router.get("/tracking/vehicles/:id", requireModuleAccess("tracking"), adminController.getTrackingVehicleById);

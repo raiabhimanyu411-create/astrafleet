@@ -14,6 +14,7 @@ const { addWallMinutes, dateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = re
 const { fleetCounts } = require("../utils/fleetCounts");
 const { JOB_OF_TRUCK_SQL, describeTruck, toMph } = require("../utils/liveTracking");
 const { ukDateKey } = require("../utils/maintenanceDates");
+const { invoiceStatusWithMoney, payoutIssue, pounds, profitSoFar, receivedOn, yearsFrom } = require("../utils/financeMoney");
 const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, canOverride, checkAssetsDispatchable, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const { ensureEmployeeAuthSchema, employeeModules, parseAccessModules } = require("./authController");
 const { isWorkspaceRole, WORKSPACE_ROLES, workspaceRoleList } = require("../utils/workspaceRoles");
@@ -305,6 +306,9 @@ async function ensureSoftDeleteSchema() {
     await addColumnIfMissing(table, "deleted_by", "INT DEFAULT NULL");
     await addColumnIfMissing(table, "delete_reason", "TEXT DEFAULT NULL");
   }
+  await addColumnIfMissing("vendor_payouts", "paid_at", "DATETIME DEFAULT NULL");
+  // Ticked when the same cost is already in Maintenance or in a driver's expenses, so profit counts it once.
+  await addColumnIfMissing("vendor_payouts", "already_recorded", "TINYINT(1) NOT NULL DEFAULT 0");
   softDeleteSchemaReady = true;
 }
 
@@ -326,6 +330,8 @@ async function ensureInvoiceComplianceSchema() {
   await addColumnIfMissing("invoices", "bank_details", "TEXT DEFAULT NULL");
   await addColumnIfMissing("invoices", "sent_at", "DATETIME DEFAULT NULL");
   await addColumnIfMissing("invoices", "paid_at", "DATETIME DEFAULT NULL");
+  // The status an invoice goes back to when its hold is released.
+  await addColumnIfMissing("invoices", "held_from", "VARCHAR(20) DEFAULT NULL");
   // standard / reduced / zero (zero-rated) / exempt / outside_scope. Zero-rated, exempt and outside the
   // scope of VAT all charge 0% but must be shown differently on a UK VAT invoice.
   await addColumnIfMissing("invoices", "vat_treatment", "VARCHAR(20) DEFAULT NULL");
@@ -617,20 +623,21 @@ exports.getFinance = async (req, res) => {
        ) p ON p.invoice_id = i.id
        WHERE i.deleted_at IS NULL`
     );
+    // Every invoice and supplier payment: the page searches, filters and exports the full list.
     const [collectionRows] = await db.query(
-      `SELECT id, invoice_no, client_name, amount_gbp, due_date, payment_status
-       FROM invoices WHERE payment_status != 'paid' AND deleted_at IS NULL ORDER BY due_date ASC LIMIT 8`
+      `SELECT i.id, i.invoice_no, i.client_name, i.amount_gbp, i.due_date, i.payment_status,
+              CASE WHEN i.payment_status='paid' THEN 0 ELSE GREATEST(i.amount_gbp - COALESCE(p.paid, 0), 0) END AS balance_gbp
+       FROM invoices i
+       LEFT JOIN (SELECT invoice_id, SUM(amount_gbp) AS paid FROM invoice_payments GROUP BY invoice_id) p ON p.invoice_id=i.id
+       WHERE i.deleted_at IS NULL ORDER BY i.payment_status='paid', i.due_date ASC, i.id ASC`
     );
     const [payoutRows] = await db.query(
-      `SELECT id, payout_reference, vendor_name, lane_code, amount_gbp, due_date, payout_status, notes,
+      `SELECT id, payout_reference, vendor_name, lane_code, amount_gbp, due_date, payout_status, notes, paid_at, already_recorded,
               (payout_status <> 'paid' AND due_date IS NOT NULL AND due_date < CURDATE()) AS is_overdue
        FROM vendor_payouts WHERE deleted_at IS NULL
-       ORDER BY payout_status='paid', due_date ASC LIMIT 8`
+       ORDER BY payout_status='paid', due_date ASC, id ASC`
     );
-    const [noteRows] = await db.query(
-      `SELECT title, description, severity FROM control_room_alerts
-       WHERE module_name='finance' AND alert_status='open' LIMIT 4`
-    );
+    const profit = await profitSoFar(db);
 
     const payTone = { overdue: "danger", pending: "warning", sent: "warning", hold: "neutral", draft: "neutral", paid: "success" };
     const outTone = { hold: "warning", processing: "warning", scheduled: "neutral", paid: "success" };
@@ -644,7 +651,7 @@ exports.getFinance = async (req, res) => {
       highlights: [
         "Overdue invoices and near-due collections are visible in one place.",
         "The vendor payout queue is sorted by settlement date.",
-        "Finance alerts receive a live feed from the control room."
+        "Profit so far is worked out without VAT."
       ],
       stats: [
         { label: "Total invoices", value: counts.total, description: "All invoices in system.", change: "Live from database", tone: "neutral" },
@@ -664,6 +671,8 @@ exports.getFinance = async (req, res) => {
         counterparty: r.client_name,
         amountValue: Number(r.amount_gbp || 0),
         amount: fmtAmount(r.amount_gbp),
+        balanceValue: Number(r.balance_gbp || 0),
+        balance: fmtAmount(r.balance_gbp),
         dueDate: rawDate(r.due_date),
         due: `Due ${fmtDate(r.due_date)}`,
         status: r.payment_status,
@@ -678,17 +687,17 @@ exports.getFinance = async (req, res) => {
         amountValue: Number(r.amount_gbp || 0),
         amount: fmtAmount(r.amount_gbp),
         dueDate: rawDate(r.due_date),
-        due: `Due ${fmtDate(r.due_date)}`,
+        due: r.payout_status === "paid" && r.paid_at ? `Paid ${fmtDate(r.paid_at)}` : `Due ${fmtDate(r.due_date)}`,
+        alreadyRecorded: Boolean(Number(r.already_recorded)),
         status: r.payout_status,
         overdue: Boolean(Number(r.is_overdue)),
         notes: r.notes || "",
         tone: Number(r.is_overdue) ? "danger" : outTone[r.payout_status] || "neutral"
       })),
-      cashNotes: noteRows.map(r => ({
-        title: r.title,
-        description: r.description,
-        tone: severityTone(r.severity)
-      }))
+      profit: {
+        received: fmtAmount(profit.received), drivers: fmtAmount(profit.drivers), repairs: fmtAmount(profit.repairs),
+        suppliers: fmtAmount(profit.suppliers), total: fmtAmount(profit.profit), loss: profit.profit < 0
+      }
     });
   } catch (error) {
     res.status(500).json({ message: "Finance data error", error: error.message });
@@ -698,7 +707,8 @@ exports.getFinance = async (req, res) => {
 exports.createPayout = async (req, res) => {
   try {
     await ensureSoftDeleteSchema();
-    const { payout_reference, vendor_name, lane_code, amount_gbp, due_date, payout_status, notes } = req.body;
+    const { payout_reference, vendor_name, lane_code, due_date, payout_status, notes } = req.body;
+    const alreadyRecorded = req.body.already_recorded ? 1 : 0;
     const missingPayout = firstMissing(req.body, [
       ["payout_reference", "Enter the payment reference."],
       ["vendor_name", "Enter the supplier name."],
@@ -706,6 +716,9 @@ exports.createPayout = async (req, res) => {
       ["due_date", "Enter the due date."]
     ]);
     if (missingPayout) return res.status(400).json(missingPayout);
+    const issue = payoutIssue(req.body);
+    if (issue) return res.status(400).json(issue);
+    const amount_gbp = pounds(req.body.amount_gbp);
 
     const valid = ["scheduled", "processing", "paid", "hold"];
     const status = payout_status || "scheduled";
@@ -713,9 +726,9 @@ exports.createPayout = async (req, res) => {
 
     const [result] = await db.query(
       `INSERT INTO vendor_payouts
-        (payout_reference, vendor_name, lane_code, amount_gbp, due_date, payout_status, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [payout_reference, vendor_name, lane_code || null, amount_gbp, due_date, status, notes || null]
+        (payout_reference, vendor_name, lane_code, amount_gbp, due_date, payout_status, notes, already_recorded, paid_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, IF(?='paid', NOW(), NULL))`,
+      [payout_reference, vendor_name, lane_code || null, amount_gbp, due_date, status, notes || null, alreadyRecorded, status]
     );
 
     await logActivity(req, {
@@ -740,7 +753,8 @@ exports.updatePayout = async (req, res) => {
   try {
     await ensureSoftDeleteSchema();
     const { id } = req.params;
-    const { payout_reference, vendor_name, lane_code, amount_gbp, due_date, payout_status, notes } = req.body;
+    const { payout_reference, vendor_name, lane_code, due_date, payout_status, notes } = req.body;
+    const alreadyRecorded = req.body.already_recorded ? 1 : 0;
     const missingPayout = firstMissing(req.body, [
       ["payout_reference", "Enter the payment reference."],
       ["vendor_name", "Enter the supplier name."],
@@ -748,6 +762,9 @@ exports.updatePayout = async (req, res) => {
       ["due_date", "Enter the due date."]
     ]);
     if (missingPayout) return res.status(400).json(missingPayout);
+    const issue = payoutIssue(req.body);
+    if (issue) return res.status(400).json(issue);
+    const amount_gbp = pounds(req.body.amount_gbp);
 
     const valid = ["scheduled", "processing", "paid", "hold"];
     const status = payout_status || "scheduled";
@@ -755,16 +772,21 @@ exports.updatePayout = async (req, res) => {
 
     const [[before]] = await db.query("SELECT * FROM vendor_payouts WHERE id=? AND deleted_at IS NULL", [id]);
     if (!before) return res.status(404).json({ message: "Payout not found." });
+    if (before.payout_status === "paid" && (status !== "paid" || payout_reference !== before.payout_reference || vendor_name !== before.vendor_name
+      || amount_gbp !== Number(before.amount_gbp) || due_date !== rawDate(before.due_date))) {
+      return res.status(409).json({ message: "This payment is already paid, so it is locked. Press Undo paid first if something was wrong." });
+    }
 
     const [result] = await db.query(
       `UPDATE vendor_payouts SET
-        payout_reference=?, vendor_name=?, lane_code=?, amount_gbp=?, due_date=?, payout_status=?, notes=?
+        payout_reference=?, vendor_name=?, lane_code=?, amount_gbp=?, due_date=?, payout_status=?, notes=?, already_recorded=?,
+        paid_at=IF(payout_status='paid', COALESCE(paid_at, NOW()), NULL)
        WHERE id=? AND deleted_at IS NULL`,
-      [payout_reference, vendor_name, lane_code || null, amount_gbp, due_date, status, notes || null, id]
+      [payout_reference, vendor_name, lane_code || null, amount_gbp, due_date, status, notes || null, alreadyRecorded, id]
     );
 
     if (result.affectedRows === 0) return res.status(404).json({ message: "Payout not found." });
-    const after = { ...before, payout_reference, vendor_name, lane_code: lane_code || null, amount_gbp, due_date, payout_status: status, notes: notes || null };
+    const after = { ...before, payout_reference, vendor_name, lane_code: lane_code || null, amount_gbp, due_date, payout_status: status, notes: notes || null, already_recorded: alreadyRecorded };
     await logActivity(req, {
       module: "finance",
       action: "update",
@@ -776,7 +798,7 @@ exports.updatePayout = async (req, res) => {
         amount_gbp,
         due_date,
         payout_status: status,
-        changes: buildChangeSet(before, after, ["payout_reference", "vendor_name", "lane_code", "amount_gbp", "due_date", "payout_status", "notes"])
+        changes: buildChangeSet(before, after, ["payout_reference", "vendor_name", "lane_code", "amount_gbp", "due_date", "payout_status", "notes", "already_recorded"])
       }
     });
     res.json({ message: "Payout updated." });
@@ -798,7 +820,7 @@ exports.updatePayoutStatus = async (req, res) => {
 
     const [[before]] = await db.query("SELECT id, payout_status FROM vendor_payouts WHERE id=? AND deleted_at IS NULL", [id]);
     if (!before) return res.status(404).json({ message: "Payout not found." });
-    const [result] = await db.query("UPDATE vendor_payouts SET payout_status=? WHERE id=? AND deleted_at IS NULL", [payout_status, id]);
+    const [result] = await db.query("UPDATE vendor_payouts SET payout_status=?, paid_at=IF(?='paid', COALESCE(paid_at, NOW()), NULL) WHERE id=? AND deleted_at IS NULL", [payout_status, payout_status, id]);
     if (result.affectedRows === 0) return res.status(404).json({ message: "Payout not found." });
 
     await logActivity(req, {
@@ -822,8 +844,9 @@ exports.deletePayout = async (req, res) => {
     const reasonCheck = requireDeleteReason(req);
     if (!reasonCheck.ok) return res.status(400).json({ message: reasonCheck.message });
 
-    const [[payout]] = await db.query("SELECT id, payout_reference, vendor_name, amount_gbp FROM vendor_payouts WHERE id=? AND deleted_at IS NULL", [id]);
+    const [[payout]] = await db.query("SELECT id, payout_reference, vendor_name, amount_gbp, payout_status FROM vendor_payouts WHERE id=? AND deleted_at IS NULL", [id]);
     if (!payout) return res.status(404).json({ message: "Payout not found." });
+    if (payout.payout_status === "paid") return res.status(409).json({ message: "This payment is already paid. Press Undo paid first, then delete it." });
 
     const actor = await getActor(req);
     const [result] = await db.query(
@@ -1294,7 +1317,7 @@ exports.updateInvoice = async (req, res) => {
     if (!existing) return res.status(404).json({ message: "Invoice not found." });
 
     const validStatuses = ["draft", "sent", "pending", "overdue", "paid", "hold"];
-    const status = payment_status || "draft";
+    let status = payment_status || "draft";
     const netAmount = roundMoney(Number(net_amount_gbp ?? amount_gbp));
     const vat = resolveVat(req.body.vat_treatment, vat_rate ?? existing.vat_rate ?? 20);
     if (!vat) return res.status(400).json({ field: "vat_treatment", message: "Choose a VAT option from the list." });
@@ -1308,9 +1331,12 @@ exports.updateInvoice = async (req, res) => {
     }
     const invoiceIssue = invoiceFieldIssue({ invoiceNo: invoice_no?.trim(), client_name, netAmount, issued_at, due_date, validStatuses, status, vatRate, supply_date, customer_address, supplier_name, supplier_address, service_description, supplier_vat_number, customer_vat_number });
     if (invoiceIssue) return res.status(400).json(invoiceIssue);
+    const received = await receivedOn(db, id);
+    const checked = invoiceStatusWithMoney(existing, status, grossAmount, received);
+    if (checked.error) return res.status(400).json(checked.error);
+    status = checked.status;
     if (status === "paid" && existing.payment_status !== "paid") {
-      const [[paymentTotal]] = await db.query("SELECT COALESCE(SUM(amount_gbp),0) AS paid FROM invoice_payments WHERE invoice_id=?", [id]);
-      if (Number(paymentTotal.paid || 0) + 0.009 < grossAmount) {
+      if (received + 0.009 < grossAmount) {
         return res.status(400).json({ field: "payment_status", message: "Record the full payment with its date and reference before marking this invoice paid." });
       }
     }
@@ -1322,7 +1348,8 @@ exports.updateInvoice = async (req, res) => {
          supplier_name=?, supplier_address=?, supplier_vat_number=?, service_description=?, supply_date=?,
          net_amount_gbp=?, vat_rate=?, vat_amount_gbp=?, purchase_order_ref=?, payment_terms=?, bank_details=?,
          vat_treatment=?,
-         sent_at=CASE WHEN ?='sent' AND sent_at IS NULL THEN NOW() ELSE sent_at END
+         sent_at=CASE WHEN ?='sent' AND sent_at IS NULL THEN NOW() ELSE sent_at END,
+         held_from=?, paid_at=IF(?='paid', COALESCE(paid_at, NOW()), NULL)
        WHERE id=? AND deleted_at IS NULL`,
       [
         invoice_no.trim().toUpperCase(),
@@ -1338,6 +1365,7 @@ exports.updateInvoice = async (req, res) => {
         supplier_address || null, supplier_vat_number || null, service_description || null,
         supply_date || issued_at, netAmount, vatRate, vatAmount, purchase_order_ref || null,
         payment_terms || null, bank_details || null, vat.treatment, status,
+        heldFrom(existing, status), status,
         id
       ]
     );
@@ -1373,7 +1401,7 @@ exports.updateInvoice = async (req, res) => {
       }
     });
 
-    res.json({ message: "Invoice updated." });
+    res.json({ message: checked.reopened ? `Invoice updated. ${fmtAmount(grossAmount - received)} is still owed, so it is open again.` : "Invoice updated.", status });
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({ field: "invoice_no", message: `Invoice number ${String(req.body?.invoice_no || "").trim() || "that"} is already used. Use the next number, or restore the deleted invoice from the activity report.` });
@@ -1382,30 +1410,49 @@ exports.updateInvoice = async (req, res) => {
   }
 };
 
+// Remembered while an invoice is on hold, forgotten when the hold ends.
+function heldFrom(invoice, nextStatus) {
+  if (nextStatus !== "hold") return null;
+  return invoice.payment_status === "hold" ? invoice.held_from : invoice.payment_status;
+}
+
 exports.updateInvoiceStatus = async (req, res) => {
   try {
     await ensureInvoiceComplianceSchema();
     const { id } = req.params;
-    const { payment_status, pod_verified } = req.body;
+    const { pod_verified } = req.body;
+    let { payment_status } = req.body;
     const valid = ["draft", "sent", "pending", "overdue", "paid", "hold"];
-    if (payment_status && !valid.includes(payment_status)) {
+    // "release" ends a hold: the invoice goes back to what it was before.
+    if (payment_status && payment_status !== "release" && !valid.includes(payment_status)) {
       return res.status(400).json({ message: "Invalid payment status." });
     }
 
     const [[invoice]] = await db.query(
-      `SELECT id, trip_id, payment_status, pod_verified, customer_address, supplier_name,
+      `SELECT id, trip_id, payment_status, held_from, sent_at, amount_gbp, pod_verified, customer_address, supplier_name,
               supplier_address, supplier_vat_number, service_description, supply_date, vat_rate
        FROM invoices WHERE id = ? AND deleted_at IS NULL`,
       [id]
     );
     if (!invoice) return res.status(404).json({ message: "Invoice not found." });
 
+    const received = await receivedOn(db, id);
+    const released = payment_status === "release";
+    if (released) {
+      if (invoice.payment_status !== "hold") return res.status(409).json({ message: "This invoice is not on hold." });
+      payment_status = received > 0 ? "pending" : invoice.held_from || (invoice.sent_at ? "sent" : "pending");
+    }
+    if (payment_status) {
+      const checked = invoiceStatusWithMoney(invoice, payment_status, Number(invoice.amount_gbp), received);
+      if (checked.error) return res.status(409).json(checked.error);
+      payment_status = checked.status;
+    }
     const nextStatus = payment_status || invoice.payment_status;
     const nextPod = typeof pod_verified === "boolean" ? pod_verified : Boolean(invoice.pod_verified);
-    if (nextStatus === "sent" && (!invoice.customer_address || !invoice.supplier_name || !invoice.supplier_address || !invoice.service_description || !invoice.supply_date)) {
+    if (nextStatus === "sent" && !released && (!invoice.customer_address || !invoice.supplier_name || !invoice.supplier_address || !invoice.service_description || !invoice.supply_date)) {
       return res.status(400).json({ message: "Complete the UK invoice addresses, service description, and supply date before sending." });
     }
-    if (nextStatus === "sent" && Number(invoice.vat_rate || 0) > 0 && !invoice.supplier_vat_number) {
+    if (nextStatus === "sent" && !released && Number(invoice.vat_rate || 0) > 0 && !invoice.supplier_vat_number) {
       return res.status(400).json({ message: "Add the supplier VAT number before sending an invoice that charges VAT." });
     }
     if (nextStatus === "paid") {
@@ -1423,9 +1470,9 @@ exports.updateInvoiceStatus = async (req, res) => {
     await db.query(
       `UPDATE invoices SET payment_status=?, pod_verified=?,
          sent_at=CASE WHEN ?='sent' AND sent_at IS NULL THEN NOW() ELSE sent_at END,
-         paid_at=CASE WHEN ?='paid' THEN COALESCE(paid_at, NOW()) ELSE paid_at END
+         paid_at=CASE WHEN ?='paid' THEN COALESCE(paid_at, NOW()) ELSE NULL END, held_from=?
        WHERE id=? AND deleted_at IS NULL`,
-      [nextStatus, nextPod ? 1 : 0, nextStatus, nextStatus, id]
+      [nextStatus, nextPod ? 1 : 0, nextStatus, nextStatus, heldFrom(invoice, nextStatus), id]
     );
 
     if (invoice.trip_id && nextPod) {
@@ -1451,7 +1498,7 @@ exports.recordInvoicePayment = async (req, res) => {
     await ensureInvoiceComplianceSchema();
     const { id } = req.params;
     const { payment_date, amount_gbp, payment_method, payment_reference, notes } = req.body;
-    const amount = Number(amount_gbp);
+    const amount = pounds(amount_gbp);
     const validMethods = ["bank_transfer", "card", "cash", "cheque", "direct_debit", "other"];
     if (!payment_date) return res.status(400).json({ field: "payment_date", message: "Enter the date the payment was received." });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(payment_date)) || Number.isNaN(Date.parse(`${payment_date}T12:00:00Z`))) {
@@ -1466,13 +1513,18 @@ exports.recordInvoicePayment = async (req, res) => {
       return res.status(400).json({ message: "Invalid payment method." });
     }
     const [[invoice]] = await db.query(
-      `SELECT i.id, i.invoice_no, i.amount_gbp,
+      `SELECT i.id, i.invoice_no, i.amount_gbp, i.payment_status, i.issued_at,
               COALESCE(SUM(p.amount_gbp), 0) AS paid_amount
        FROM invoices i LEFT JOIN invoice_payments p ON p.invoice_id=i.id
        WHERE i.id=? AND i.deleted_at IS NULL GROUP BY i.id`,
       [id]
     );
     if (!invoice) return res.status(404).json({ message: "Invoice not found." });
+    if (invoice.payment_status === "draft") return res.status(409).json({ message: "This invoice is still a draft. Send it first, then record its payment." });
+    const issued = rawDate(invoice.issued_at);
+    if (issued && payment_date < yearsFrom(issued, -1)) {
+      return res.status(400).json({ field: "payment_date", message: `The payment date is more than a year before the invoice (${fmtDate(invoice.issued_at)}). Check the year.` });
+    }
     const balance = Number(invoice.amount_gbp) - Number(invoice.paid_amount || 0);
     if (amount - balance > 0.009) {
       return res.status(400).json({ message: `Payment exceeds the outstanding balance of ${fmtAmount(balance)}.` });
@@ -1487,7 +1539,8 @@ exports.recordInvoicePayment = async (req, res) => {
     await db.query(
       `UPDATE invoices SET payment_status=?, paid_at=CASE WHEN ? THEN NOW() ELSE NULL END
        WHERE id=?`,
-      [paidInFull ? "paid" : "pending", paidInFull ? 1 : 0, id]
+      // A part payment does not end a hold.
+      [paidInFull ? "paid" : invoice.payment_status === "hold" ? "hold" : "pending", paidInFull ? 1 : 0, id]
     );
     await logActivity(req, {
       module: "billing",
@@ -1503,6 +1556,42 @@ exports.recordInvoicePayment = async (req, res) => {
       return res.status(409).json({ message: "This payment reference is already recorded for the invoice." });
     }
     res.status(500).json({ message: "Invoice payment error", error: error.message });
+  }
+};
+
+// Takes a wrongly recorded payment off again. What was removed, by whom and why stays in the activity report.
+exports.removeInvoicePayment = async (req, res) => {
+  try {
+    await ensureInvoiceComplianceSchema();
+    const { id, paymentId } = req.params;
+    const reasonCheck = requireDeleteReason(req);
+    if (!reasonCheck.ok) return res.status(400).json({ message: reasonCheck.message });
+    const [[payment]] = await db.query(
+      `SELECT p.*, i.invoice_no, i.payment_status FROM invoice_payments p
+       JOIN invoices i ON i.id=p.invoice_id AND i.deleted_at IS NULL
+       WHERE p.id=? AND p.invoice_id=?`,
+      [paymentId, id]
+    );
+    if (!payment) return res.status(404).json({ message: "Payment not found. It may already be removed." });
+    await db.query("DELETE FROM invoice_payments WHERE id=?", [payment.id]);
+    await db.query("UPDATE invoices SET payment_status=IF(payment_status='paid', 'pending', payment_status), paid_at=NULL WHERE id=?", [id]);
+    await markOverdueInvoices();
+    await logActivity(req, {
+      module: "billing",
+      action: "payment_removed",
+      entityType: "invoice",
+      entityId: id,
+      entityLabel: payment.invoice_no,
+      reason: reasonCheck.reason,
+      reasonCategory: reasonCheck.reasonCategory,
+      details: {
+        amount_gbp: Number(payment.amount_gbp), payment_date: rawDate(payment.payment_date),
+        payment_method: payment.payment_method, payment_reference: payment.payment_reference
+      }
+    });
+    res.json({ message: `Payment of ${fmtAmount(payment.amount_gbp)} removed.` });
+  } catch (error) {
+    res.status(500).json({ message: "Payment remove error", error: error.message });
   }
 };
 
@@ -3197,7 +3286,7 @@ exports.getActivityReport = async (req, res) => {
       ],
       employees,
       modules: ["employee_portal", "jobs", "trips", "finance", "billing", "employees"],
-      actions: ["login", "logout", "view", "create", "update", "status_update", "delete", "restore", "access_update"],
+      actions: ["login", "logout", "view", "create", "update", "status_update", "payment_recorded", "payment_removed", "delete", "restore", "access_update"],
       reasonCategories: ["duplicate", "client_request", "incorrect_amount", "wrong_assignment", "compliance_issue", "data_correction", "other"],
       sessions: sessions.map(s => ({
         id: s.id,
@@ -3345,7 +3434,7 @@ exports.getOverview = async (req, res) => {
     await ensureTrailerSchema();
     await ensureDriverOpsSchema();
     await ensureEmployeeAuthSchema();
-    await ensureSoftDeleteSchema();
+    await ensureInvoiceComplianceSchema();
 
     // "Available" means it can be put on a job right now: the shared dispatch rules
     // (utils/dispatchCompliance.js), so Overview, Drivers, Vehicles and Dispatch show the same numbers.
@@ -3374,16 +3463,16 @@ exports.getOverview = async (req, res) => {
     const [[invoices]] = await db.query(
       `SELECT COUNT(*) AS total,
               COALESCE(SUM(payment_status!='paid'),0) AS pending,
-              COALESCE(SUM(CASE WHEN DATE(created_at)=CURDATE() THEN amount_gbp ELSE 0 END),0) AS today_revenue,
-              COALESCE(SUM(CASE WHEN payment_status='paid' THEN amount_gbp ELSE 0 END),0) AS paid_revenue
+              COALESCE(SUM(CASE WHEN DATE(created_at)=CURDATE() THEN COALESCE(net_amount_gbp, amount_gbp) ELSE 0 END),0) AS today_revenue
        FROM invoices WHERE deleted_at IS NULL`
     );
     const [[expenses]] = await db.query(
-      `SELECT COALESCE(SUM(CASE WHEN expense_type='fuel' THEN amount_gbp ELSE 0 END),0) AS fuel_expense,
-              COALESCE(SUM(amount_gbp),0) AS total_expense
+      `SELECT COALESCE(SUM(CASE WHEN expense_type='fuel' THEN amount_gbp ELSE 0 END),0) AS fuel_expense
        FROM driver_expenses`
     );
-    const profitLoss = Number(invoices.paid_revenue || 0) - Number(expenses.total_expense || 0);
+    // The same figure as "Profit so far" on Finance (utils/financeMoney.js).
+    const profit = await profitSoFar(db);
+    const profitLoss = profit.profit;
     const [employeeRows] = await db.query(
       `SELECT id, name, email, employee_code, department, job_title, approval_status, access_modules
        FROM users
@@ -3496,10 +3585,10 @@ exports.getOverview = async (req, res) => {
         { label: "Available drivers", value: drivers.available, description: "Ready and compliant.", change: "Assignable", tone: "success" },
         { label: "Available vehicles", value: vehicles.available, description: "Free and road-legal (MOT, tax, insurance, inspection).", change: "Assignable", tone: "success" },
         { label: "Delayed deliveries", value: trips.delayed_count, description: "Open jobs behind plan (same as Jobs page).", change: "Timing watch", tone: trips.delayed_count ? "danger" : "success" },
-        { label: "Today's revenue", value: fmtAmount(invoices.today_revenue), description: "Invoices raised today.", change: "Today", tone: "success" },
+        { label: "Today's revenue", value: fmtAmount(invoices.today_revenue), description: "Invoices raised today, without VAT.", change: "Today", tone: "success" },
         { label: "Pending invoices", value: invoices.pending, description: "Invoices not marked paid.", change: "Collections", tone: invoices.pending ? "warning" : "success" },
         { label: "Fuel expense", value: fmtAmount(expenses.fuel_expense), description: "Driver fuel expense logs.", change: "Cost control", tone: "warning" },
-        { label: "Profit / loss", value: fmtAmount(profitLoss), description: "Paid revenue minus expenses.", change: profitLoss >= 0 ? "Profit" : "Loss", tone: profitLoss >= 0 ? "success" : "danger" }
+        { label: "Profit / loss", value: fmtAmount(profitLoss), description: `${fmtAmount(profit.received)} received without VAT, minus ${fmtAmount(profit.drivers)} driver expenses, ${fmtAmount(profit.repairs)} repairs and ${fmtAmount(profit.suppliers)} supplier bills. Wages are not included.`, change: profitLoss >= 0 ? "Profit" : "Loss", tone: profitLoss >= 0 ? "success" : "danger" }
       ],
       modules: [
         {

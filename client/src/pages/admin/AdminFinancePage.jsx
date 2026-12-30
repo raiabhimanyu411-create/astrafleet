@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   createPayout,
@@ -12,6 +12,7 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
+import { useAuthSession } from "../../utils/authSession";
 import { apiErrorMessage } from "../../utils/apiError";
 import { zeroTone } from "../../utils/zeroTone";
 
@@ -22,8 +23,21 @@ const emptyPayout = {
   amount_gbp: "",
   due_date: "",
   payout_status: "scheduled",
-  notes: ""
+  notes: "",
+  already_recorded: false
 };
+
+const PAGE_ROWS = 20;
+
+function ShowMore({ total, shown, onMore }) {
+  if (total <= shown) return null;
+  return (
+    <div className="finance-more">
+      <span>Showing {shown} of {total}</span>
+      <button className="header-action-button" type="button" onClick={onMore}>Show more</button>
+    </div>
+  );
+}
 
 function matchesDate(itemDate, from, to) {
   if (from && itemDate < from) return false;
@@ -58,6 +72,12 @@ const FINANCE_WORDING = {
 export function AdminFinancePage() {
   const { data, error, loading, refetch } = usePanelData("/api/admin/finance");
   const navigate = useNavigate();
+  const session = useAuthSession();
+  // Payments and holds are changed on the invoice, which needs the Billing page (the server checks the same).
+  const canBill = session?.role !== "employee" || (session.accessModules || []).includes("billing");
+  const formRef = useRef(null);
+  const [invoiceRows, setInvoiceRows] = useState(PAGE_ROWS);
+  const [payoutRows, setPayoutRows] = useState(PAGE_ROWS);
   const [search, setSearch] = useState("");
   const [invoiceStatus, setInvoiceStatus] = useState("");
   const [payoutStatus, setPayoutStatus] = useState("");
@@ -73,7 +93,8 @@ export function AdminFinancePage() {
   const collections = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (data?.collections || []).filter(item => {
-      if (invoiceStatus && item.status !== invoiceStatus) return false;
+      // Without a filter this is what customers still owe: drafts have not gone out, paid ones are settled.
+      if (invoiceStatus ? item.status !== invoiceStatus : ["draft", "paid"].includes(item.status)) return false;
       if (!matchesDate(item.dueDate, dateFrom, dateTo)) return false;
       if (!q) return true;
       return item.reference.toLowerCase().includes(q) || item.counterparty.toLowerCase().includes(q);
@@ -109,9 +130,15 @@ export function AdminFinancePage() {
       amount_gbp: item.amountValue,
       due_date: item.dueDate,
       payout_status: item.status,
-      notes: item.notes || ""
+      notes: item.notes || "",
+      already_recorded: item.alreadyRecorded
     });
     setActionError("");
+    // The form sits below the lists: bring it into view.
+    window.setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      formRef.current?.querySelector("input")?.focus({ preventScroll: true });
+    }, 0);
   }
 
   async function handleInvoiceStatus(id, payment_status) {
@@ -130,7 +157,7 @@ export function AdminFinancePage() {
       await updatePayoutStatus(id, { payout_status: status });
       refetch(false);
     } catch (err) {
-      setActionError(apiErrorMessage(err, "Payout status could not be updated."));
+      setActionError(apiErrorMessage(err, "Payment status could not be updated."));
     }
   }
 
@@ -144,7 +171,7 @@ export function AdminFinancePage() {
       setDeleteTarget(null);
       refetch(false);
     } catch (err) {
-      setActionError(apiErrorMessage(err, "Payout could not be deleted."));
+      setActionError(apiErrorMessage(err, "Payment could not be deleted."));
     } finally {
       setDeleting(false);
     }
@@ -163,7 +190,7 @@ export function AdminFinancePage() {
       resetForm();
       refetch(false);
     } catch (err) {
-      setActionError(apiErrorMessage(err, "Payout could not be saved."));
+      setActionError(apiErrorMessage(err, "Payment could not be saved."));
     } finally {
       setSaving(false);
     }
@@ -171,9 +198,9 @@ export function AdminFinancePage() {
 
   function exportFinance() {
     exportCsv("finance-register.csv", [
-      ["Type", "Reference", "Counterparty", "Amount GBP", "Due date", "Status"],
-      ...collections.map(item => ["Receivable", item.reference, item.counterparty, item.amountValue, item.dueDate, item.status]),
-      ...payouts.map(item => ["Payout", item.reference, item.counterparty, item.amountValue, item.dueDate, item.status])
+      ["Type", "Reference", "Customer or supplier", "Amount GBP", "Still to pay GBP", "Due date", "Status"],
+      ...collections.map(item => ["Money in", item.reference, item.counterparty, item.amountValue, item.balanceValue, item.dueDate, item.status]),
+      ...payouts.map(item => ["Money out", item.reference, item.counterparty, item.amountValue, item.status === "paid" ? 0 : item.amountValue, item.dueDate, item.status])
     ]);
   }
 
@@ -213,7 +240,7 @@ export function AdminFinancePage() {
       <section className="content-card finance-filter-card">
         <input
           className="af-input"
-          placeholder="Search invoice, customer, payout, vendor, or lane..."
+          placeholder="Search invoice, customer, supplier, or lane..."
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
@@ -226,8 +253,8 @@ export function AdminFinancePage() {
           <option value="paid">Paid</option>
           <option value="hold">Hold</option>
         </select>
-        <select aria-label="Payout status" className="af-select" value={payoutStatus} onChange={e => setPayoutStatus(e.target.value)}>
-          <option value="">All payout statuses</option>
+        <select aria-label="Supplier payment status" className="af-select" value={payoutStatus} onChange={e => setPayoutStatus(e.target.value)}>
+          <option value="">All supplier payments</option>
           <option value="scheduled">Scheduled</option>
           <option value="processing">Processing</option>
           <option value="paid">Paid</option>
@@ -242,7 +269,7 @@ export function AdminFinancePage() {
           <div className="section-head">
             <div>
               <span className="card-label">Money in</span>
-              <h2>Customers who still owe us</h2>
+              <h2>{invoiceStatus === "paid" ? "Paid invoices" : invoiceStatus === "draft" ? "Draft invoices, not sent yet" : "Customers who still owe us"}</h2>
             </div>
           </div>
 
@@ -252,30 +279,38 @@ export function AdminFinancePage() {
                 <tr>
                   <th>Invoice</th>
                   <th>Customer</th>
-                  <th>Amount</th>
+                  <th>{["paid", "draft"].includes(invoiceStatus) ? "Amount" : "Still owed"}</th>
                   <th>Due</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {collections.map((item) => (
+                {collections.slice(0, invoiceRows).map((item) => (
                   <tr key={item.reference}>
                     <td>
-                      <button className="finance-table-link" type="button" onClick={() => navigate(`/admin/billing/${item.id}`)}>
-                        {item.reference}
-                      </button>
+                      {canBill ? (
+                        <button className="finance-table-link" type="button" onClick={() => navigate(`/admin/billing/${item.id}`)}>
+                          {item.reference}
+                        </button>
+                      ) : <strong>{item.reference}</strong>}
                     </td>
                     <td>{item.counterparty}</td>
-                    <td><strong>{item.amount}</strong></td>
+                    <td>
+                      <strong>{["paid", "draft"].includes(item.status) ? item.amount : item.balance}</strong>
+                      {!["paid", "draft"].includes(item.status) && item.balanceValue < item.amountValue && <small className="finance-of">of {item.amount}</small>}
+                    </td>
                     <td>{item.due}</td>
                     <td><StatusPill tone={item.tone}>{item.status}</StatusPill></td>
                     <td>
                       <div className="finance-table-actions">
-                        {item.status !== "paid" && (
+                        {canBill && !["paid", "draft"].includes(item.status) && (
                           <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/${item.id}`)}>Record payment</button>
                         )}
-                        {item.status !== "hold" && (
+                        {canBill && item.status === "hold" && (
+                          <button className="header-action-button" type="button" onClick={() => handleInvoiceStatus(item.id, "release")}>Release hold</button>
+                        )}
+                        {canBill && !["hold", "paid", "draft"].includes(item.status) && (
                           <button className="header-action-button" type="button" onClick={() => handleInvoiceStatus(item.id, "hold")}>Hold</button>
                         )}
                       </div>
@@ -284,12 +319,13 @@ export function AdminFinancePage() {
                 ))}
                 {!loading && collections.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="finance-empty">{search || invoiceStatus || dateFrom || dateTo ? "No receivables match your filters." : "No open receivables. Customer collections are clear."}</td>
+                    <td colSpan={6} className="finance-empty">{search || invoiceStatus || dateFrom || dateTo ? "No invoices match your filters." : "No customer owes us anything right now."}</td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
+          <ShowMore total={collections.length} shown={invoiceRows} onMore={() => setInvoiceRows(count => count + 100)} />
         </article>
 
         <article className="content-card">
@@ -304,8 +340,8 @@ export function AdminFinancePage() {
             <table className="finance-table">
               <thead>
                 <tr>
-                  <th>Payout</th>
-                  <th>Vendor / lane</th>
+                  <th>Reference</th>
+                  <th>Supplier / lane</th>
                   <th>Amount</th>
                   <th>Due</th>
                   <th>Status</th>
@@ -313,7 +349,7 @@ export function AdminFinancePage() {
                 </tr>
               </thead>
               <tbody>
-                {payouts.map((item) => (
+                {payouts.slice(0, payoutRows).map((item) => (
                   <tr key={item.reference}>
                     <td>
                       <button className="finance-table-link" type="button" onClick={() => startEdit(item)}>
@@ -332,18 +368,22 @@ export function AdminFinancePage() {
                         {item.status !== "paid" && (
                           <button className="header-action-button" type="button" onClick={() => handlePayoutStatus(item.id, "paid")}>Mark paid</button>
                         )}
+                        {item.status === "paid" && (
+                          <button className="header-action-button" type="button" onClick={() => handlePayoutStatus(item.id, "scheduled")}>Undo paid</button>
+                        )}
                       </div>
                     </td>
                   </tr>
                 ))}
                 {!loading && payouts.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="finance-empty">{search || payoutStatus || dateFrom || dateTo ? "No payouts match your filters." : "No vendor payouts yet. Add a settlement to start the queue."}</td>
+                    <td colSpan={6} className="finance-empty">{search || payoutStatus || dateFrom || dateTo ? "No supplier payments match your filters." : "No supplier payments yet. Add one below."}</td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
+          <ShowMore total={payouts.length} shown={payoutRows} onMore={() => setPayoutRows(count => count + 100)} />
         </article>
       </section>
 
@@ -351,21 +391,21 @@ export function AdminFinancePage() {
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Payout control</span>
-              <h2>{editingId ? "Edit vendor payout" : "Add vendor payout"}</h2>
+              <span className="card-label">Money out</span>
+              <h2>{editingId ? "Edit supplier payment" : "Add supplier payment"}</h2>
             </div>
-            {editingId && <button className="header-action-button" type="button" onClick={resetForm}>New payout</button>}
+            {editingId && <button className="header-action-button" type="button" onClick={resetForm}>New payment</button>}
           </div>
 
-          <form className="af-form" onSubmit={handleSubmit}>
+          <form className="af-form" ref={formRef} onSubmit={handleSubmit}>
             <div className="af-grid-2">
               <label className="af-field">
                 <span className="af-label">Reference</span>
                 <input className="af-input" value={form.payout_reference} onChange={e => setForm(prev => ({ ...prev, payout_reference: e.target.value.toUpperCase() }))} placeholder="e.g. PAY-240" required />
               </label>
               <label className="af-field">
-                <span className="af-label">Vendor</span>
-                <input className="af-input" value={form.vendor_name} onChange={e => setForm(prev => ({ ...prev, vendor_name: e.target.value }))} placeholder="Vendor or supplier name" required />
+                <span className="af-label">Supplier</span>
+                <input className="af-input" value={form.vendor_name} onChange={e => setForm(prev => ({ ...prev, vendor_name: e.target.value }))} placeholder="e.g. Shell or the garage name" required />
               </label>
               <label className="af-field">
                 <span className="af-label">Lane code</span>
@@ -373,7 +413,7 @@ export function AdminFinancePage() {
               </label>
               <label className="af-field">
                 <span className="af-label">Amount (£)</span>
-                <input className="af-input" type="number" min="0" step="0.01" value={form.amount_gbp} onChange={e => setForm(prev => ({ ...prev, amount_gbp: e.target.value }))} required />
+                <input className="af-input" type="number" min="0.01" step="0.01" value={form.amount_gbp} onChange={e => setForm(prev => ({ ...prev, amount_gbp: e.target.value }))} required />
               </label>
               <label className="af-field">
                 <span className="af-label">Due date</span>
@@ -391,7 +431,11 @@ export function AdminFinancePage() {
             </div>
             <label className="af-field">
               <span className="af-label">Notes</span>
-              <textarea className="af-input" style={{ minHeight: 76, resize: "vertical" }} value={form.notes} onChange={e => setForm(prev => ({ ...prev, notes: e.target.value }))} placeholder="Settlement notes, approval detail, exception reason..." />
+              <textarea className="af-input" style={{ minHeight: 76, resize: "vertical" }} value={form.notes} onChange={e => setForm(prev => ({ ...prev, notes: e.target.value }))} placeholder="Anything the team should know about this payment" />
+            </label>
+            <label className="finance-check">
+              <input type="checkbox" checked={form.already_recorded} onChange={e => setForm(prev => ({ ...prev, already_recorded: e.target.checked }))} />
+              <span>This cost is already in Maintenance or a driver's expenses. Do not count it twice in profit.</span>
             </label>
             <div className="af-actions">
               {editingId && (
@@ -400,7 +444,7 @@ export function AdminFinancePage() {
                 </button>
               )}
               <button className="af-submit-btn" type="submit" disabled={saving}>
-                {saving ? "Saving..." : editingId ? "Update payout" : "Create payout"}
+                {saving ? "Saving..." : editingId ? "Save changes" : "Add payment"}
               </button>
             </div>
           </form>
@@ -409,32 +453,26 @@ export function AdminFinancePage() {
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Cash flow view</span>
-              <h2>Finance notes and actions</h2>
+              <span className="card-label">Profit so far</span>
+              <h2>Money in minus costs, without VAT</h2>
             </div>
-            <StatusPill tone="success">Updated today</StatusPill>
           </div>
-
-          <div className="alert-stack">
-            {(data?.cashNotes || []).map((note) => (
-              <div className="alert-card" key={note.title}>
-                <div className={`alert-bar ${note.tone}`} />
-                <div>
-                  <strong>{note.title}</strong>
-                  <p>{note.description}</p>
-                </div>
-              </div>
-            ))}
-            {!loading && (data?.cashNotes || []).length === 0 && (
-              <p className="finance-empty">No finance actions right now. Alerts from the control room will appear here.</p>
-            )}
-          </div>
+          {data?.profit && (
+            <dl className="finance-profit">
+              <div><dt>Received from customers</dt><dd>{data.profit.received}</dd></div>
+              <div><dt>Driver expenses</dt><dd>− {data.profit.drivers}</dd></div>
+              <div><dt>Repairs and servicing</dt><dd>− {data.profit.repairs}</dd></div>
+              <div><dt>Other supplier bills paid</dt><dd>− {data.profit.suppliers}</dd></div>
+              <div className="total"><dt>{data.profit.loss ? "Loss" : "Profit"}</dt><dd className={data.profit.loss ? "loss" : ""}>{data.profit.total}</dd></div>
+            </dl>
+          )}
+          <p className="finance-note">Driver and staff wages are not included. The same figure is on Overview.</p>
         </article>
       </section>
       <DeleteReasonModal
         open={Boolean(deleteTarget)}
-        title="Delete payout"
-        recordLabel={deleteTarget ? `${deleteTarget.reference} · ${deleteTarget.vendorName || "Vendor"}` : ""}
+        title="Delete supplier payment"
+        recordLabel={deleteTarget ? `${deleteTarget.reference} · ${deleteTarget.vendorName || "Supplier"}` : ""}
         loading={deleting}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={confirmDeletePayout}
