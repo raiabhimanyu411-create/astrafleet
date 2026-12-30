@@ -31,7 +31,7 @@ const inRow = async id => (await finance()).collections.find(item => item.id ===
 const outRow = async id => (await finance()).payouts.find(item => item.id === id);
 const invoice = async (extra = {}) => ok(await office("POST", "/admin/billing", {
   client_name: "Acme Ltd", net_amount_gbp: 100, vat_treatment: "standard", vat_rate: 20, issued_at: at(-40), due_date: at(10), payment_status: "sent", supply_date: at(-41),
-  customer_address: "1 Road", supplier_name: "AstraFleet", supplier_address: "2 Road", service_description: "Haulage", supplier_vat_number: "GB123456789", ...extra
+  customer_address: "1 Road", supplier_name: "AstraFleet", supplier_address: "2 Road", service_description: "Haulage", supplier_vat_number: "GB123456789", confirmed: true, ...extra
 }), 201).id;
 const detail = async id => ok(await office("GET", `/admin/billing/${id}`));
 let refs = 0;
@@ -51,16 +51,14 @@ test("both lists are complete, and a row shows what is still owed", async () => 
   same([row.amount, row.balance], ["£120.00", "£70.00"]);
 });
 
-test("the total of a paid invoice cannot hide money", async () => {
+test("the total of a sent or paid invoice is locked, other edits keep it paid", async () => {
   const id = await invoice();
+  same((await edit(id, { net_amount_gbp: 500 })).status, 409, "sent");
   ok(await pay(id, 120), 201);
   same((await inRow(id)).status, "paid");
-  same((await edit(id, { net_amount_gbp: 10 })).status, 400, "below what was received");
+  same((await edit(id, { net_amount_gbp: 10 })).status, 409, "paid");
   for (const status of ["draft", "sent", "hold"]) same((await mark(id, status)).status, 409, status);
-  same(ok(await edit(id, { notes: "Checked" })).status, "paid", "other edits keep it paid");
-  assert.match(ok(await edit(id, { net_amount_gbp: 500 })).message, /£480\.00 is still owed/);
-  same([(await inRow(id)).status, (await inRow(id)).balance], ["pending", "£480.00"]);
-  same(ok(await edit(id, { net_amount_gbp: 100 })).status, "paid", "back to the paid total");
+  same(ok(await edit(id, { notes: "Checked" })).status, "paid");
 });
 
 test("an invoice marked paid before payments were recorded stays paid when it is edited", async () => {

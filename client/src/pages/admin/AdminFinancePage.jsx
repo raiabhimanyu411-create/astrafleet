@@ -12,6 +12,9 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
+import { DebtorsTable } from "./finance/Debtors";
+import { VatCard } from "./finance/VatCard";
+import { exportCsv } from "../../utils/csv";
 import { useAuthSession } from "../../utils/authSession";
 import { apiErrorMessage } from "../../utils/apiError";
 import { zeroTone } from "../../utils/zeroTone";
@@ -45,25 +48,13 @@ function matchesDate(itemDate, from, to) {
   return true;
 }
 
-function exportCsv(name, rows) {
-  const csv = rows
-    .map(row => row.map(value => `"${String(value ?? "").replaceAll('"', '""')}"`).join(","))
-    .join("\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 // Plain words for the cards the server sends (the server labels stay as they are).
 const FINANCE_WORDING = {
   "Total invoices": ["Invoices", "All invoices, drafts included"],
   Overdue: ["Overdue invoices", "Past the due date, not paid"],
-  "Pending collection": ["Waiting for payment", "Pending or sent, not overdue yet"],
+  "Pending collection": ["Waiting for payment", "Sent, not overdue yet"],
   Settled: ["Paid invoices", "Fully paid"],
-  "Receivable open": ["Customers owe us", "Sent invoices minus payments received"],
+  "Receivable open": ["Customers owe us", "Sent invoices minus payments and credit notes"],
   "Payable open": ["We owe suppliers", "Supplier payments not yet made"],
   "Net cash position": ["Difference", "What we are owed minus what we owe"],
   "Overdue exposure": ["Overdue amount", "Still owed on overdue invoices"]
@@ -78,6 +69,7 @@ export function AdminFinancePage() {
   const formRef = useRef(null);
   const [invoiceRows, setInvoiceRows] = useState(PAGE_ROWS);
   const [payoutRows, setPayoutRows] = useState(PAGE_ROWS);
+  const [byCustomer, setByCustomer] = useState(true);
   const [search, setSearch] = useState("");
   const [invoiceStatus, setInvoiceStatus] = useState("");
   const [payoutStatus, setPayoutStatus] = useState("");
@@ -94,7 +86,7 @@ export function AdminFinancePage() {
     const q = search.trim().toLowerCase();
     return (data?.collections || []).filter(item => {
       // Without a filter this is what customers still owe: drafts have not gone out, paid ones are settled.
-      if (invoiceStatus ? item.status !== invoiceStatus : ["draft", "paid"].includes(item.status)) return false;
+      if (invoiceStatus === "sent" ? !["sent", "pending"].includes(item.status) : invoiceStatus ? item.status !== invoiceStatus : ["draft", "paid"].includes(item.status)) return false;
       if (!matchesDate(item.dueDate, dateFrom, dateTo)) return false;
       if (!q) return true;
       return item.reference.toLowerCase().includes(q) || item.counterparty.toLowerCase().includes(q);
@@ -115,6 +107,8 @@ export function AdminFinancePage() {
     });
   }, [data, dateFrom, dateTo, payoutStatus, search]);
 
+  // A status or date is about single invoices, so it shows the invoice list.
+  const showCustomers = byCustomer && !invoiceStatus && !dateFrom && !dateTo;
   function resetForm() {
     setForm(emptyPayout);
     setEditingId(null);
@@ -199,7 +193,7 @@ export function AdminFinancePage() {
   function exportFinance() {
     exportCsv("finance-register.csv", [
       ["Type", "Reference", "Customer or supplier", "Amount GBP", "Still to pay GBP", "Due date", "Status"],
-      ...collections.map(item => ["Money in", item.reference, item.counterparty, item.amountValue, item.balanceValue, item.dueDate, item.status]),
+      ...collections.map(item => ["Money in", item.reference, item.counterparty, item.amountValue, item.balanceValue, item.dueDate, item.statusLabel]),
       ...payouts.map(item => ["Money out", item.reference, item.counterparty, item.amountValue, item.status === "paid" ? 0 : item.amountValue, item.dueDate, item.status])
     ]);
   }
@@ -248,10 +242,9 @@ export function AdminFinancePage() {
           <option value="">All invoice statuses</option>
           <option value="draft">Draft</option>
           <option value="sent">Sent</option>
-          <option value="pending">Pending</option>
           <option value="overdue">Overdue</option>
           <option value="paid">Paid</option>
-          <option value="hold">Hold</option>
+          <option value="hold">On hold</option>
         </select>
         <select aria-label="Supplier payment status" className="af-select" value={payoutStatus} onChange={e => setPayoutStatus(e.target.value)}>
           <option value="">All supplier payments</option>
@@ -260,8 +253,8 @@ export function AdminFinancePage() {
           <option value="paid">Paid</option>
           <option value="hold">Hold</option>
         </select>
-        <input aria-label="From date" className="af-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
-        <input aria-label="To date" className="af-input" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} />
+        <label className="filter-date"><span>Due from</span><input className="af-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} /></label>
+        <label className="filter-date"><span>To</span><input className="af-input" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} /></label>
       </section>
 
       <section className="content-grid finance-stack">
@@ -269,11 +262,17 @@ export function AdminFinancePage() {
           <div className="section-head">
             <div>
               <span className="card-label">Money in</span>
-              <h2>{invoiceStatus === "paid" ? "Paid invoices" : invoiceStatus === "draft" ? "Draft invoices, not sent yet" : "Customers who still owe us"}</h2>
+              <h2>{invoiceStatus === "paid" ? "Paid invoices" : invoiceStatus === "draft" ? "Draft invoices, not sent yet" : "Who owes us"}</h2>
             </div>
+            {!invoiceStatus && !dateFrom && !dateTo && (
+              <div className="finance-switch" role="group" aria-label="Show">
+                <button type="button" aria-pressed={showCustomers} onClick={() => setByCustomer(true)}>By customer</button>
+                <button type="button" aria-pressed={!showCustomers} onClick={() => setByCustomer(false)}>By invoice</button>
+              </div>
+            )}
           </div>
 
-          <div className="finance-table-shell">
+          {showCustomers ? <DebtorsTable debtors={data?.debtors || []} search={search} onOpenInvoices={item => { setSearch(item.client); setByCustomer(false); }} /> : <><div className="finance-table-shell">
             <table className="finance-table">
               <thead>
                 <tr>
@@ -301,7 +300,7 @@ export function AdminFinancePage() {
                       {!["paid", "draft"].includes(item.status) && item.balanceValue < item.amountValue && <small className="finance-of">of {item.amount}</small>}
                     </td>
                     <td>{item.due}</td>
-                    <td><StatusPill tone={item.tone}>{item.status}</StatusPill></td>
+                    <td><StatusPill tone={item.tone}>{item.statusLabel}</StatusPill></td>
                     <td>
                       <div className="finance-table-actions">
                         {canBill && !["paid", "draft"].includes(item.status) && (
@@ -325,7 +324,7 @@ export function AdminFinancePage() {
               </tbody>
             </table>
           </div>
-          <ShowMore total={collections.length} shown={invoiceRows} onMore={() => setInvoiceRows(count => count + 100)} />
+          <ShowMore total={collections.length} shown={invoiceRows} onMore={() => setInvoiceRows(count => count + 100)} /></>}
         </article>
 
         <article className="content-card">
@@ -450,6 +449,7 @@ export function AdminFinancePage() {
           </form>
         </article>
 
+        <div className="finance-side">
         <article className="content-card">
           <div className="section-head">
             <div>
@@ -468,6 +468,8 @@ export function AdminFinancePage() {
           )}
           <p className="finance-note">Driver and staff wages are not included. The same figure is on Overview.</p>
         </article>
+        <VatCard />
+        </div>
       </section>
       <DeleteReasonModal
         open={Boolean(deleteTarget)}

@@ -6,12 +6,7 @@ const show = value => `£${pounds(value).toLocaleString("en-GB", { minimumFracti
 const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || "")) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`));
 const yearsFrom = (key, years) => `${String(Number(key.slice(0, 4)) + years).padStart(4, "0")}${key.slice(4, 10)}`;
 
-async function receivedOn(conn, invoiceId) {
-  const [[row]] = await conn.query("SELECT COALESCE(SUM(amount_gbp), 0) AS total FROM invoice_payments WHERE invoice_id=?", [invoiceId]);
-  return pounds(row.total);
-}
-
-// The status an invoice may take given the money already received, as { status } or { error }.
+// The status an invoice may take given the money already received and credited, as { status } or { error }.
 // existing: the saved row; amount: the total after this save.
 function invoiceStatusWithMoney(existing, wanted, amount, received) {
   const settled = received > 0 && received + 0.009 >= amount;
@@ -53,12 +48,13 @@ async function total(conn, sql) {
 // A garage bill can be both on the truck (Maintenance) and a supplier payment: it counts once. It is left out here when
 // the office ticked "already recorded", or when the garage name and the amount are the same.
 async function profitSoFar(conn) {
+  const { MONEY_SQL, ensureInvoiceTables } = require("./invoiceRules");
+  await ensureInvoiceTables();
   const received = await total(conn, `
     SELECT SUM(money * CASE WHEN amount_gbp > 0 THEN COALESCE(net_amount_gbp, amount_gbp) / amount_gbp ELSE 1 END) AS total
     FROM (SELECT i.amount_gbp, i.net_amount_gbp,
-                 CASE WHEN p.paid IS NULL AND i.payment_status='paid' THEN i.amount_gbp ELSE COALESCE(p.paid, 0) END AS money
-          FROM invoices i
-          LEFT JOIN (SELECT invoice_id, SUM(amount_gbp) AS paid FROM invoice_payments GROUP BY invoice_id) p ON p.invoice_id=i.id
+                 CASE WHEN COALESCE(m.has_payment, 0)=0 AND i.payment_status='paid' THEN GREATEST(i.amount_gbp - COALESCE(m.credited, 0), 0) ELSE COALESCE(m.paid, 0) END AS money
+          FROM invoices i LEFT JOIN ${MONEY_SQL} m ON m.invoice_id=i.id
           WHERE i.deleted_at IS NULL) x`);
   const drivers = await total(conn, "SELECT SUM(amount_gbp) AS total FROM driver_expenses");
   const repairs = pounds(await total(conn, "SELECT SUM(cost_gbp) AS total FROM maintenance_records")
@@ -70,4 +66,4 @@ async function profitSoFar(conn) {
   return { received, drivers, repairs, suppliers, profit: pounds(received - drivers - repairs - suppliers) };
 }
 
-module.exports = { invoiceStatusWithMoney, isDate, payoutIssue, pounds, profitSoFar, receivedOn, show, yearsFrom };
+module.exports = { invoiceStatusWithMoney, isDate, payoutIssue, pounds, profitSoFar, show, yearsFrom };

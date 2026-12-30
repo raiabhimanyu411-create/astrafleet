@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const adminController = require("../controllers/adminController");
+const invoiceActions = require("../controllers/invoiceActionsController");
 const { requireAdmin, requireModuleAccess } = require("../middleware/accessControl");
 const { serialise } = require("../middleware/serialise");
 // Check-then-write requests run one at a time: bookings cannot double-book, invoices and payments
@@ -17,7 +18,7 @@ router.patch("/notifications/:id/priority", requireAdmin, adminController.setNot
 router.delete("/notifications/:id", requireAdmin, adminController.deleteNotification);
 router.get("/overview", requireAdmin, adminController.getOverview);
 router.get("/activity", requireAdmin, adminController.getActivityReport);
-router.post("/activity/:id/restore", requireAdmin, adminController.restoreActivityRecord);
+router.post("/activity/:id/restore", requireAdmin, billing, adminController.restoreActivityRecord);
 router.get("/employees", requireAdmin, adminController.getEmployees);
 router.patch("/employees/:id/access", requireAdmin, adminController.updateEmployeeAccess);
 router.post("/employees/:id/password", requireAdmin, adminController.resetEmployeePassword);
@@ -26,6 +27,8 @@ router.get("/drivers/:id/messages", requireModuleAccess("drivers"), adminControl
 router.post("/drivers/:id/messages", requireModuleAccess("drivers"), adminController.sendDriverChatMessage);
 router.get("/drivers", requireModuleAccess("drivers"), adminController.getDrivers);
 router.get("/finance", requireModuleAccess("finance"), adminController.getFinance);
+router.get("/finance/statement", requireModuleAccess("finance"), invoiceActions.getStatement);
+router.get("/finance/vat", requireModuleAccess("finance"), invoiceActions.getVat);
 router.post("/finance/payouts", requireModuleAccess("finance"), adminController.createPayout);
 router.put("/finance/payouts/:id", requireModuleAccess("finance"), adminController.updatePayout);
 router.patch("/finance/payouts/:id/status", requireModuleAccess("finance"), adminController.updatePayoutStatus);
@@ -34,11 +37,14 @@ router.get("/billing", requireModuleAccess("billing"), adminController.getBillin
 router.get("/billing/form-data", requireModuleAccess("billing"), adminController.getBillingFormData);
 router.get("/billing/:id", requireModuleAccess("billing"), adminController.getInvoiceById);
 router.post("/billing", requireModuleAccess("billing"), billing, adminController.createInvoice);
+router.post("/billing/from-jobs", requireModuleAccess("billing"), billing, invoiceActions.createFromJobs);
+router.post("/billing/:id/credits", requireModuleAccess("billing"), billing, invoiceActions.addCredit);
+router.delete("/billing/:id/credits/:creditId", requireModuleAccess("billing"), billing, invoiceActions.removeCredit);
 router.put("/billing/:id", requireModuleAccess("billing"), billing, adminController.updateInvoice);
 router.patch("/billing/:id/status", requireModuleAccess("billing"), billing, adminController.updateInvoiceStatus);
 router.post("/billing/:id/payments", requireModuleAccess("billing"), billing, adminController.recordInvoicePayment);
 router.delete("/billing/:id/payments/:paymentId", requireModuleAccess("billing"), billing, adminController.removeInvoicePayment);
-router.delete("/billing/:id", requireModuleAccess("billing"), adminController.deleteInvoice);
+router.delete("/billing/:id", requireModuleAccess("billing"), billing, adminController.deleteInvoice);
 router.get("/tracking", requireModuleAccess("tracking"), adminController.getTracking);
 router.get("/tracking/vehicles/:id", requireModuleAccess("tracking"), adminController.getTrackingVehicleById);
 router.get("/tracking/vehicles/:id/route", requireModuleAccess("tracking"), adminController.getTrackingVehicleRoute);

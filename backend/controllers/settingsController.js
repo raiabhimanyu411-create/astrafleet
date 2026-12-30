@@ -15,6 +15,8 @@ const SETTINGS = [
     help: "Used by \"Come back to our yard\" on a job. End it with the postcode. Empty = the job's collection address." },
   { key: "company_vat_number", group: "company", type: "text", format: "vat", label: "VAT number", default: "", maxLength: 20,
     help: "Required on invoices that charge VAT, e.g. GB123456789." },
+  { key: "company_contact", group: "company", type: "text", label: "Phone or email for invoices", default: "", maxLength: 120,
+    help: "Printed on invoices and statements, so customers can ask a question." },
   { key: "company_bank_details", group: "company", type: "text", multiline: true, label: "Bank details for payment", default: "", maxLength: 250,
     help: "Account name, sort code and account number. Printed on invoices so customers know where to pay." },
   // ── Job costing ──
@@ -278,5 +280,6 @@ exports.updateSettings = async (req, res) => {
 
 exports.getSettingsMap = getSettingsMap;
 exports.settingNumber = settingNumber;
+exports.settingText = settingText;
 exports.maintenanceIntervals = maintenanceIntervals;
 exports.SETTINGS = SETTINGS;

@@ -48,6 +48,8 @@ async function bookingBlock(conn, customerIds, already = []) {
 // What every account was billed and still owes, with its jobs. An invoice belongs to the client named on it: on a job
 // with goods of several clients each has their own. Deleted invoices do not count; drafts are not owed yet.
 async function customerLedgers(conn = db) {
+  const { MONEY_SQL, ensureInvoiceTables, invoiceStatusLabel } = require("./invoiceRules");
+  await ensureInvoiceTables();
   await ensureJobGoodsSchema();
   await ensureFormerNames();
   const [customers] = await conn.query("SELECT id, company_name, former_names FROM customers");
@@ -56,8 +58,8 @@ async function customerLedgers(conn = db) {
   const [invoices] = await conn.query(
     `SELECT i.id, i.invoice_no, i.trip_id, i.client_name, i.amount_gbp, i.issued_at, i.due_date, i.payment_status, i.pod_verified, i.created_at,
             i.due_date < CURDATE() AS past_due, t.customer_id AS trip_customer_id, t.client_name AS trip_client,
-            COALESCE((SELECT SUM(p.amount_gbp) FROM invoice_payments p WHERE p.invoice_id = i.id), 0) AS paid
-     FROM invoices i LEFT JOIN trips t ON t.id = i.trip_id
+            COALESCE(m.paid, 0) AS paid, COALESCE(m.credited, 0) AS credited
+     FROM invoices i LEFT JOIN trips t ON t.id = i.trip_id LEFT JOIN ${MONEY_SQL} m ON m.invoice_id = i.id
      WHERE i.deleted_at IS NULL ORDER BY i.created_at DESC, i.id DESC`
   );
   const byName = new Map();
@@ -84,13 +86,14 @@ async function customerLedgers(conn = db) {
     const ledger = ledgers.get(Number(owner));
     if (!ledger) continue;
     const amount = Number(invoice.amount_gbp || 0);
-    const owed = ["paid", "draft"].includes(invoice.payment_status) ? 0 : Math.max(0, Math.round((amount - Number(invoice.paid)) * 100) / 100);
+    const owed = ["paid", "draft"].includes(invoice.payment_status) ? 0 : Math.max(0, Math.round((amount - Number(invoice.paid) - Number(invoice.credited)) * 100) / 100);
     const late = owed > 0 && (invoice.payment_status === "overdue" || (Number(invoice.past_due) && ["sent", "pending"].includes(invoice.payment_status)));
-    ledger.invoices.push({ ...invoice, owed, status: late ? "overdue" : invoice.payment_status });
-    if (invoice.payment_status !== "draft") ledger.billed += amount;
+    ledger.invoices.push({ ...invoice, owed, status: late ? "overdue" : invoice.payment_status, statusLabel: invoiceStatusLabel(late ? "overdue" : invoice.payment_status, { ...invoice, paid: Number(invoice.paid), credited: Number(invoice.credited), amount }) });
+    if (invoice.payment_status !== "draft") ledger.billed += amount - Number(invoice.credited);
     ledger.outstanding += owed;
     if (late) ledger.overdue += owed;
   }
+  for (const ledger of ledgers.values()) for (const key of ["billed", "outstanding", "overdue"]) ledger[key] = Math.round(ledger[key] * 100) / 100;
   return ledgers;
 }
 

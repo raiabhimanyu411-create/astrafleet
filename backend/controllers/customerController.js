@@ -384,6 +384,7 @@ exports.getCustomerById = async (req, res) => {
         owed: i.owed > 0 && i.owed < Number(i.amount_gbp) ? fmtAmount(i.owed) : "",
         due: fmtDate(i.due_date),
         status: i.status,
+        statusLabel: i.statusLabel,
         tone: payTone[i.status] || "neutral",
         podVerified: !!i.pod_verified
       }))

@@ -168,7 +168,7 @@ export function CustomerDetailPage() {
                         <span>{inv.amount}</span>
                         <p>{inv.owed ? `${inv.owed} still to pay · ` : ""}Due: {inv.due}</p>
                       </div>
-                      <StatusPill tone={inv.tone}>{statusLabel(inv.status)}</StatusPill>
+                      <StatusPill tone={inv.tone}>{inv.statusLabel || statusLabel(inv.status)}</StatusPill>
                     </div>
                   ))}
                 </div>

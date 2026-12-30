@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { deleteInvoice, getInvoiceById, recordInvoicePayment, removeInvoicePayment, updateInvoiceStatus } from "../../../api/adminApi";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { deleteInvoice, getInvoiceById, recordInvoicePayment, removeInvoiceCredit, removeInvoicePayment, updateInvoiceStatus } from "../../../api/adminApi";
 import { DeleteReasonModal } from "../../../components/DeleteReasonModal";
 import { StatusPill } from "../../../components/StatusPill";
+import { usePrint } from "../../../components/PrintSheet";
+import { CreditNoteModal, MarkSentModal } from "./BillingModals";
+import { CreditDoc, InvoiceDoc } from "./InvoiceDocs";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { ukNow } from "../../../utils/ukJobTime";
 import { apiErrorMessage } from "../../../utils/apiError";
@@ -25,6 +28,11 @@ export function InvoiceDetailPage() {
   const [actionError, setActionError] = useState("");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const [modal, setModal] = useState("");
+  const [message, setMessage] = useState("");
+  const [creditToRemove, setCreditToRemove] = useState(null);
+  const { sheet, print } = usePrint(invoice ? `${invoice.invoiceNo} ${invoice.clientName}` : "", invoice ? <InvoiceDoc invoice={invoice} /> : null);
   const [paymentToRemove, setPaymentToRemove] = useState(null);
   const [recordingPayment, setRecordingPayment] = useState(false);
   const [payment, setPayment] = useState({
@@ -36,7 +44,6 @@ export function InvoiceDetailPage() {
   });
 
   function load() {
-    setLoading(true);
     getInvoiceById(id)
       .then(r => setInvoice(r.data))
       .catch(() => setError("Invoice details could not be loaded."))
@@ -44,8 +51,37 @@ export function InvoiceDetailPage() {
   }
 
   useEffect(() => {
+    setLoading(true);
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  // "Credit note" on the Billing list opens this page with ?credit=1.
+  useEffect(() => {
+    if (!invoice || !params.get("credit")) return;
+    if (invoice.locked && invoice.balanceValue > 0) setModal("credit");
+    setParams({}, { replace: true });
+  }, [invoice, params, setParams]);
+
+  function finish(text) {
+    setModal("");
+    setMessage(text);
+    load();
+  }
+
+  async function handleRemoveCredit(payload) {
+    setActionError("");
+    setDeleting(true);
+    try {
+      const { data } = await removeInvoiceCredit(id, creditToRemove.id, payload);
+      finish(data.message);
+    } catch (err) {
+      setActionError(apiErrorMessage(err, "The credit note could not be removed."));
+    } finally {
+      setCreditToRemove(null);
+      setDeleting(false);
+    }
+  }
 
   async function handleStatus(payment_status) {
     setActionError("");
@@ -123,10 +159,11 @@ export function InvoiceDetailPage() {
           </button>
           {invoice && (
             <div className="af-head-actions">
-              <button className="header-action-button" type="button" onClick={() => window.print()}>Print / save PDF</button>
-              <button className="header-action-button" type="button" onClick={() => navigate("/admin/billing/new")}>+ Create invoice</button>
-              <button className="af-submit-btn" type="button" onClick={() => navigate(`/admin/billing/${id}/edit`)}>Edit invoice</button>
-              <button className="header-action-button danger" type="button" onClick={() => setShowDeleteModal(true)}>Delete invoice</button>
+              {!invoice.locked && <button className="header-action-button danger" type="button" onClick={() => setShowDeleteModal(true)}>Delete draft</button>}
+              {invoice.locked && invoice.balanceValue > 0 && <button className="header-action-button" type="button" onClick={() => setModal("credit")}>Credit note</button>}
+              <button className="header-action-button" type="button" onClick={() => navigate(`/admin/billing/${id}/edit`)}>{invoice.locked ? "Edit PO, due date, notes" : "Edit invoice"}</button>
+              <button className={invoice.paymentStatus === "draft" ? "header-action-button" : "af-submit-btn"} type="button" onClick={() => print()}>Print / save PDF</button>
+              {invoice.paymentStatus === "draft" && <button className="af-submit-btn" type="button" onClick={() => setModal("sent")}>Mark as sent</button>}
             </div>
           )}
         </div>
@@ -154,10 +191,10 @@ export function InvoiceDetailPage() {
                   <h2 style={{ margin: "4px 0 0", fontSize: "1.35rem" }}>{invoice.invoiceNo}</h2>
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                  <StatusPill tone={invoice.tone}>{invoice.paymentStatus}</StatusPill>
-                  <StatusPill tone={invoice.podVerified ? "success" : "warning"}>
+                  <StatusPill tone={invoice.tone}>{invoice.statusLabel}</StatusPill>
+                  {invoice.tripId && <StatusPill tone={invoice.podVerified ? "success" : "warning"}>
                     {invoice.podVerified ? "POD Verified" : "POD Pending"}
-                  </StatusPill>
+                  </StatusPill>}
                 </div>
               </div>
 
@@ -167,17 +204,16 @@ export function InvoiceDetailPage() {
                     Release hold
                   </button>
                 )}
-                {(["hold", "paid"].includes(invoice.paymentStatus) ? [] : ["draft", "sent", "pending", "overdue", "hold"]).filter(status => status !== "draft" || !invoice.payments?.length).map(status => (
-                  invoice.paymentStatus !== status && (
-                    <button key={status} className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleStatus(status)}>
-                      Set {status}
-                    </button>
-                  )
-                ))}
-                <button className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={handlePodToggle}>
+                {!["hold", "paid"].includes(invoice.paymentStatus) && (
+                  <button className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={() => handleStatus("hold")}>
+                    Place on hold
+                  </button>
+                )}
+                {invoice.tripId && <button className="header-action-button" style={{ height: 30, padding: "0 10px", fontSize: "var(--fs-12)" }} type="button" onClick={handlePodToggle}>
                   {invoice.podVerified ? "Mark POD pending" : "Verify POD"}
-                </button>
+                </button>}
               </div>
+              {message && <p className="billing-done" role="status">{message}</p>}
 
               {actionError && (
                 <div className="state-card error" style={{ marginTop: 12 }}>
@@ -201,7 +237,8 @@ export function InvoiceDetailPage() {
                   <DetailBlock label="Net" value={invoice.netAmountFormatted} />
                   <DetailBlock label={invoice.vatLabel || `VAT (${invoice.vatRate}%)`} value={invoice.vatAmountFormatted} />
                   <DetailBlock label="Paid" value={invoice.paidAmountFormatted} />
-                  <DetailBlock label="Balance" value={invoice.balanceFormatted} />
+                  {invoice.creditedValue > 0 && <DetailBlock label="Credit notes" value={invoice.creditedAmountFormatted} />}
+                  <DetailBlock label="Still owed" value={invoice.balanceFormatted} />
                   <DetailBlock label="Currency" value={invoice.currency} />
                   <DetailBlock label="Issued" value={invoice.issuedAt} />
                   <DetailBlock label="Due" value={invoice.dueDate} />
@@ -216,15 +253,34 @@ export function InvoiceDetailPage() {
               <article className="content-card">
                 <div className="section-head">
                   <div>
-                    <span className="card-label">Trip link</span>
-                    <h2>Dispatch and POD</h2>
+                    <span className="card-label">On this invoice</span>
+                    <h2>{invoice.jobs.length > 1 ? `${invoice.jobs.length} jobs` : "Job and proof of delivery"}</h2>
                   </div>
                 </div>
-                <div className="detail-grid">
-                  <DetailBlock label="Trip code" value={invoice.tripCode} />
-                  <DetailBlock label="POD Status" value={invoice.tripPodStatus} />
-                  <div className="detail-wide"><DetailBlock label="Lane" value={invoice.lane} /></div>
-                </div>
+                {invoice.form.lines.length > 0 ? (
+                  <ul className="invoice-lines">
+                    {invoice.lines.map(line => <li key={line.id}><span>{line.description}{line.date && <small>{line.date}</small>}</span><strong>{line.net}</strong></li>)}
+                  </ul>
+                ) : (
+                  <div className="detail-grid">
+                    <DetailBlock label="Job" value={invoice.tripCode} />
+                    <DetailBlock label="POD Status" value={invoice.tripPodStatus} />
+                    <div className="detail-wide"><DetailBlock label="Route" value={invoice.lane} /></div>
+                  </div>
+                )}
+                {invoice.credits.length > 0 && (
+                  <div className="data-rows compact invoice-credits">
+                    {invoice.credits.map(credit => (
+                      <div className="data-row" key={credit.id}>
+                        <div><strong>{credit.number} · {credit.amount}</strong><p>{credit.date} · {credit.reason}</p></div>
+                        <div className="finance-table-actions">
+                          <button className="header-action-button" type="button" onClick={() => print(`${credit.number} ${invoice.clientName}`, <CreditDoc invoice={invoice} credit={credit} />)}>Print</button>
+                          <button className="header-action-button" type="button" onClick={() => setCreditToRemove(credit)}>Remove</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </article>
             </div>
 
@@ -256,7 +312,7 @@ export function InvoiceDetailPage() {
                   ))}
                   {(invoice.payments || []).length === 0 && <p className="finance-empty">No payments recorded.</p>}
                 </div>
-                {invoice.paymentStatus === "draft" && <p className="finance-empty">Send this invoice first, then record its payment here.</p>}
+                {invoice.paymentStatus === "draft" && <p className="finance-empty">Mark this invoice as sent first, then record its payment here.</p>}
                 {!["paid", "draft"].includes(invoice.paymentStatus) && (
                   <form className="af-form" onSubmit={handlePayment} style={{ marginTop: 12 }}>
                     <div className="af-cols af-cols-2 tight">
@@ -295,11 +351,23 @@ export function InvoiceDetailPage() {
       </div>
       <DeleteReasonModal
         open={showDeleteModal}
-        title="Delete invoice"
+        title="Delete draft invoice"
         recordLabel={invoice ? `${invoice.invoiceNo} · ${invoice.clientName}` : ""}
         loading={deleting}
         onCancel={() => setShowDeleteModal(false)}
         onConfirm={handleDelete}
+      />
+      {modal === "sent" && <MarkSentModal invoice={{ id, number: invoice.invoiceNo, client: invoice.clientName, amount: invoice.amountFormatted }} onCancel={() => setModal("")} onDone={() => finish("Marked as sent. Now save the PDF and send it to the customer.")} />}
+      {modal === "credit" && <CreditNoteModal invoice={{ id, number: invoice.invoiceNo, client: invoice.clientName, balance: invoice.balanceFormatted, balanceValue: invoice.balanceValue }} onCancel={() => setModal("")} onDone={finish} />}
+      {sheet}
+      <DeleteReasonModal
+        open={Boolean(creditToRemove)}
+        title="Remove credit note"
+        confirmLabel="Remove credit note"
+        recordLabel={creditToRemove ? `${creditToRemove.number} · ${creditToRemove.amount} · ${creditToRemove.reason}` : ""}
+        loading={deleting}
+        onCancel={() => setCreditToRemove(null)}
+        onConfirm={handleRemoveCredit}
       />
       <DeleteReasonModal
         open={Boolean(paymentToRemove)}

@@ -131,7 +131,7 @@ test("A, B, C, D on one trip: goods of two clients, loaded and unloaded on the w
   const form = ok(await office("GET", "/admin/billing/form-data"));
   const parts = form.trips.filter(item => item.id === id);
   same(parts.map(item => [item.clientName, Number(item.freightAmountGbp), item.invoiced]), [["Acme Ltd", 550, false], ["Beta Paper", 300, false]]);
-  const invoice = client_name => office("POST", "/admin/billing", { trip_id: id, client_name, net_amount_gbp: 300, vat_treatment: "standard", vat_rate: 20, issued_at: inMins(0).slice(0, 10), due_date: inMins(43200).slice(0, 10), payment_status: "draft" });
+  const invoice = client_name => office("POST", "/admin/billing", { confirmed: true, trip_id: id, client_name, net_amount_gbp: 300, vat_treatment: "standard", vat_rate: 20, issued_at: inMins(0).slice(0, 10), due_date: inMins(43200).slice(0, 10), payment_status: "draft" });
   ok(await invoice("Acme Ltd"));
   no(await invoice("acme  ltd"), 409, /Acme Ltd's part of this job is already billed/);
   no(await invoice("Somebody Else"), 400, /Acme Ltd and Beta Paper/);

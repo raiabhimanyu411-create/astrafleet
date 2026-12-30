@@ -8,6 +8,7 @@
 //   road-legal trucks / drivers utils/dispatchCompliance.js     fleet counts  utils/fleetCounts.js
 // Money (revenue, cost, profit, invoices) is only built for roles allowed to see it.
 const db = require("../db/connection");
+const { BILLED_JOBS_SQL, MONEY_SQL, ensureInvoiceTables } = require("./invoiceRules");
 const { assetBlockers } = require("./dispatchCompliance");
 const { fleetCounts, HOLDS_TODAY_SQL } = require("./fleetCounts");
 const { ukDateKey } = require("./maintenanceDates");
@@ -97,12 +98,14 @@ async function unreadDriverMessages() {
 }
 
 async function invoiceSnapshot(today) {
+  await ensureInvoiceTables();
   const [rows] = await db.query(
     `SELECT i.id, i.invoice_no, i.trip_id, i.client_name, i.payment_status, i.due_date, i.issued_at,
             COALESCE(i.amount_gbp, 0) AS total,
-            COALESCE((SELECT SUM(p.amount_gbp) FROM invoice_payments p WHERE p.invoice_id = i.id), 0) AS paid
-     FROM invoices i WHERE i.deleted_at IS NULL`
+            COALESCE(m.settled, 0) AS paid
+     FROM invoices i LEFT JOIN ${MONEY_SQL} m ON m.invoice_id = i.id WHERE i.deleted_at IS NULL`
   );
+  const [billed] = await db.query(`SELECT DISTINCT b.trip_id FROM ${BILLED_JOBS_SQL} b`);
   const open = rows
     .filter((row) => !["paid", "draft"].includes(row.payment_status))
     .map((row) => ({ ...row, balance: money(Number(row.total) - Number(row.paid)), due: dateOf(row.due_date) }))
@@ -113,7 +116,7 @@ async function invoiceSnapshot(today) {
     "SELECT COALESCE(SUM(amount_gbp), 0) AS total FROM invoice_payments WHERE payment_date >= ? AND payment_date <= ?",
     [monthStart, today]
   );
-  return { rows, open, overdue, invoicedTripIds: new Set(rows.filter((row) => row.trip_id).map((row) => Number(row.trip_id))), paidThisMonth: money(paidMonth.total) };
+  return { rows, open, overdue, invoicedTripIds: new Set(billed.map((row) => Number(row.trip_id))), paidThisMonth: money(paidMonth.total) };
 }
 
 async function payoutsDue(today) {

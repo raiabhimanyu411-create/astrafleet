@@ -23,6 +23,11 @@ export const updateInvoice = (id, data) => api.put(`/api/admin/billing/${id}`, d
 export const updateInvoiceStatus = (id, data) => api.patch(`/api/admin/billing/${id}/status`, data);
 export const recordInvoicePayment = (id, data) => api.post(`/api/admin/billing/${id}/payments`, data);
 export const removeInvoicePayment = (id, paymentId, data) => api.delete(`/api/admin/billing/${id}/payments/${paymentId}`, { data });
+export const createInvoiceFromJobs = (jobs) => api.post("/api/admin/billing/from-jobs", { jobs });
+export const addInvoiceCredit = (id, data) => api.post(`/api/admin/billing/${id}/credits`, data);
+export const removeInvoiceCredit = (id, creditId, data) => api.delete(`/api/admin/billing/${id}/credits/${creditId}`, { data });
+export const getStatement = (customer) => api.get("/api/admin/finance/statement", { params: { customer } });
+export const getVatTotal = (from, to) => api.get("/api/admin/finance/vat", { params: { from, to } });
 export const deleteInvoice = (id, data) => api.delete(`/api/admin/billing/${id}`, { data });
 export const getTrackingVehicleById = (id) => api.get(`/api/admin/tracking/vehicles/${id}`);
 export const getTrackingVehicleRoute = (id, signal) => api.get(`/api/admin/tracking/vehicles/${id}/route`, { signal });

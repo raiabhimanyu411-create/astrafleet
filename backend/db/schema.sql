@@ -442,6 +442,36 @@ CREATE TABLE IF NOT EXISTS invoice_payments (
   CONSTRAINT fk_invoice_payments_invoice FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS invoice_lines (
+  id             INT AUTO_INCREMENT PRIMARY KEY,
+  invoice_id     INT NOT NULL,
+  line_no        INT NOT NULL DEFAULT 1,
+  trip_id        INT DEFAULT NULL,
+  client_name    VARCHAR(160) DEFAULT NULL,
+  supply_date    DATE DEFAULT NULL,
+  description    VARCHAR(500) NOT NULL,
+  net_amount_gbp DECIMAL(12,2) NOT NULL,
+  INDEX idx_invoice_lines_trip (trip_id),
+  CONSTRAINT fk_invoice_lines_invoice FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE,
+  CONSTRAINT fk_invoice_lines_trip FOREIGN KEY (trip_id) REFERENCES trips (id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS invoice_credits (
+  id             INT AUTO_INCREMENT PRIMARY KEY,
+  invoice_id     INT NOT NULL,
+  credit_no      VARCHAR(40) NOT NULL UNIQUE,
+  credit_date    DATE NOT NULL,
+  reason         VARCHAR(255) NOT NULL,
+  net_amount_gbp DECIMAL(12,2) NOT NULL,
+  vat_amount_gbp DECIMAL(12,2) NOT NULL,
+  amount_gbp     DECIMAL(12,2) NOT NULL,
+  created_by     VARCHAR(120) DEFAULT NULL,
+  created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  removed_at     DATETIME DEFAULT NULL,
+  INDEX idx_invoice_credits_invoice (invoice_id),
+  CONSTRAINT fk_invoice_credits_invoice FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS vendor_payouts (
   id               INT AUTO_INCREMENT PRIMARY KEY,
   payout_reference VARCHAR(40) NOT NULL UNIQUE,

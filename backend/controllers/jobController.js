@@ -2682,7 +2682,9 @@ async function collectJobDeleteImpact(conn, id) {
       ? "This job is loading or on the road. Block or finish it before deleting."
       : job.dispatch_status === "completed"
         ? "Completed jobs are kept as delivery and tax records and cannot be deleted."
-        : null,
+        : invoices.some(inv => Number(inv.paid_gbp) > 0)
+          ? "This job is on an invoice with money received, so it cannot be deleted. Remove the payment first if it was wrong."
+          : null,
     invoices: invoices.map(inv => ({
       id: inv.id,
       invoiceNo: inv.invoice_no,
