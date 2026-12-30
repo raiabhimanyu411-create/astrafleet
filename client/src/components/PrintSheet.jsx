@@ -13,8 +13,13 @@ export function usePrint(title = "", content = null) {
     document.title = once?.title || title;
     const done = () => { document.title = before; setOnce(null); };
     window.addEventListener("afterprint", done, { once: true });
-    window.print();
-    return () => { window.removeEventListener("afterprint", done); document.title = before; };
+    // The logo must be there first; a logo that does not come never stops the print.
+    let gone = false;
+    const logos = [...document.querySelectorAll(".print-sheet img")].filter(image => !image.complete);
+    const wait = Promise.all(logos.map(image => new Promise(ready => { image.onload = ready; image.onerror = ready; })));
+    if (!logos.length) window.print();
+    else Promise.race([wait, new Promise(ready => { setTimeout(ready, 3000); })]).then(() => { if (!gone) window.print(); });
+    return () => { gone = true; window.removeEventListener("afterprint", done); document.title = before; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
   const node = once ? once.content : content;

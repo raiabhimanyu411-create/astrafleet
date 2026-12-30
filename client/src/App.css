@@ -10717,32 +10717,49 @@ button.relay-chevron:focus-visible { outline: 2px solid var(--primary); outline-
 /* ── Paper: invoice, credit note, statement (components/PrintSheet.jsx) ── */
 .print-sheet { display: none; }
 @media print {
-  @page { size: A4; margin: 15mm; }
+  @page { size: A4; margin: 14mm 15mm; }
   body:has(> .print-sheet) { background: #fff; }
   body:has(> .print-sheet) > :not(.print-sheet) { display: none !important; }
-  .print-sheet { display: block; color: #1f2328; font-size: 10.5pt; line-height: 1.45; }
-  .paper h1 { margin: 0; font-size: 22pt; font-weight: 700; letter-spacing: -0.01em; }
-  .paper h2 { margin: 0 0 4px; color: #59636e; font-size: 9pt; font-weight: 600; }
-  .paper p { margin: 0; }
+  .print-sheet { display: block; color: #24262f; font-size: 9.5pt; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .paper.one-page { display: flex; flex-direction: column; min-height: 262mm; }
+  .paper.one-page > footer { margin-top: auto; }
+  .paper h1, .paper h2, .paper p, .paper dl, .paper dd { margin: 0; }
+  .paper h2 { margin-bottom: 4px; color: #6d28d9; font-size: 8.5pt; font-weight: 700; }
   .paper .lines { white-space: pre-line; }
-  .paper .number { font-size: 13pt; }
   .paper-draft { margin-bottom: 14px !important; padding: 6px 10px; border: 1.5px solid #c62828; color: #c62828; font-weight: 700; }
-  .paper header { display: flex; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 2px solid #1f2328; }
-  .paper dl { margin: 0; }
-  .paper dl > div { display: flex; justify-content: space-between; gap: 24px; }
-  .paper dt { color: #59636e; }
-  .paper dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
-  .paper .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin: 20px 0 24px; }
+  .paper header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 14px; border-bottom: 2.5px solid #6d28d9; }
+  .paper .brand { display: flex; align-items: center; gap: 12px; color: #343a4e; font-size: 21pt; font-weight: 800; letter-spacing: 0.01em; line-height: 1; }
+  .paper .brand img { width: auto; height: 17mm; }
+  .paper .brand b { color: #6d28d9; font-weight: inherit; }
+  .paper .doc-title { text-align: right; }
+  .paper h1 { color: #24262f; font-size: 22pt; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; }
+  .paper .doc-title p { color: #59606e; font-size: 12pt; font-weight: 600; }
+  .paper .stamp { display: inline-block; margin-top: 3px; padding: 1px 12px; border: 1.5px solid #15803d; border-radius: 4px; color: #15803d; font-weight: 700; }
+  .paper .parties { display: grid; grid-template-columns: 1fr 1fr 62mm; gap: 20px; margin: 20px 0 24px; align-items: start; }
+  .paper .parties > div { min-width: 0; overflow-wrap: anywhere; }
+  .paper .party-name { display: block; font-size: 11pt; }
+  .paper dl > div { display: flex; justify-content: space-between; gap: 14px; }
+  .paper dt { color: #59606e; }
+  .paper dd { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+  .paper .facts { padding: 9px 12px; border-radius: 6px; background: #f4f1fb; }
+  .paper .facts > div { padding: 2px 0; }
   .paper table { width: 100%; border-collapse: collapse; }
   .paper thead { display: table-header-group; }
-  .paper th { padding: 6px 10px 6px 0; border-bottom: 1px solid #1f2328; color: #59636e; font-size: 9pt; font-weight: 600; text-align: left; }
-  .paper td { padding: 8px 10px 8px 0; border-bottom: 1px solid #d0d5dc; vertical-align: top; }
+  .paper th { padding: 8px 10px; background: #343a4e; color: #fff; font-size: 8.5pt; font-weight: 600; text-align: left; }
+  .paper td { padding: 9px 10px; border-bottom: 1px solid #dcdfe6; vertical-align: top; }
+  .paper td small { color: #59606e; font-size: 8.5pt; }
+  .paper td > strong + small { display: block; }
+  .paper td .late { color: #b42318; font-weight: 600; }
   .paper tr { break-inside: avoid; }
-  .paper .num { padding-right: 0; padding-left: 10px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .paper .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .paper .date { white-space: nowrap; }
-  .paper .totals { width: 58%; margin: 16px 0 0 auto; break-inside: avoid; }
-  .paper .totals > div { padding: 4px 0; }
-  .paper .totals .grand { margin-top: 4px; padding-top: 7px; border-top: 1.5px solid #1f2328; font-size: 13pt; }
+  .paper .closing { display: grid; grid-template-columns: 1fr 84mm; gap: 28px; margin: 18px 0 24px; align-items: start; break-inside: avoid; }
+  .paper .pay > div + div { margin-top: 12px; }
+  .paper .totals > div { padding: 4px 12px; }
+  .paper .totals .sum { border-top: 1px solid #dcdfe6; }
+  .paper .totals .sum dt { color: inherit; font-weight: 600; }
+  .paper .totals .grand { margin-top: 6px; padding: 9px 12px; border-radius: 6px; background: #6d28d9; color: #fff; font-size: 13pt; }
   .paper .totals .grand dt { color: inherit; font-weight: 700; }
-  .paper footer { display: grid; grid-template-columns: 1.4fr 1fr; gap: 32px; margin-top: 32px; padding-top: 14px; border-top: 1px solid #d0d5dc; break-inside: avoid; }
+  .paper footer { padding-top: 10px; border-top: 1px solid #dcdfe6; color: #59606e; font-size: 8pt; text-align: center; break-inside: avoid; }
+  .paper footer span::before { content: "  ·  "; white-space: pre; }
 }
