@@ -214,8 +214,8 @@ export function VehicleFormPage() {
             <div className="af-section">
               <p className="af-section-title">Vehicle details</p>
               <div className="af-grid-3">
-                <Field label="Registration number" required hint="e.g. AB12 CDE" error={errors.registration_number}>
-                  <input className="af-input" type="text" placeholder="e.g. AB12 CDE" value={fields.registration_number} name="registration_number" onChange={e => set("registration_number", e.target.value.toUpperCase())} required />
+                <Field label="Registration number" required hint="E.g. AB12 CDE" error={errors.registration_number}>
+                  <input className="af-input" type="text" placeholder="E.g. AB12 CDE" value={fields.registration_number} name="registration_number" onChange={e => set("registration_number", e.target.value.toUpperCase())} required />
                 </Field>
                 <Field label="Vehicle type" required error={errors.truck_type}>
                   <select className="af-select" value={fields.truck_type} name="truck_type" onChange={e => set("truck_type", e.target.value)} required>
@@ -250,7 +250,7 @@ export function VehicleFormPage() {
               <p className="af-section-title">Extra details</p>
               <div className="af-grid-3">
                 <Field label="Company / operator name" hint="Used to group vehicles in Annual Schedule" error={errors.company_name}>
-                  <input className="af-input" type="text" placeholder="e.g. AAT Haulage Limited" value={fields.company_name} name="company_name" onChange={e => set("company_name", e.target.value)} />
+                  <input className="af-input" type="text" placeholder="E.g. AAT Haulage Limited" value={fields.company_name} name="company_name" onChange={e => set("company_name", e.target.value)} />
                 </Field>
                 <Field label="Inspection frequency (weeks)" error={errors.inspection_frequency_weeks}>
                   <select className="af-select" value={fields.inspection_frequency_weeks} name="inspection_frequency_weeks" onChange={e => set("inspection_frequency_weeks", e.target.value)}>
@@ -260,19 +260,19 @@ export function VehicleFormPage() {
                   </select>
                 </Field>
                 <Field label="Fleet code" hint="Leave blank to auto-generate" error={errors.fleet_code}>
-                  <input className="af-input" type="text" placeholder="e.g. FLT-001" value={fields.fleet_code} name="fleet_code" onChange={e => set("fleet_code", e.target.value)} />
+                  <input className="af-input" type="text" placeholder="E.g. FLT-001" value={fields.fleet_code} name="fleet_code" onChange={e => set("fleet_code", e.target.value)} />
                 </Field>
                 <Field label="Vehicle make" error={errors.make}>
-                  <input className="af-input" type="text" placeholder="e.g. Volvo" value={fields.make} name="make" onChange={e => set("make", e.target.value)} />
+                  <input className="af-input" type="text" placeholder="E.g. Volvo" value={fields.make} name="make" onChange={e => set("make", e.target.value)} />
                 </Field>
                 <Field label="Vehicle model" error={errors.model}>
-                  <input className="af-input" type="text" placeholder="e.g. FH16" value={fields.model} name="model" onChange={e => set("model", e.target.value)} />
+                  <input className="af-input" type="text" placeholder="E.g. FH16" value={fields.model} name="model" onChange={e => set("model", e.target.value)} />
                 </Field>
                 <Field label="Colour" error={errors.colour}>
-                  <input className="af-input" type="text" placeholder="e.g. White" value={fields.colour} name="colour" onChange={e => set("colour", e.target.value)} />
+                  <input className="af-input" type="text" placeholder="E.g. White" value={fields.colour} name="colour" onChange={e => set("colour", e.target.value)} />
                 </Field>
                 <Field label="Year of manufacture" error={errors.year_of_manufacture}>
-                  <input className="af-input" type="number" placeholder="e.g. 2019" min="1990" max={new Date().getFullYear()} value={fields.year_of_manufacture} name="year_of_manufacture" onChange={e => set("year_of_manufacture", e.target.value)} />
+                  <input className="af-input" type="number" placeholder="E.g. 2019" min="1990" max={new Date().getFullYear()} value={fields.year_of_manufacture} name="year_of_manufacture" onChange={e => set("year_of_manufacture", e.target.value)} />
                 </Field>
                 <Field label="Fuel type" error={errors.fuel_type}>
                   <select className="af-select" value={fields.fuel_type} name="fuel_type" onChange={e => set("fuel_type", e.target.value)}>

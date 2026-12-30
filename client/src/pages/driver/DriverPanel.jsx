@@ -25,7 +25,7 @@ import { NotificationCenter } from "../../components/NotificationCenter";
 import { PanelLayout } from "../../components/PanelLayout";
 import { StatCard } from "../../components/StatCard";
 import { StateNotice } from "../../components/StateNotice";
-import { StatusPill } from "../../components/StatusPill";
+import { statusLabel, StatusPill } from "../../components/StatusPill";
 import { clearAuthSession, firstNameOf, getAuthSession } from "../../utils/authSession";
 import { gpsErrorMessage, positionToPayload, requestDriverGpsAccess, watchDriverGps } from "../../utils/driverGps";
 import { formDialog } from "../../components/AppDialog";
@@ -1344,7 +1344,7 @@ export function DriverPanel() {
                     </div>
                     <div style={{ textAlign: "right" }}>
                       <span>{s.hours}</span>
-                      <p>{s.status}</p>
+                      <p>{statusLabel(s.status)}</p>
                     </div>
                   </div>
                 ))}
@@ -1429,7 +1429,7 @@ export function DriverPanel() {
                   <span>{item.amount}</span>
                   <p>{item.at}</p>
                 </div>
-                <StatusPill tone="neutral">sent</StatusPill>
+                <StatusPill tone="neutral">Sent</StatusPill>
               </div>
             )) : <p className="driver-empty">No expense entries submitted yet.</p>}
           </div>
@@ -1476,7 +1476,7 @@ export function DriverPanel() {
                 </div>
                 <div style={{ textAlign: "right" }}>
                   <StatusPill tone={d.severity === "critical" || d.severity === "high" ? "danger" : d.severity === "medium" ? "warning" : "neutral"}>{d.severity}</StatusPill>
-                  <p style={{ fontSize: "var(--fs-12)", color: "#5F6B7A", marginTop: 4 }}>{d.status}</p>
+                  <p style={{ fontSize: "var(--fs-12)", color: "#5F6B7A", marginTop: 4 }}>{statusLabel(d.status)}</p>
                 </div>
               </div>
             )) : <p className="driver-empty">No defect reports submitted yet.</p>}

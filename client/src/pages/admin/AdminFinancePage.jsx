@@ -400,15 +400,15 @@ export function AdminFinancePage() {
             <div className="af-grid-2">
               <label className="af-field">
                 <span className="af-label">Reference</span>
-                <input className="af-input" value={form.payout_reference} onChange={e => setForm(prev => ({ ...prev, payout_reference: e.target.value.toUpperCase() }))} placeholder="e.g. PAY-240" required />
+                <input className="af-input" value={form.payout_reference} onChange={e => setForm(prev => ({ ...prev, payout_reference: e.target.value.toUpperCase() }))} placeholder="E.g. PAY-240" required />
               </label>
               <label className="af-field">
                 <span className="af-label">Supplier</span>
-                <input className="af-input" value={form.vendor_name} onChange={e => setForm(prev => ({ ...prev, vendor_name: e.target.value }))} placeholder="e.g. Shell or the garage name" required />
+                <input className="af-input" value={form.vendor_name} onChange={e => setForm(prev => ({ ...prev, vendor_name: e.target.value }))} placeholder="E.g. Shell or the garage name" required />
               </label>
               <label className="af-field">
                 <span className="af-label">Lane code</span>
-                <input className="af-input" value={form.lane_code} onChange={e => setForm(prev => ({ ...prev, lane_code: e.target.value.toUpperCase() }))} placeholder="e.g. LON-MAN" />
+                <input className="af-input" value={form.lane_code} onChange={e => setForm(prev => ({ ...prev, lane_code: e.target.value.toUpperCase() }))} placeholder="E.g. LON-MAN" />
               </label>
               <label className="af-field">
                 <span className="af-label">Amount (£)</span>

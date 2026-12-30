@@ -267,7 +267,7 @@ export function HomePage() {
                     className="ln-input"
                     type="text"
                     autoComplete="organization-title"
-                    placeholder="e.g. Finance executive"
+                    placeholder="E.g. Finance executive"
                     value={jobTitle}
                     onChange={(e) => setJobTitle(e.target.value)}
                     required

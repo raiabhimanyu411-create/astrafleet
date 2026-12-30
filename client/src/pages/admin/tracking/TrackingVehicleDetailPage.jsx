@@ -257,7 +257,7 @@ export function TrackingVehicleDetailPage() {
                 <div className="af-grid-3">
                   <label className="af-field">
                     <span className="af-label">Current location</span>
-                    <input className="af-input" value={fields.current_location || ""} onChange={e => set("current_location", e.target.value)} placeholder="e.g. M6 Northbound, Stoke-on-Trent" />
+                    <input className="af-input" value={fields.current_location || ""} onChange={e => set("current_location", e.target.value)} placeholder="E.g. M6 Northbound, Stoke-on-Trent" />
                   </label>
                   <label className="af-field">
                     <span className="af-label">Speed (mph)</span>
@@ -275,15 +275,15 @@ export function TrackingVehicleDetailPage() {
                   </label>
                   <label className="af-field">
                     <span className="af-label">Latitude</span>
-                    <input className="af-input" type="number" step="any" value={fields.gps_latitude} onChange={e => set("gps_latitude", e.target.value)} placeholder="e.g. 51.507351" />
+                    <input className="af-input" type="number" step="any" value={fields.gps_latitude} onChange={e => set("gps_latitude", e.target.value)} placeholder="E.g. 51.507351" />
                   </label>
                   <label className="af-field">
                     <span className="af-label">Longitude</span>
-                    <input className="af-input" type="number" step="any" value={fields.gps_longitude} onChange={e => set("gps_longitude", e.target.value)} placeholder="e.g. -0.127758" />
+                    <input className="af-input" type="number" step="any" value={fields.gps_longitude} onChange={e => set("gps_longitude", e.target.value)} placeholder="E.g. -0.127758" />
                   </label>
                   <label className="af-field">
                     <span className="af-label">GPS Accuracy (M)</span>
-                    <input className="af-input" type="number" min="0" step="any" value={fields.gps_accuracy_m} onChange={e => set("gps_accuracy_m", e.target.value)} placeholder="e.g. 15" />
+                    <input className="af-input" type="number" min="0" step="any" value={fields.gps_accuracy_m} onChange={e => set("gps_accuracy_m", e.target.value)} placeholder="E.g. 15" />
                   </label>
                 </div>
 

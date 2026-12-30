@@ -1,3 +1,4 @@
+import { statusLabel } from "./StatusPill";
 import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import "./PanelLayout.css";
@@ -185,7 +186,7 @@ export function PanelLayout({
             <span className="sidebar-avatar" aria-hidden="true">{initialsOf(account.name)}</span>
             <span className="sidebar-account-text">
               <strong>{account.name || "Signed in"}</strong>
-              <small>{account.role}</small>
+              <small>{statusLabel(account.role)}</small>
             </span>
             {account.onLogout && (
               <button className="sidebar-logout" type="button" onClick={account.onLogout} aria-label="Log out" title="Log out">

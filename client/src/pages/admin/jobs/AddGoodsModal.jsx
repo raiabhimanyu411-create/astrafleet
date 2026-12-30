@@ -62,7 +62,7 @@ export function AddGoodsModal({ job, onClose, onSaved }) {
       <form className="relay-modal job-add-goods" role="dialog" aria-modal="true" aria-label={`Add order to ${job.code}`} onClick={event => event.stopPropagation()} onSubmit={save} noValidate>
         <div className="relay-modal-header"><strong>Add order to {job.code}</strong><span>{running ? "The driver gets the new stops on their phone. Drops already done do not change." : "New goods on this job, for the same or another client."}</span></div>
         <div className="relay-modal-body">
-          <FormField label="Goods" required><input className="af-input" autoFocus maxLength={255} placeholder="e.g. 8 pallets of paper, 4 t" value={form.description} onChange={event => set("description", event.target.value)} /></FormField>
+          <FormField label="Goods" required><input className="af-input" autoFocus maxLength={255} placeholder="E.g. 8 pallets of paper, 4 t" value={form.description} onChange={event => set("description", event.target.value)} /></FormField>
           <div className="af-grid-2">
             <FormField label="Client"><input className="af-input" maxLength={160} placeholder={job.customer} value={form.client} onChange={event => set("client", event.target.value)} /></FormField>
             <FormField label="Price (£, excluding VAT)"><input className="af-input" type="number" min="0" step="0.01" placeholder="0.00" value={form.price} onChange={event => set("price", event.target.value)} /></FormField>

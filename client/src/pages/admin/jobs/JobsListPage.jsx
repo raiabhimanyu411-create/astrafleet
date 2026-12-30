@@ -656,7 +656,7 @@ export function JobsListPage() {
           ? "The job is closed as not delivered. Record why, so customer service and finance know."
           : "The job is cancelled and its driver, truck and trailer are released.",
         label: "Reason",
-        placeholder: status === "failed" ? "e.g. Site closed on arrival, customer rebooking for Monday" : "e.g. Customer cancelled the order",
+        placeholder: status === "failed" ? "E.g. Site closed on arrival, customer rebooking for Monday" : "E.g. Customer cancelled the order",
         minLength: 3,
         confirmLabel: status === "failed" ? "Mark failed" : "Cancel job",
         tone: "danger"
@@ -1373,7 +1373,7 @@ export function JobsListPage() {
               <textarea
                 className="af-input"
                 rows={3}
-                placeholder="e.g. Traffic on M6, vehicle breakdown, customer not ready..."
+                placeholder="E.g. Traffic on M6, vehicle breakdown, customer not ready..."
                 value={delayReason}
                 onChange={e => setDelayReason(e.target.value)}
                 style={{ resize: "vertical" }}
@@ -1430,14 +1430,14 @@ export function JobsListPage() {
               <textarea
                 className="af-input"
                 rows={3}
-                placeholder="e.g. Brake failure on M6, truck towed to garage..."
+                placeholder="E.g. Brake failure on M6, truck towed to garage..."
                 value={replaceReason}
                 onChange={e => setReplaceReason(e.target.value)}
                 style={{ resize: "vertical" }}
               />
               {replaceTarget.started && <>
                 <label className="relay-modal-label" style={{ marginTop: 12 }} htmlFor="replace-place">Meeting place</label>
-                <input id="replace-place" className="af-input" placeholder="e.g. Keele services, M6 northbound" value={replacePlace} onChange={e => setReplacePlace(e.target.value)} />
+                <input id="replace-place" className="af-input" placeholder="E.g. Keele services, M6 northbound" value={replacePlace} onChange={e => setReplacePlace(e.target.value)} />
                 <p className="af-hint">Sent to the driver. The job carries on from the next stop.</p>
               </>}
               {replaceErr && <p className="lp-error">{replaceErr}</p>}

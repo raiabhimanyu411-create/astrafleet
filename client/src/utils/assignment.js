@@ -16,9 +16,9 @@ export async function saveAssignment(job, payload) {
         what === "truck" && { name: "broken", label: "What happened", type: "choice", required: true, defaultValue: "yes", options: [
           { value: "yes", label: "The old truck broke down: take it off the road" }, { value: "no", label: "The old truck is fine: only swap it" }] },
         { name: "reason", label: "Reason", type: "textarea", required: true, minLength: 3,
-          placeholder: what === "driver" ? "e.g. Driver is ill, sent home from Keele services" : `e.g. ${what === "truck" ? "Brake failure on the M6, waiting for recovery" : "Trailer light fault, loads moved over"}`,
+          placeholder: what === "driver" ? "E.g. Driver is ill, sent home from Keele services" : `E.g. ${what === "truck" ? "Brake failure on the M6, waiting for recovery" : "Trailer light fault, loads moved over"}`,
           hint: what === "driver" ? "Seen by the office only, not by the new driver." : undefined },
-        { name: "place", label: "Meeting place", type: "text", placeholder: "e.g. Keele services, M6 northbound", hint: "Sent to the driver. Leave it empty if it is not needed." }
+        { name: "place", label: "Meeting place", type: "text", placeholder: "E.g. Keele services, M6 northbound", hint: "Sent to the driver. Leave it empty if it is not needed." }
       ].filter(Boolean),
       confirmLabel: `Change ${what}`
     });

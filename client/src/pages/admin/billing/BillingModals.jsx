@@ -56,7 +56,7 @@ export function CreditNoteModal({ invoice, onCancel, onDone }) {
       </label>
       <label className="af-field">
         <span className="af-label">Reason, printed on the credit note</span>
-        <input className="af-input" name="reason" value={reason} maxLength={255} onChange={event => setReason(event.target.value)} placeholder="e.g. One pallet damaged" required />
+        <input className="af-input" name="reason" value={reason} maxLength={255} onChange={event => setReason(event.target.value)} placeholder="E.g. One pallet damaged" required />
       </label>
     </Modal>
   );

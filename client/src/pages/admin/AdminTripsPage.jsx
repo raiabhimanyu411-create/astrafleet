@@ -116,7 +116,7 @@ export function AdminTripsPage() {
         title: `Block ${trip.trip}?`,
         message: "The job stops here and its truck and trailer are released. Record why, so the team knows.",
         label: "Reason",
-        placeholder: "e.g. Vehicle breakdown, customer site closed",
+        placeholder: "E.g. Vehicle breakdown, customer site closed",
         minLength: 5,
         confirmLabel: "Block job",
         tone: "danger"

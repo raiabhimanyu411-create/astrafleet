@@ -15,7 +15,7 @@ export async function withComplianceOverride(send) {
       title: "Dispatch despite a compliance warning?",
       message: `${data.message.replace(/^Do not dispatch\. /, "").replace(/ An admin override needs a written reason\.$/, "")}\n\nThis override is logged with your name and shown to the Transport Manager.`,
       label: "Override reason",
-      placeholder: "e.g. Inspection done today, sheet not uploaded yet",
+      placeholder: "E.g. Inspection done today, sheet not uploaded yet",
       minLength: 5,
       confirmLabel: "Dispatch anyway",
       tone: "danger"

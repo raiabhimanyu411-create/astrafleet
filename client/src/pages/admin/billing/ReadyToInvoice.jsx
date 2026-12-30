@@ -48,7 +48,7 @@ export function ReadyToInvoice({ groups, onChanged }) {
                 <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span><strong>{group.client}</strong><small>{group.jobs.length} {group.jobs.length === 1 ? "job" : "jobs"}</small>
               </button>
               {chosen.length > 0
-                ? <><span className="ready-total">{pounds(total)} <small>without VAT</small></span>
+                ? <><span className="ready-total">{pounds(total)} <small>Without VAT</small></span>
                   <button className="af-submit-btn" type="button" disabled={Boolean(busy)} onClick={() => make(group, chosen)}>{busy === group.key ? "Making..." : `Make 1 invoice (${chosen.length} ${chosen.length === 1 ? "job" : "jobs"})`}</button></>
                 : <span className="ready-total"><small>{can.length ? "Tick the jobs to invoice" : "No price yet"}</small></span>}
             </div>

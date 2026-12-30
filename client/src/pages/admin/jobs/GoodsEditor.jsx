@@ -37,7 +37,7 @@ export function GoodsEditor({ goods, places, customers, jobClient, error, onChan
       </div>
       {goods.map((line, index) => (
         <div className="job-goods-row" key={line.uid}>
-          <input className="af-input" name={index ? undefined : "goods"} aria-label={`Goods ${index + 1}`} aria-invalid={Boolean(error) && !line.description.trim()} maxLength={255} placeholder="e.g. 12 pallets of tiles, 6 t" value={line.description} onChange={event => patch(line.uid, { description: event.target.value })} />
+          <input className="af-input" name={index ? undefined : "goods"} aria-label={`Goods ${index + 1}`} aria-invalid={Boolean(error) && !line.description.trim()} maxLength={255} placeholder="E.g. 12 pallets of tiles, 6 t" value={line.description} onChange={event => patch(line.uid, { description: event.target.value })} />
           <select className="af-select" aria-label={`Goods ${index + 1}: load at`} value={line.load} onChange={event => {
             const load = event.target.value;
             const later = places.slice(position(load) + 1);

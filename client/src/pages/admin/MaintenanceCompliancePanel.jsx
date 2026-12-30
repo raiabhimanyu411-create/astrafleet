@@ -203,7 +203,7 @@ function InspectionForm({ data, onSaved }) {
       <div className="compliance-section-title"><h4>Tyre readings (optional)</h4><span>Tread depth and pressure as measured; below 1 mm the tyre item must be Fail</span></div>
       {form.tyre_readings.map((tyre, index) => (
         <div className="compliance-tyre-row" key={index}>
-          <Field label="Position"><input value={tyre.position} onChange={(event) => setTyre(index, "position", event.target.value)} placeholder="e.g. Front left" required /></Field>
+          <Field label="Position"><input value={tyre.position} onChange={(event) => setTyre(index, "position", event.target.value)} placeholder="E.g. Front left" required /></Field>
           <Field label="Tread (mm)"><input type="number" min="0" max="30" step="0.1" value={tyre.treadMm} onChange={(event) => setTyre(index, "treadMm", event.target.value)} /></Field>
           <Field label="Pressure (psi)"><input type="number" min="0" max="200" step="1" value={tyre.pressurePsi} onChange={(event) => setTyre(index, "pressurePsi", event.target.value)} /></Field>
           <button type="button" className="header-action-button" onClick={() => set("tyre_readings", form.tyre_readings.filter((_tyre, position) => position !== index))}>Remove</button>

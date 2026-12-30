@@ -59,7 +59,7 @@ export function AdminTripDetailPage() {
     if (status === "blocked") {
       reason = await promptDialog({
         title, message, confirmLabel, label: "Reason", minLength: 5, tone: "danger",
-        placeholder: "e.g. Vehicle breakdown, customer site closed"
+        placeholder: "E.g. Vehicle breakdown, customer site closed"
       });
       if (!reason) return;
     } else if (!(await confirmDialog({ title, message, confirmLabel, tone: "primary" }))) return;

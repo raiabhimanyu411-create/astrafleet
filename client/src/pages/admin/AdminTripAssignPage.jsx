@@ -1,3 +1,4 @@
+import { statusLabel } from "../../components/StatusPill";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { createAdminTrip, getAdminTripById, getTripFormData, updateAdminTrip } from "../../api/adminApi";
@@ -201,7 +202,7 @@ export function AdminTripAssignPage() {
                   <input
                     className="af-input"
                     type="text"
-                    placeholder="e.g. Northline Retail"
+                    placeholder="E.g. Northline Retail"
                     value={fields.client_name}
                     name="client_name" onChange={e => set("client_name", e.target.value)}
                   />
@@ -215,10 +216,10 @@ export function AdminTripAssignPage() {
               {usesAddresses && !hasSavedAddresses && (
                 <div className="af-grid-2" style={{ marginTop: 12 }}>
                   <Field label="Collection address (with UK postcode)" error={errors.pickup_address}>
-                    <input className="af-input" type="text" placeholder="e.g. Unit 4, Trafford Park, M17 1PG" value={fields.pickup_address} name="pickup_address" onChange={e => set("pickup_address", e.target.value)} />
+                    <input className="af-input" type="text" placeholder="E.g. Unit 4, Trafford Park, M17 1PG" value={fields.pickup_address} name="pickup_address" onChange={e => set("pickup_address", e.target.value)} />
                   </Field>
                   <Field label="Delivery address (with UK postcode)" error={errors.drop_address}>
-                    <input className="af-input" type="text" placeholder="e.g. Hams Hall, B46 1AL" value={fields.drop_address} name="drop_address" onChange={e => set("drop_address", e.target.value)} />
+                    <input className="af-input" type="text" placeholder="E.g. Hams Hall, B46 1AL" value={fields.drop_address} name="drop_address" onChange={e => set("drop_address", e.target.value)} />
                   </Field>
                 </div>
               )}
@@ -232,7 +233,7 @@ export function AdminTripAssignPage() {
                 <div>
                   <strong>Auto suggestions</strong>
                   <p>
-                    Driver: {suggestedDriver ? `${suggestedDriver.full_name} (${suggestedDriver.shift_status})` : "No driver available"} ·
+                    Driver: {suggestedDriver ? `${suggestedDriver.full_name} (${statusLabel(suggestedDriver.shift_status)})` : "No driver available"} ·
                     Vehicle: {suggestedVehicle ? `${suggestedVehicle.registration_number} (${suggestedVehicle.truck_type || suggestedVehicle.status})` : "No vehicle available"}
                   </p>
                 </div>
@@ -256,7 +257,7 @@ export function AdminTripAssignPage() {
                       const clash = clashFor(d, tripTiming);
                       return (
                         <option key={d.id} value={d.id} disabled={Boolean(clash) && String(d.id) !== String(fields.driver_id)}>
-                          {d.full_name} ({d.employee_code}) · {assetStateText(d, clash, d.shift_status)}
+                          {d.full_name} ({d.employee_code}) · {statusLabel(assetStateText(d, clash, d.shift_status))}
                         </option>
                       );
                     })}
@@ -275,7 +276,7 @@ export function AdminTripAssignPage() {
                       const clash = clashFor(v, tripTiming);
                       return (
                         <option key={v.id} value={v.id} disabled={Boolean(clash) && String(v.id) !== String(fields.vehicle_id)}>
-                          {v.registration_number} · {v.model_name} ({v.truck_type}) · {assetStateText(v, clash, v.status)}
+                          {v.registration_number} · {v.model_name} ({v.truck_type}) · {statusLabel(assetStateText(v, clash, v.status))}
                         </option>
                       );
                     })}
@@ -298,7 +299,7 @@ export function AdminTripAssignPage() {
                       const clash = clashFor(t, tripTiming);
                       return (
                         <option key={t.id} value={t.id} disabled={Boolean(clash) && String(t.id) !== String(fields.trailer_id)}>
-                          {t.registration_number} · {t.trailer_type} ({t.trailer_code}) · {assetStateText(t, clash, t.status)}
+                          {t.registration_number} · {t.trailer_type} ({t.trailer_code}) · {statusLabel(assetStateText(t, clash, t.status))}
                         </option>
                       );
                     })}
@@ -321,11 +322,11 @@ export function AdminTripAssignPage() {
                   />
                 </Field>
 
-                <Field label="Dock window (optional)" hint="e.g. 07:00 – 09:00 AM" error={errors.dock_window}>
+                <Field label="Dock window (optional)" hint="E.g. 07:00 – 09:00 AM" error={errors.dock_window}>
                   <input
                     className="af-input"
                     type="text"
-                    placeholder="e.g. 07:00 – 09:00 AM"
+                    placeholder="E.g. 07:00 – 09:00 AM"
                     value={fields.dock_window}
                     name="dock_window" onChange={e => set("dock_window", e.target.value)}
                   />
@@ -357,7 +358,7 @@ export function AdminTripAssignPage() {
                       type="number"
                       min="0"
                       step="100"
-                      placeholder="e.g. 18000"
+                      placeholder="E.g. 18000"
                       value={fields.freight_amount}
                       name="freight_amount" onChange={e => set("freight_amount", e.target.value)}
                     />

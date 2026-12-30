@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { deleteInvoice, getInvoiceById, recordInvoicePayment, removeInvoiceCredit, removeInvoicePayment, updateInvoiceStatus } from "../../../api/adminApi";
 import { DeleteReasonModal } from "../../../components/DeleteReasonModal";
-import { StatusPill } from "../../../components/StatusPill";
+import { statusLabel, StatusPill } from "../../../components/StatusPill";
 import { usePrint } from "../../../components/PrintSheet";
 import { CreditNoteModal, MarkSentModal } from "./BillingModals";
 import { CreditDoc, InvoiceDoc } from "./InvoiceDocs";
@@ -264,7 +264,7 @@ export function InvoiceDetailPage() {
                 ) : (
                   <div className="detail-grid">
                     <DetailBlock label="Job" value={invoice.tripCode} />
-                    <DetailBlock label="POD Status" value={invoice.tripPodStatus} />
+                    <DetailBlock label="POD Status" value={statusLabel(invoice.tripPodStatus)} />
                     <div className="detail-wide"><DetailBlock label="Route" value={invoice.lane} /></div>
                   </div>
                 )}

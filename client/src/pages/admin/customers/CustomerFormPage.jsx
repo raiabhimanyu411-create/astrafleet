@@ -168,7 +168,7 @@ export function CustomerFormPage() {
                   <input
                     className="af-input"
                     type="text"
-                    placeholder="e.g. Northline Retail Ltd"
+                    placeholder="E.g. Northline Retail Ltd"
                     value={fields.company_name}
                     name="company_name" onChange={e => set("company_name", e.target.value)}
                     required
@@ -178,16 +178,16 @@ export function CustomerFormPage() {
                   <input
                     className="af-input"
                     type="text"
-                    placeholder="e.g. GB 123 4567 89"
+                    placeholder="E.g. GB 123 4567 89"
                     value={fields.vat_number}
                     name="vat_number" onChange={e => set("vat_number", e.target.value)}
                   />
                 </Field>
-                <Field label="GST / VAT / company tax details" error={errors.tax_details}>
+                <Field label="VAT number or company tax details" error={errors.tax_details}>
                   <input
                     className="af-input"
                     type="text"
-                    placeholder="e.g. GSTIN, VAT registration, company tax ID"
+                    placeholder="E.g. GB 123 4567 89"
                     value={fields.tax_details}
                     name="tax_details" onChange={e => set("tax_details", e.target.value)}
                   />
@@ -203,7 +203,7 @@ export function CustomerFormPage() {
                   <input
                     className="af-input"
                     type="text"
-                    placeholder="e.g. James Williams"
+                    placeholder="E.g. James Williams"
                     value={fields.contact_name}
                     name="contact_name" onChange={e => set("contact_name", e.target.value)}
                   />
@@ -212,7 +212,7 @@ export function CustomerFormPage() {
                   <input
                     className="af-input"
                     type="tel"
-                    placeholder="e.g. 07911 123456"
+                    placeholder="E.g. 07911 123456"
                     value={fields.phone}
                     name="phone" onChange={e => set("phone", e.target.value)}
                   />
@@ -221,7 +221,7 @@ export function CustomerFormPage() {
                   <input
                     className="af-input"
                     type="email"
-                    placeholder="e.g. accounts@company.co.uk"
+                    placeholder="E.g. accounts@company.co.uk"
                     value={fields.email}
                     name="email" onChange={e => set("email", e.target.value)}
                   />
@@ -237,7 +237,7 @@ export function CustomerFormPage() {
                   <textarea
                     className="af-input"
                     style={{ minHeight: 80, resize: "vertical" }}
-                    placeholder="e.g. 12 Warehouse Lane, Manchester"
+                    placeholder="E.g. 12 Warehouse Lane, Manchester"
                     value={fields.address}
                     name="address" onChange={e => set("address", e.target.value)}
                   />
@@ -255,7 +255,7 @@ export function CustomerFormPage() {
                   <input
                     className="af-input"
                     type="text"
-                    placeholder="e.g. M1 2AB"
+                    placeholder="E.g. M1 2AB"
                     value={fields.postcode}
                     name="postcode" onChange={e => set("postcode", e.target.value)}
                   />
@@ -286,7 +286,7 @@ export function CustomerFormPage() {
                   </select>
                 </Field>
                 {showMoney && <Field label="Credit limit (£)" hint="You get a warning on new jobs when the client owes more than this" error={errors.credit_limit_gbp}>
-                  <input className="af-input" type="number" min="0" step="0.01" placeholder="e.g. 25000" value={fields.credit_limit_gbp} name="credit_limit_gbp" onChange={e => set("credit_limit_gbp", e.target.value)} />
+                  <input className="af-input" type="number" min="0" step="0.01" placeholder="E.g. 25000" value={fields.credit_limit_gbp} name="credit_limit_gbp" onChange={e => set("credit_limit_gbp", e.target.value)} />
                 </Field>}
                 {showMoney && <div style={{ gridColumn: "1 / -1" }}>
                   <Field label="Rate contract per customer" error={errors.rate_contract}>

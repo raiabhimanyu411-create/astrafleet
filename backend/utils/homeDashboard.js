@@ -214,7 +214,7 @@ async function plannerHome({ today }) {
       },
       {
         key: "trucks", title: "Free legal trucks", to: "/admin/vehicles", empty: "No truck is free and road-legal right now.",
-        rows: vehicles.map((v) => ({ primary: v.registration_number, secondary: [v.truck_type || "Truck", v.current_location || "location not shared"].join(" · "), meta: "Free", tone: "success", to: `/admin/vehicles/${v.id}` }))
+        rows: vehicles.map((v) => ({ primary: v.registration_number, secondary: [v.truck_type || "Truck", v.current_location || "Location not shared"].join(" · "), meta: "Free", tone: "success", to: `/admin/vehicles/${v.id}` }))
       },
       {
         key: "drivers", title: "Ready drivers", to: "/admin/drivers", empty: "No driver is ready and free.",
@@ -338,7 +338,7 @@ async function workshopHome({ today }) {
       },
       {
         key: "defects", title: "Open defects", to: "/admin/maintenance", empty: "No open defects.",
-        rows: defects.map((d) => ({ primary: `${d.reg || "Asset"} · ${d.defect_type}`, secondary: String(d.description || "").slice(0, 80), meta: `${d.severity} · ${d.workflow_status}`, tone: ["critical", "high"].includes(d.severity) ? "danger" : "warning", to: `/admin/maintenance?defect=${d.id}` }))
+        rows: defects.map((d) => ({ primary: `${d.reg || "Asset"} · ${d.defect_type}`, secondary: String(d.description || "").slice(0, 80), meta: `${d.severity} · ${String(d.workflow_status || "open").replace(/_/g, " ")}`, tone: ["critical", "high"].includes(d.severity) ? "danger" : "warning", to: `/admin/maintenance?defect=${d.id}` }))
       },
       {
         key: "stock", title: "Parts to reorder", to: "/admin/maintenance", empty: "Stock levels are fine.",
@@ -399,7 +399,7 @@ async function financeHome({ today }) {
       },
       {
         key: "payouts", title: "Payouts due in 14 days", to: "/admin/finance", empty: "No payouts due.",
-        rows: payouts.map((p) => ({ primary: `${p.payout_reference} · ${p.vendor_name}`, secondary: `Due ${fmtDay(dateOf(p.due_date))} · ${p.payout_status}`, meta: `${gbp(money(p.amount_gbp))}`, tone: dateOf(p.due_date) < today ? "danger" : "neutral", to: "/admin/finance" }))
+        rows: payouts.map((p) => ({ primary: `${p.payout_reference} · ${p.vendor_name}`, secondary: `Due ${fmtDay(dateOf(p.due_date))} · ${String(p.payout_status).replace(/^./, c => c.toUpperCase())}`, meta: `${gbp(money(p.amount_gbp))}`, tone: dateOf(p.due_date) < today ? "danger" : "neutral", to: "/admin/finance" }))
       }
     ]
   };

@@ -7,7 +7,7 @@ import { subscribeJobUpdates } from "../../../api/realtime";
 import { DeleteReasonModal } from "../../../components/DeleteReasonModal";
 import { JobDeleteModal } from "./JobDeleteModal";
 import { StateNotice } from "../../../components/StateNotice";
-import { StatusPill } from "../../../components/StatusPill";
+import { statusLabel, StatusPill } from "../../../components/StatusPill";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { DelayTag, PointWarnings, PunctualityPill } from "./punctuality";
 import { toast } from "../../../components/AppDialog";
@@ -417,7 +417,7 @@ export function JobDetailPage() {
                     className="af-input"
                     style={{ margin: 0, flex: 1 }}
                     type="text"
-                    placeholder="e.g. Vehicle breakdown, driver unavailable..."
+                    placeholder="E.g. Vehicle breakdown, driver unavailable..."
                     value={blockReason}
                     onChange={e => setBlockReason(e.target.value)}
                   />
@@ -549,7 +549,7 @@ export function JobDetailPage() {
               >
                 <div className="detail-grid">
                   <DetailField label="Driver status" value={data.driverExecution?.statusLabel} />
-                  <DetailField label="POD Status" value={data.proofOfDelivery?.status} />
+                  <DetailField label="POD Status" value={statusLabel(data.proofOfDelivery?.status)} />
                   <div className="detail-wide">
                     <DetailField label="Delivery notes" value={data.driverExecution?.deliveryNotes} />
                   </div>
@@ -660,7 +660,7 @@ export function JobDetailPage() {
                     <div className="alert-card" key={defect.id}>
                       <div className={`alert-bar ${defect.tone}`} />
                       <div>
-                        <strong>{defect.type} · {defect.severity}</strong>
+                        <strong>{defect.type} · {statusLabel(defect.severity)}</strong>
                         <p>{defect.description} · {defect.reportedBy} · {defect.at}</p>
                       </div>
                     </div>
@@ -730,11 +730,11 @@ export function JobDetailPage() {
                     </div>
                     <div>
                       <label className="fl-field-label">Contact name</label>
-                      <input className="af-input" style={{ margin: 0 }} type="text" placeholder="e.g. John Smith" value={newStop.contact_name} onChange={e => setNewStop(p => ({ ...p, contact_name: e.target.value }))} />
+                      <input className="af-input" style={{ margin: 0 }} type="text" placeholder="E.g. John Smith" value={newStop.contact_name} onChange={e => setNewStop(p => ({ ...p, contact_name: e.target.value }))} />
                     </div>
                     <div>
                       <label className="fl-field-label">Contact phone</label>
-                      <input className="af-input" style={{ margin: 0 }} type="tel" placeholder="e.g. 07911 123456" value={newStop.contact_phone} onChange={e => setNewStop(p => ({ ...p, contact_phone: e.target.value }))} />
+                      <input className="af-input" style={{ margin: 0 }} type="tel" placeholder="E.g. 07911 123456" value={newStop.contact_phone} onChange={e => setNewStop(p => ({ ...p, contact_phone: e.target.value }))} />
                     </div>
                     <div style={{ gridColumn: "1 / -1" }}>
                       <label className="fl-field-label">Notes</label>

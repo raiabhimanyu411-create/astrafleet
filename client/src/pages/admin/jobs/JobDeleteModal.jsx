@@ -1,3 +1,4 @@
+import { statusLabel } from "../../../components/StatusPill";
 import { useEffect, useState } from "react";
 import { getJobDeletePreview } from "../../../api/jobApi";
 import { DeleteReasonModal } from "../../../components/DeleteReasonModal";
@@ -40,7 +41,7 @@ export function JobDeleteModal({ job, loading, onCancel, onConfirm }) {
               <strong>Deleted with this job</strong>
               {invoices.map(inv => (
                 <div className="job-delete-row" key={inv.id}>
-                  <span>Invoice {inv.invoiceNo} <em>{inv.status}</em></span>
+                  <span>Invoice {inv.invoiceNo} <em>{statusLabel(inv.status)}</em></span>
                   <span>{gbp(inv.amount)}{inv.paid > 0 ? ` · ${gbp(inv.paid)} received` : ""}</span>
                 </div>
               ))}

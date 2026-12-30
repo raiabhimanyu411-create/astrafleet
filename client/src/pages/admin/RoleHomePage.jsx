@@ -1,3 +1,4 @@
+import { statusLabel } from "../../components/StatusPill";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { getHome } from "../../api/homeApi";
@@ -301,7 +302,7 @@ function BarRows({ panel }) {
           <Link className="rh-barrow" to={row.to || "#"}>
             <span className="rh-barrow-head">
               <span className="rh-row-primary">{row.primary}</span>
-              <span className={`rh-row-meta rh-meta-${row.tone || "neutral"}`}>{row.meta}{row.detail ? <small> · {row.detail}</small> : null}</span>
+              <span className={`rh-row-meta rh-meta-${row.tone || "neutral"}`}>{statusLabel(row.meta)}{row.detail ? <small> · {row.detail}</small> : null}</span>
             </span>
             <span className="rh-barrow-track" aria-hidden="true">
               <span className={`rh-barrow-fill rh-fill-${row.tone || "neutral"}`} style={{ width: `${Math.max(2, Math.abs(row.ratio || 0) * 100)}%` }} />
@@ -325,7 +326,7 @@ function ListRows({ panel }) {
               <span className="rh-row-primary">{row.primary}</span>
               {row.secondary && <span className="rh-row-secondary">{row.secondary}</span>}
             </span>
-            {row.meta && <span className={`rh-row-meta rh-meta-${row.tone || "neutral"}`}>{row.meta}</span>}
+            {row.meta && <span className={`rh-row-meta rh-meta-${row.tone || "neutral"}`}>{statusLabel(row.meta)}</span>}
           </>
         );
         return (

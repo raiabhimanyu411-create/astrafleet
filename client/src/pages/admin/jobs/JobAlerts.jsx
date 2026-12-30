@@ -48,7 +48,7 @@ export function JobAlerts({ job, live, busy, podPending, onReset, onReportDelay,
       message: "The driver still has it on the truck. Where should it go on this trip?",
       fields: [
         { name: "stop", label: "Deliver at", type: "select", required: true, defaultValue: later[0]?.key || "new", options: [...later.map(point => ({ value: point.key, label: point.label })), { value: "new", label: "New address (last stop before the yard)" }] },
-        { name: "address", label: "New address with postcode", type: "text", placeholder: "e.g. Unit 4, Derby DE74 2TZ", validate: (value, values) => values.stop === "new" && !value ? "Enter the address, or choose a stop." : "" }
+        { name: "address", label: "New address with postcode", type: "text", placeholder: "E.g. Unit 4, Derby DE74 2TZ", validate: (value, values) => values.stop === "new" && !value ? "Enter the address, or choose a stop." : "" }
       ],
       confirmLabel: "Deliver again"
     });

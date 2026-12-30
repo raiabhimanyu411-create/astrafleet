@@ -756,7 +756,7 @@ export function JobFormPage() {
                   </select>
                 </Field>
                 <Field label="Client name" required error={fieldErrors.client_name}>
-                  <input className="af-input" type="text" placeholder="e.g. Northline Retail" value={fields.client_name} name="client_name" onChange={e => set("client_name", e.target.value)} />
+                  <input className="af-input" type="text" placeholder="E.g. Northline Retail" value={fields.client_name} name="client_name" onChange={e => set("client_name", e.target.value)} />
                 </Field>
                 {!isEdit && (
                   <button className="header-action-button" type="button" disabled={!fields.client_name.trim() || copying} title="Fills the addresses, goods and prices of this client's last job. You only add the new times." onClick={copyLastJob}>

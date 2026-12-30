@@ -297,7 +297,7 @@ export function InvoiceFormPage() {
               <p className="af-section-title">Invoice details</p>
               <div className="af-grid-3">
                 <Field label="Invoice number" error={errors.invoice_no}>
-                  <input className="af-input" value={fields.invoice_no} readOnly={locked("invoice_no")} name="invoice_no" onChange={e => set("invoice_no", e.target.value.toUpperCase())} placeholder="e.g. INV-5001" required />
+                  <input className="af-input" value={fields.invoice_no} readOnly={locked("invoice_no")} name="invoice_no" onChange={e => set("invoice_no", e.target.value.toUpperCase())} placeholder="E.g. INV-5001" required />
                 </Field>
                 <Field label="Linked job" error={errors.trip_id} hint={lines.length ? "The jobs of this invoice are listed below" : selectedTrip ? [selectedTrip.lane, `POD ${selectedTrip.podStatus}`, selectedTrip.clientsOnJob > 1 && `${selectedTrip.clientsOnJob} clients on this job, one invoice each`, selectedTrip.notDelivered && `not billed because it was not delivered: ${selectedTrip.notDelivered}`].filter(Boolean).join(" · ") : "Completed jobs that are not invoiced yet"}>
                   <select className="af-select" value={selectedTrip?.key || fields.trip_id || ""} disabled={lines.length > 0 || Boolean(sentAs)} name="trip_id" onChange={e => { handleTripChange(e.target.value); formErrors.clear("trip_id"); }}>
@@ -378,7 +378,7 @@ export function InvoiceFormPage() {
                   <p className="af-section-title">Jobs and charges on this invoice</p>
                   {lines.map((line, index) => (
                     <div className="invoice-line-row" key={line.trip_id || `new-${index}`}>
-                      <input className="af-input" aria-label={`Line ${index + 1}, what it is for`} value={line.description} readOnly={Boolean(sentAs)} maxLength={500} placeholder="e.g. Waiting time, 2 hours" onChange={e => setLine(index, { description: e.target.value })} />
+                      <input className="af-input" aria-label={`Line ${index + 1}, what it is for`} value={line.description} readOnly={Boolean(sentAs)} maxLength={500} placeholder="E.g. Waiting time, 2 hours" onChange={e => setLine(index, { description: e.target.value })} />
                       <input className="af-input" aria-label={`Line ${index + 1}, amount without VAT`} type="number" min="0.01" step="0.01" placeholder="£" value={line.net_amount_gbp} readOnly={Boolean(sentAs)} onChange={e => setLine(index, { net_amount_gbp: e.target.value })} />
                       {!sentAs && <button className="header-action-button" type="button" disabled={lines.length === 1} onClick={() => set("lines", lines.filter((_, i) => i !== index))}>Remove</button>}
                     </div>

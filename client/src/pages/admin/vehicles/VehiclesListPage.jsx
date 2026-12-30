@@ -339,7 +339,7 @@ function TrailerPanel({ trailer: t, problems, busy, isNew, onClose, onInline, on
               <div className="vh-fields">
                 <label className="vh-field">
                   <span>Registration *</span>
-                  <input className="vh-input mono" required value={draft.registration_number} placeholder="e.g. C123456" onChange={e => setDraft(d => ({ ...d, registration_number: e.target.value.toUpperCase() }))} />
+                  <input className="vh-input mono" required value={draft.registration_number} placeholder="E.g. C123456" onChange={e => setDraft(d => ({ ...d, registration_number: e.target.value.toUpperCase() }))} />
                 </label>
                 <label className="vh-field">
                   <span>Trailer code</span>
@@ -595,7 +595,7 @@ export function VehiclesListPage() {
       message: "Only a truck added by mistake, with no jobs or records, can be deleted. A truck that has left the fleet should be marked Stopped instead. The deleted record is kept in the activity report.",
       label: "Reason for deleting",
       minLength: 5,
-      placeholder: "e.g. Added twice by mistake",
+      placeholder: "E.g. Added twice by mistake",
       confirmLabel: "Delete truck",
       tone: "danger"
     });
@@ -627,7 +627,7 @@ export function VehiclesListPage() {
       message: "Only a trailer added by mistake, with no jobs or records, can be deleted. The deleted record is kept in the activity report.",
       label: "Reason for deleting",
       minLength: 5,
-      placeholder: "e.g. Added twice by mistake",
+      placeholder: "E.g. Added twice by mistake",
       confirmLabel: "Delete trailer",
       tone: "danger"
     });

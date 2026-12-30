@@ -154,7 +154,7 @@ export function VehicleDetailPage() {
   async function handleDeleteMaint(recId) {
     const reason = await promptDialog({
       title: "Remove this maintenance record?", message: "The removed record is kept in the activity report.", label: "Reason for removing",
-      minLength: 5, placeholder: "e.g. Entered twice by mistake", confirmLabel: "Remove", tone: "danger"
+      minLength: 5, placeholder: "E.g. Entered twice by mistake", confirmLabel: "Remove", tone: "danger"
     });
     if (!reason) return;
     try {
@@ -406,7 +406,7 @@ export function VehicleDetailPage() {
                     </label>
                     <label className="af-field">
                       <span className="af-label">Garage / workshop</span>
-                      <input className="af-input" type="text" placeholder="e.g. City Truck Centre" value={maintForm.garage_name} onChange={e => setMaintForm(p => ({ ...p, garage_name: e.target.value }))} />
+                      <input className="af-input" type="text" placeholder="E.g. City Truck Centre" value={maintForm.garage_name} onChange={e => setMaintForm(p => ({ ...p, garage_name: e.target.value }))} />
                     </label>
                     <label className="af-field">
                       <span className="af-label">Cost (£)</span>
@@ -414,7 +414,7 @@ export function VehicleDetailPage() {
                     </label>
                     <label className="af-field">
                       <span className="af-label">Mileage at service</span>
-                      <input className="af-input" type="number" placeholder="e.g. 85000" value={maintForm.mileage} onChange={e => setMaintForm(p => ({ ...p, mileage: e.target.value }))} />
+                      <input className="af-input" type="number" placeholder="E.g. 85000" value={maintForm.mileage} onChange={e => setMaintForm(p => ({ ...p, mileage: e.target.value }))} />
                     </label>
                     <label className="af-field">
                       <span className="af-label">Next due</span>
@@ -494,7 +494,7 @@ export function VehicleDetailPage() {
                     </label>
                     <label className="af-field">
                       <span className="af-label">Inspector name <span style={{ color: "#C62828" }}>*</span></span>
-                      <input className="af-input" type="text" placeholder="e.g. John Smith" value={inspForm.inspector_name} onChange={e => setInspForm(p => ({ ...p, inspector_name: e.target.value }))} required />
+                      <input className="af-input" type="text" placeholder="E.g. John Smith" value={inspForm.inspector_name} onChange={e => setInspForm(p => ({ ...p, inspector_name: e.target.value }))} required />
                     </label>
                     <label className="af-field">
                       <span className="af-label">Next inspection due</span>
@@ -566,7 +566,7 @@ export function VehicleDetailPage() {
                     </label>
                     <label className="af-field">
                       <span className="af-label">Reported by</span>
-                      <input className="af-input" type="text" placeholder="e.g. Driver name" value={defectForm.reported_by} onChange={e => setDefectForm(p => ({ ...p, reported_by: e.target.value }))} />
+                      <input className="af-input" type="text" placeholder="E.g. Driver name" value={defectForm.reported_by} onChange={e => setDefectForm(p => ({ ...p, reported_by: e.target.value }))} />
                     </label>
                   </div>
                   <div className="af-field" style={{ marginTop: 12 }}>

@@ -127,10 +127,10 @@ export function DriverFormPage() {
               <p className="af-section-title">Personal details</p>
               <div className="af-grid-3">
                 <Field label="Name" required error={errors.full_name}>
-                  <input className="af-input" type="text" placeholder="e.g. James Williams" value={fields.full_name} name="full_name" onChange={e => set("full_name", e.target.value)} required />
+                  <input className="af-input" type="text" placeholder="E.g. James Williams" value={fields.full_name} name="full_name" onChange={e => set("full_name", e.target.value)} required />
                 </Field>
                 <Field label="Contact number" error={errors.phone}>
-                  <input className="af-input" type="tel" placeholder="e.g. 07911 123456" value={fields.phone} name="phone" onChange={e => set("phone", e.target.value)} />
+                  <input className="af-input" type="tel" placeholder="E.g. 07911 123456" value={fields.phone} name="phone" onChange={e => set("phone", e.target.value)} />
                 </Field>
               </div>
             </div>

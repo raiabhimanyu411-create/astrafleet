@@ -323,7 +323,7 @@ export function AdminActivityPage() {
               {visibleLogs.map(log => (
                 <tr key={log.id} className={String(log.id) === filters.eventId ? "activity-row-focus" : undefined}>
                   <td><strong>{log.at}</strong><small>{log.ipAddress}</small></td>
-                  <td><strong>{log.actorName}</strong><small>{log.actorRole}</small></td>
+                  <td><strong>{log.actorName}</strong><small>{sentence(log.actorRole)}</small></td>
                   <td><strong>{moduleName(log.module)}</strong>{log.entityType && log.entityType !== "panel" && <small>{sentence(log.entityType)}</small>}</td>
                   <td><StatusPill tone={actionTone[log.action] || "neutral"}>{actionName(log.action)}</StatusPill></td>
                   <td><strong>{recordName(log)}</strong>{log.entityId ? <small>ID {log.entityId}</small> : null}</td>

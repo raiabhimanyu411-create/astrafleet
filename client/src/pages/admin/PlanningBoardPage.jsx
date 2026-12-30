@@ -1,3 +1,4 @@
+import { statusLabel } from "../../components/StatusPill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getJobFormData, getJobs } from "../../api/jobApi";
@@ -49,7 +50,7 @@ function resourceName(kind, row) {
   return row.trailer_code || row.registration_number;
 }
 function resourceSub(kind, row) {
-  if (kind === "driver") return row.shift_status === "ready" ? "Ready" : row.shift_status === "rest" ? "On rest" : row.shift_status || "";
+  if (kind === "driver") return row.shift_status === "ready" ? "Ready" : row.shift_status === "rest" ? "On rest" : statusLabel(row.shift_status) || "";
   if (kind === "vehicle") return [row.truck_type, row.capacity_tonnes ? `${Number(row.capacity_tonnes)} t` : ""].filter(Boolean).join(" · ");
   return row.trailer_type || "";
 }

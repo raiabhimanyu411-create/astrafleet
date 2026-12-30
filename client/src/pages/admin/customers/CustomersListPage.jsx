@@ -266,7 +266,7 @@ export function CustomersListPage() {
       message: "Only a customer added by mistake, with no jobs or invoices, can be deleted. A customer you have worked with should be closed instead. The deleted record is kept in the activity report.",
       label: "Reason for deleting",
       minLength: 5,
-      placeholder: "e.g. Added twice by mistake",
+      placeholder: "E.g. Added twice by mistake",
       confirmLabel: "Delete customer",
       tone: "danger"
     });

@@ -432,7 +432,7 @@ function InventoryManager({ items = [], onChanged, onError }) {
             <button type="button" onClick={() => setFormOpen(false)} aria-label="Close inventory form">×</button>
           </div>
           <div className="inventory-form-grid">
-            <label><span>Item name *</span><input required maxLength="120" value={form.partName} onChange={(e) => setForm({ ...form, partName: e.target.value })} placeholder="e.g. Air filter" /></label>
+            <label><span>Item name *</span><input required maxLength="120" value={form.partName} onChange={(e) => setForm({ ...form, partName: e.target.value })} placeholder="E.g. Air filter" /></label>
             <label><span>Category</span><input maxLength="80" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Service parts" /></label>
             <label><span>Current stock</span><input required min="0" step="1" type="number" value={form.stockQty} onChange={(e) => setForm({ ...form, stockQty: e.target.value })} /></label>
             <label><span>Low-stock alert at</span><input required min="0" step="1" type="number" value={form.reorderLevel} onChange={(e) => setForm({ ...form, reorderLevel: e.target.value })} /></label>
@@ -984,7 +984,7 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
           {(!editingJob || form.service_type === "Full Service") && (
             <>
               <Field label="Completed Mileage (km)" autoFilled={isAutoFilled("completed_mileage_km")}>
-                <input className="af-input" type="number" min="0" value={form.completed_mileage_km} onChange={(e) => set("completed_mileage_km", e.target.value)} placeholder="e.g. 185000" />
+                <input className="af-input" type="number" min="0" value={form.completed_mileage_km} onChange={(e) => set("completed_mileage_km", e.target.value)} placeholder="E.g. 185000" />
               </Field>
               <Field label="Next Due Mileage (km)">
                 <input className="af-input" type="number" min="0" value={form.next_due_mileage_km} onChange={(e) => set("next_due_mileage_km", e.target.value)} placeholder={`Auto +${Number(maintenanceIntervals.serviceKm).toLocaleString("en-GB")} km`} />
@@ -1036,7 +1036,7 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
             </p>
           )}
           <Field label="Bill / Invoice Number" autoFilled={isAutoFilled("bill_number")}>
-            <input className="af-input" value={form.bill_number} onChange={(e) => set("bill_number", e.target.value)} placeholder="e.g. INV-9821" />
+            <input className="af-input" value={form.bill_number} onChange={(e) => set("bill_number", e.target.value)} placeholder="E.g. INV-9821" />
           </Field>
           <Field label="Bill Date" autoFilled={isAutoFilled("bill_date")}>
             <input className="af-input" type="date" max={ukDateKey()} value={form.bill_date} onChange={(e) => set("bill_date", e.target.value)} />
@@ -1488,11 +1488,11 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
               </Field>
               {target.assetType !== "trailer" && (
                 <Field label="Odometer Reading (KM)" autoFilled={isAutoFilled("completed_mileage_km")}>
-                  <input className="af-input" type="number" min="0" step="1" value={form.completed_mileage_km} onChange={(e) => set("completed_mileage_km", e.target.value)} placeholder="e.g. 45230" />
+                  <input className="af-input" type="number" min="0" step="1" value={form.completed_mileage_km} onChange={(e) => set("completed_mileage_km", e.target.value)} placeholder="E.g. 45230" />
                 </Field>
               )}
               <Field label="Bill / Invoice Number" autoFilled={isAutoFilled("bill_number")}>
-                <input className="af-input" value={form.bill_number} onChange={(e) => set("bill_number", e.target.value)} placeholder="e.g. INV-9821" />
+                <input className="af-input" value={form.bill_number} onChange={(e) => set("bill_number", e.target.value)} placeholder="E.g. INV-9821" />
               </Field>
               <Field label="Bill Amount (£)" autoFilled={isAutoFilled("bill_amount_gbp")}>
                 <input className="af-input" type="number" min="0" step="0.01" value={form.bill_amount_gbp} onChange={(e) => set("bill_amount_gbp", e.target.value)} />
@@ -1635,7 +1635,7 @@ function BreakdownModal({ vehicles, onClose, onSaved }) {
             </select>
           </Field>
           <Field label="Problem / Defect Type">
-            <input className="af-input" value={form.defect_type} onChange={(e) => set("defect_type", e.target.value)} placeholder="e.g. Brake failure, Tyre blowout, Engine fault" required />
+            <input className="af-input" value={form.defect_type} onChange={(e) => set("defect_type", e.target.value)} placeholder="E.g. Brake failure, Tyre blowout, Engine fault" required />
           </Field>
           <Field label="Severity">
             <select className="af-select" value={form.severity} onChange={(e) => set("severity", e.target.value)}>
@@ -1646,7 +1646,7 @@ function BreakdownModal({ vehicles, onClose, onSaved }) {
             <input className="af-input" value={form.reported_by} onChange={(e) => set("reported_by", e.target.value)} placeholder="Driver or staff name" />
           </Field>
           <Field label="Location">
-            <input className="af-input" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="e.g. M6 J16 northbound, or postcode" />
+            <input className="af-input" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="E.g. M6 J16 northbound, or postcode" />
           </Field>
           {!isTrailer && (
             <Field label="Odometer (miles)">
@@ -1670,7 +1670,7 @@ function BreakdownModal({ vehicles, onClose, onSaved }) {
             <input className="af-input" type="number" min="0" step="0.01" value={form.estimated_cost_gbp} onChange={(e) => set("estimated_cost_gbp", e.target.value)} />
           </Field>
           <Field label="Bill / Invoice Number">
-            <input className="af-input" value={form.bill_number} onChange={(e) => set("bill_number", e.target.value)} placeholder="e.g. INV-1234" />
+            <input className="af-input" value={form.bill_number} onChange={(e) => set("bill_number", e.target.value)} placeholder="E.g. INV-1234" />
           </Field>
           <Field label="Bill Amount (£)">
             <input className="af-input" type="number" min="0" step="0.01" value={form.bill_amount_gbp} onChange={(e) => set("bill_amount_gbp", e.target.value)} />
@@ -1792,7 +1792,7 @@ function VorModal({ vehicles, profiles, onClose, onSaved }) {
             </div>
             <div className="maintenance-form-grid single">
               <Field label="Reason">
-                <textarea className="af-textarea" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} placeholder="e.g. Awaiting parts, MOT failure, accident damage..." required />
+                <textarea className="af-textarea" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} placeholder="E.g. Awaiting parts, MOT failure, accident damage..." required />
               </Field>
             </div>
             {error && <p className="lp-error">{error}</p>}

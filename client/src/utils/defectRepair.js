@@ -7,7 +7,7 @@ export async function askRepairDetails(defectName) {
     message: "This is kept on the vehicle's record with your name as sign-off.",
     confirmLabel: "Close defect",
     fields: [
-      { name: "repair_notes", label: "Repair done", type: "textarea", required: true, minLength: 5, placeholder: "e.g. Front brake pads and discs replaced, road tested" },
+      { name: "repair_notes", label: "Repair done", type: "textarea", required: true, minLength: 5, placeholder: "E.g. Front brake pads and discs replaced, road tested" },
       { name: "repaired_by", label: "Repaired by", required: true, minLength: 2, placeholder: "Mechanic or garage name" }
     ]
   });
