@@ -12,7 +12,7 @@ const { canSeeBankDetails } = require("../utils/workspaceRoles");
 const { buildChangeSet, logActivity, revokeUserSessions } = require("../utils/auditLogger");
 const { attachJobCoordinates } = require("../utils/postcodeGeo");
 const { snapshotCostSettings } = require("../utils/jobCostSettings");
-const { driverBlockers, checkJobStartable } = require("../utils/dispatchCompliance");
+const { checkJobStartable } = require("../utils/dispatchCompliance");
 const { ensureComplianceSchema } = require("../utils/complianceSchema");
 const { jobEventTime, tapTimeKey } = require("../utils/driverEventTime");
 const { normalizePhone, normalizePersonName } = require("../utils/ukContact");
@@ -209,6 +209,8 @@ async function ensureDriverOpsSchema() {
   if (driverOpsSchemaReady) return;
   await ensureComplianceSchema();
   await addColumnIfMissing("trips", "deleted_at", "DATETIME DEFAULT NULL");
+  // "In review" was a driver waiting for the document check, which no longer exists.
+  await db.query("UPDATE drivers SET shift_status='ready' WHERE shift_status='review' AND archived_at IS NULL");
   await addColumnIfMissing("drivers", "assigned_vehicle_id", "INT DEFAULT NULL");
   await addColumnIfMissing("drivers", "address", "TEXT DEFAULT NULL");
   await addColumnIfMissing("drivers", "postcode", "VARCHAR(20) DEFAULT NULL");
@@ -729,23 +731,8 @@ exports.getMyDriverPanel = async (req, res) => {
       [driver.id]
     );
 
+    // Driver documents are checked outside this system. The field stays, empty, for the mobile app.
     const docWarnings = [];
-    function pushWarn(label, dateStr) {
-      const days = daysUntil(dateStr);
-      if (days !== null && days < 90) {
-        docWarnings.push({ label, days, tone: days < 30 ? "danger" : "warning", expiry: fmtDate(dateStr) });
-      }
-    }
-    pushWarn("Driving Licence", driver.license_expiry);
-    pushWarn("Medical Certificate", driver.medical_expiry);
-    pushWarn("CPC Card", driver.cpc_expiry);
-    pushWarn("Tacho Card", driver.tacho_card_expiry);
-
-    const [driverDocRows] = await db.query(
-      `SELECT document_type, expiry_date FROM driver_documents WHERE driver_id=?`,
-      [driver.id]
-    );
-    for (const doc of driverDocRows) pushWarn(doc.document_type, doc.expiry_date);
 
     const podHistory = jobs
       .filter(j => j.status === "delivered")
@@ -777,7 +764,8 @@ exports.getMyDriverPanel = async (req, res) => {
         employeeCode: driver.employee_code,
         homeDepot: driver.home_depot,
         shiftStatus: driver.shift_status,
-        complianceStatus: driver.compliance_status
+        // Nothing about a driver is verified here any more; older app versions still show this word.
+        complianceStatus: "clear"
       },
       shift: activeShift ? {
         id: activeShift.id,
@@ -1901,21 +1889,6 @@ exports.getMyNotifications = async (req, res) => {
 
 // GET /api/drivers
 // Soonest licence/medical/CPC/tacho expiry; the 2099 placeholder used for "not recorded" is ignored.
-function nextDocumentExpiry(row) {
-  const docs = [
-    ["Licence", row.license_expiry],
-    ["Medical", row.medical_expiry],
-    ["CPC", row.cpc_expiry],
-    ["Tacho card", row.tacho_card_expiry]
-  ]
-    .map(([label, date]) => ({ label, date, days: daysUntil(date) }))
-    .filter(doc => doc.days !== null && rawDate(doc.date) < "2099-01-01")
-    .sort((a, b) => a.days - b.days);
-  if (!docs.length) return null;
-  const soonest = docs[0];
-  return { label: soonest.label, date: fmtDate(soonest.date), days: soonest.days, tone: expiryTone(soonest.date) };
-}
-
 exports.listDrivers = async (req, res) => {
   try {
     await ensureDriverOpsSchema();
@@ -1923,35 +1896,14 @@ exports.listDrivers = async (req, res) => {
     const [[counts]] = await db.query(
       `SELECT COUNT(*) as total,
         COALESCE(SUM(shift_status='ready'), 0)           as ready,
-        COALESCE(SUM(shift_status='on_trip'), 0)         as on_trip,
-        COALESCE(SUM(compliance_status='blocked'), 0)    as blocked,
-        COALESCE(SUM(compliance_status='review'), 0)     as review,
-        COALESCE(SUM(onboarding_status IN ('new','docs_pending')), 0) as onboarding,
-        COALESCE(SUM(
-          license_expiry < CURDATE()
-          OR medical_expiry < CURDATE()
-          OR cpc_expiry < CURDATE()
-          OR tacho_card_expiry < CURDATE()
-        ), 0) as expired_docs,
-        COALESCE(SUM(
-          license_expiry IS NULL OR medical_expiry IS NULL OR cpc_expiry IS NULL OR tacho_card_expiry IS NULL
-        ), 0) as missing_docs,
-        COALESCE(SUM(
-          license_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-          OR medical_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-          OR cpc_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-          OR tacho_card_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-        ), 0) as expiring_docs
+        COALESCE(SUM(shift_status='on_trip'), 0)         as on_trip
        FROM drivers
        WHERE archived_at IS NULL`
     );
 
     const [rows] = await db.query(
       `SELECT d.id, d.employee_code, d.full_name, d.phone, d.home_depot,
-              d.license_number, d.license_expiry, d.medical_expiry,
-              d.cpc_number, d.cpc_expiry, d.tacho_card_number, d.tacho_card_expiry,
-              d.dvla_check_date, d.penalty_points,
-              d.onboarding_status, d.shift_status, d.compliance_status,
+              d.shift_status,
               d.assigned_vehicle_id, d.salary_gbp, d.commission_rate, d.internal_score,
               d.created_at, d.archived_at, d.user_id,
               u.email,
@@ -1968,7 +1920,7 @@ exports.listDrivers = async (req, res) => {
           SELECT driver_id,
                  COUNT(*) AS total_trips,
                  SUM(dispatch_status IN ('planned','loading','active')) AS open_trips
-          FROM trips GROUP BY driver_id
+          FROM trips WHERE deleted_at IS NULL GROUP BY driver_id
        ) t ON t.driver_id = d.id
        LEFT JOIN (
           SELECT driver_id, COUNT(*) AS total_docs
@@ -1983,28 +1935,19 @@ exports.listDrivers = async (req, res) => {
        ORDER BY d.created_at DESC`
     );
 
-    const complianceTone = { clear: "success", review: "warning", blocked: "danger" };
-    const shiftTone      = { ready: "success", on_trip: "warning", rest: "neutral", review: "danger" };
-    // Same rules the server uses when a driver is put on a job (utils/dispatchCompliance.js).
-    const blockersById = await driverBlockers(db, rows.filter(r => !r.archived_at).map(r => r.id));
-    const blockersOf = r => blockersById.get(Number(r.id))?.all || [];
-    const isReady = r => !r.archived_at && r.shift_status === "ready" && !blockersOf(r).length && !Number(r.open_trips || 0);
+    const shiftTone      = { ready: "success", on_trip: "warning", rest: "neutral", review: "neutral" };
+    const isReady = r => !r.archived_at && r.shift_status === "ready" && !Number(r.open_trips || 0);
     const active = rows.filter(r => !r.archived_at);
     const readyCount = active.filter(isReady).length;
-    const blockedCount = active.filter(r => blockersOf(r).length).length;
     const canSeePay = req.sessionUser?.role === "admin";
 
     res.json({
       stats: [
         { label: "Total drivers", value: Number(counts.total), description: "All registered drivers.", change: "Live from database", tone: "neutral" },
-        { label: "Ready for dispatch", value: readyCount, description: "Ready shift, no open job, all documents valid.", change: "Dispatch ready", tone: "success" },
+        { label: "Ready for dispatch", value: readyCount, description: "Ready shift, no open job.", change: "Dispatch ready", tone: "success" },
         { label: "On trip", value: Number(counts.on_trip), description: "Currently assigned on road.", change: "Live fleet", tone: "warning" },
-        { label: "Blocked / review", value: blockedCount, description: "Cannot be dispatched without fixing records or an override.", change: "Ops review", tone: blockedCount ? "danger" : "success" }
       ],
       driverHealth: [
-        { label: "Expired or missing docs", value: Number(counts.expired_docs) + Number(counts.missing_docs), description: "Licence, medical, CPC or tacho expired or not recorded.", change: "Stop dispatch", tone: Number(counts.expired_docs) + Number(counts.missing_docs) ? "danger" : "success" },
-        { label: "Expiring docs", value: Number(counts.expiring_docs), description: "Documents expiring within 90 days.", change: "Renewal queue", tone: counts.expiring_docs ? "warning" : "success" },
-        { label: "Onboarding queue", value: Number(counts.onboarding), description: "New or docs-pending drivers.", change: "Admin check", tone: counts.onboarding ? "warning" : "success" },
         { label: "Unread messages", value: rows.reduce((sum, r) => sum + Number(r.unread_messages || 0), 0), description: "Driver messages needing reply.", change: "Support desk", tone: rows.some(r => Number(r.unread_messages || 0) > 0) ? "danger" : "success" }
       ],
       drivers: rows.map(r => ({
@@ -2014,32 +1957,12 @@ exports.listDrivers = async (req, res) => {
         phone: r.phone || "—",
         email: r.email || "—",
         homeDepot: r.home_depot || "—",
-        licenceNumber: r.license_number,
-        licenceExpiry: fmtDate(r.license_expiry),
-        licenceExpiryRaw: rawDate(r.license_expiry),
-        licenceExpiryTone: expiryTone(r.license_expiry),
-        medicalExpiry: fmtDate(r.medical_expiry),
-        medicalExpiryRaw: rawDate(r.medical_expiry),
-        medicalExpiryTone: expiryTone(r.medical_expiry),
-        cpcExpiry: fmtDate(r.cpc_expiry),
-        cpcExpiryRaw: rawDate(r.cpc_expiry),
-        cpcExpiryTone: expiryTone(r.cpc_expiry),
-        tachoExpiry: fmtDate(r.tacho_card_expiry),
-        tachoExpiryRaw: rawDate(r.tacho_card_expiry),
-        tachoExpiryTone: expiryTone(r.tacho_card_expiry),
-        onboardingStatus: r.onboarding_status,
         shiftStatus: r.shift_status,
         shiftTone: shiftTone[r.shift_status] || "neutral",
-        complianceStatus: r.compliance_status,
-        complianceTone: complianceTone[r.compliance_status] || "neutral",
         assignedVehicle: r.assigned_vehicle || "—",
         // Pay is personal data (UK GDPR): only admins receive it.
         salary: canSeePay ? fmtAmount(r.salary_gbp) : null,
         commissionRate: canSeePay ? (r.commission_rate != null ? `${Number(r.commission_rate)}%` : "—") : null,
-        dvlaCheck: fmtDate(r.dvla_check_date),
-        dvlaCheckRaw: rawDate(r.dvla_check_date),
-        penaltyPoints: r.penalty_points ?? null,
-        dispatchBlockers: blockersOf(r),
         dispatchReady: isReady(r),
         internalScore: r.internal_score ?? "—",
         totalTrips: Number(r.total_trips),
@@ -2047,12 +1970,6 @@ exports.listDrivers = async (req, res) => {
         totalDocs: Number(r.total_docs),
         unreadMessages: Number(r.unread_messages || 0),
         lastMessageAt: fmtDateTime(r.last_message_at),
-        // Missing dates count as a risk too: "not recorded" is never "safe".
-        docRisk: [r.license_expiry, r.medical_expiry, r.cpc_expiry, r.tacho_card_expiry].some(date => {
-          const days = daysUntil(date);
-          return days === null || days < 90;
-        }),
-        nextExpiry: nextDocumentExpiry(r),
         hasLogin: Boolean(r.user_id),
         archived: Boolean(r.archived_at),
         archivedAt: fmtDate(r.archived_at),
@@ -2092,7 +2009,7 @@ exports.updateDriverInline = async (req, res) => {
     };
     const allowedValues = {
       onboarding_status: new Set(["new", "docs_pending", "approved", "rejected"]),
-      shift_status: new Set(["ready", "on_trip", "rest", "review"]),
+      shift_status: new Set(["ready", "on_trip", "rest"]),
       compliance_status: new Set(["clear", "review", "blocked"])
     };
 
@@ -2176,8 +2093,6 @@ exports.getDriverById = async (req, res) => {
     );
 
     const complianceTone = { clear: "success", review: "warning", blocked: "danger" };
-    // Same dispatch check as the Drivers list and job assignment (utils/dispatchCompliance.js).
-    const dispatchBlockers = d.archived_at ? [] : ((await driverBlockers(db, [d.id])).get(Number(d.id))?.all || []);
     const dispatchTone   = { active: "success", loading: "warning", blocked: "danger", planned: "neutral", completed: "neutral" };
     const verifyTone     = { valid: "success", expiring: "warning", expired: "danger", pending: "neutral" };
 
@@ -2196,7 +2111,6 @@ exports.getDriverById = async (req, res) => {
       shiftStatus: d.shift_status,
       complianceStatus: d.compliance_status,
       complianceTone: complianceTone[d.compliance_status] || "neutral",
-      dispatchBlockers,
       archived: Boolean(d.archived_at),
       assignedVehicleId: d.assigned_vehicle_id,
       salaryGbp: req.sessionUser?.role === "admin" ? d.salary_gbp : null,
@@ -2334,7 +2248,6 @@ exports.createDriver = async (req, res) => {
 
     employee_code = employee_code || await nextDriverCode(conn);
     license_number = license_number || "Pending";
-    // A missing date stays empty ("not recorded"), which blocks dispatch until it is filled in.
     license_expiry = license_expiry || null;
     medical_expiry = medical_expiry || null;
 
@@ -2376,9 +2289,9 @@ exports.createDriver = async (req, res) => {
         req.sessionUser?.role === "admin" ? commission_rate || null : null,
         internal_score || null,
         accident_incident_record || null, penalty_deduction_record || null,
-        onboarding_status || "new",
-        "review",
-        compliance_status || "review"
+        onboarding_status || "active",
+        "ready", // can be put on a job straight away
+        compliance_status || "clear"
       ]
     );
     const licenceCheck = await saveLicenceCheck(conn, result.insertId, req.body);
@@ -2388,7 +2301,7 @@ exports.createDriver = async (req, res) => {
     }
 
     await conn.commit();
-    created = { id: result.insertId, employee_code, compliance_status: compliance_status || "review" };
+    created = { id: result.insertId, employee_code };
   } catch (err) {
     await conn.rollback();
     if (err.code === "ER_DUP_ENTRY") {
@@ -2410,7 +2323,7 @@ exports.createDriver = async (req, res) => {
     entityType: "driver",
     entityId: created.id,
     entityLabel: fullName,
-    details: { employee_code: created.employee_code, compliance_status: created.compliance_status }
+    details: { employee_code: created.employee_code }
   });
   res.status(201).json({ message: "Driver created.", id: created.id });
 };
@@ -2540,7 +2453,7 @@ exports.updateDriver = async (req, res) => {
         accident_incident_record ?? existing.accident_incident_record ?? null,
         penalty_deduction_record ?? existing.penalty_deduction_record ?? null,
         onboarding_status || existing.onboarding_status || "new",
-        shift_status || existing.shift_status || "review",
+        shift_status || existing.shift_status || "ready",
         compliance_status || existing.compliance_status || "review",
         id
       ]
@@ -2644,7 +2557,7 @@ exports.setDriverArchived = async (req, res) => {
       if (driver.user_id) await revokeUserSessions(driver.user_id);
     } else {
       await db.query(
-        `UPDATE drivers SET archived_at = NULL, compliance_status = 'review', shift_status = 'review' WHERE id = ?`,
+        `UPDATE drivers SET archived_at = NULL, compliance_status = 'clear', shift_status = 'ready' WHERE id = ?`,
         [id]
       );
     }
@@ -2656,7 +2569,7 @@ exports.setDriverArchived = async (req, res) => {
       entityId: id,
       entityLabel: driver.full_name
     });
-    res.json({ message: archived ? "Driver archived." : "Driver restored for compliance review." });
+    res.json({ message: archived ? "Driver archived." : "Driver restored." });
   } catch (err) {
     res.status(500).json({ message: "Driver archive error", error: err.message });
   }

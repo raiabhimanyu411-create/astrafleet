@@ -222,13 +222,10 @@ export function DriverChatWidget({ compact = false, initialDriverId = null, hide
           <div className="admin-chat-thread-head">
             <div>
               <strong>{selectedDriver?.fullName || "Select a driver"}</strong>
-              <p>{selectedDriver ? `${selectedDriver.shiftStatus} · ${selectedDriver.complianceStatus}` : "Choose a driver to open support chat"}</p>
+              <p>{selectedDriver ? (selectedDriver.phone || "") : "Choose a driver to open support chat"}</p>
             </div>
             {selectedDriver && (
               <div className="admin-chat-driver-status">
-                <StatusPill tone={selectedDriver.complianceStatus === "clear" ? "success" : selectedDriver.complianceStatus === "blocked" ? "danger" : "warning"}>
-                  {selectedDriver.complianceStatus}
-                </StatusPill>
                 <StatusPill tone={selectedDriver.shiftStatus === "ready" ? "success" : selectedDriver.shiftStatus === "on_trip" ? "warning" : "neutral"}>
                   {selectedDriver.shiftStatus?.replace("_", " ")}
                 </StatusPill>

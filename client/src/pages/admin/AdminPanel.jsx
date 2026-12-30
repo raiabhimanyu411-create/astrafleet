@@ -269,7 +269,6 @@ export function AdminPanel() {
     .sort((a, b) => Number(b.tone === "danger") - Number(a.tone === "danger"));
   const tripPlans = data?.tripPlans || [];
   const trackingBoard = data?.trackingBoard || [];
-  const driverQueue = data?.driverQueue || [];
   const employeeRequests = data?.employeeRequests || [];
   const invoices = data?.finance || [];
   const trend = data?.monthlyTrend || [];
@@ -494,24 +493,6 @@ export function AdminPanel() {
                   </li>
                 ))}
               </ul>
-            </OvCard>
-
-            <OvCard title="Driver compliance" count={data?.driverQueueTotal ?? driverQueue.length} to="/admin/drivers">
-              {driverQueue.length ? (
-                <ul className="ov-list">
-                  {driverQueue.slice(0, 4).map((driver) => (
-                    <li key={driver.name}>
-                      <div>
-                        <strong>{driver.name}</strong>
-                        <small>{driver.assignment}</small>
-                      </div>
-                      <OvBadge tone={driver.tone}>{driver.compliance}</OvBadge>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                !loading && <OvEmpty>All drivers are compliant ✓</OvEmpty>
-              )}
             </OvCard>
 
             <OvCard title="Unpaid invoices" count={invoices.length} to="/admin/finance">

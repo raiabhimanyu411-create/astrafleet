@@ -818,7 +818,7 @@ exports.getFormData = async (req, res) => {
     const [drivers] = await db.query(
       `SELECT id, full_name, employee_code, phone, shift_status, compliance_status
        FROM drivers
-       WHERE compliance_status != 'blocked' AND archived_at IS NULL
+       WHERE archived_at IS NULL
        ORDER BY shift_status='ready' DESC, full_name ASC`
     );
     const [vehicles] = await db.query(
@@ -1011,7 +1011,7 @@ exports.listJobs = async (req, res) => {
                  AND t.deleted_at IS NULL AND t.dispatch_status IN ('planned','loading','active')
                ORDER BY t.id DESC LIMIT 1) AS busy_trip_code
        FROM drivers
-       WHERE compliance_status != 'blocked' AND archived_at IS NULL
+       WHERE archived_at IS NULL
        ORDER BY shift_status='ready' DESC, full_name ASC`
     );
     const [vehicles] = await db.query(

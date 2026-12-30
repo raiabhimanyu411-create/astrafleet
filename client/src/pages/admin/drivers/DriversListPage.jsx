@@ -8,37 +8,8 @@ import "./DriversListPage.css";
 import { confirmDialog } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
 
-const SHIFT_LABEL = { ready: "Ready", on_trip: "On trip", rest: "Resting", review: "In review" };
-const SHIFT_TONE = { ready: "success", on_trip: "info", rest: "neutral", review: "warning" };
-const COMPLIANCE_LABEL = { clear: "Compliant", review: "Under review", blocked: "Blocked" };
-const COMPLIANCE_TONE = { clear: "success", review: "warning", blocked: "danger" };
-// A driver marked "Compliant" can still be stopped by the dispatch check (expired licence, missing
-// walkaround...). Show that instead of a green tick, with the first reason.
-function ComplianceBadge({ driver, withReason = false }) {
-  const blockers = driver.dispatchBlockers || [];
-  if (blockers.length) {
-    return (
-      <span className="dv-compliance-blocked" title={blockers.join("\n")}>
-        <Badge tone="danger">Cannot dispatch</Badge>
-        {withReason && <small>{blockers[0]}{blockers.length > 1 ? ` +${blockers.length - 1} more` : ""}</small>}
-      </span>
-    );
-  }
-  return <Badge tone={COMPLIANCE_TONE[driver.complianceStatus]}>{COMPLIANCE_LABEL[driver.complianceStatus] || driver.complianceStatus}</Badge>;
-}
-
-const ONBOARDING_LABEL = { new: "New", docs_pending: "Documents pending", approved: "Approved", rejected: "Rejected" };
-
-// Licence and medical expiry are required columns, so they can be changed but not cleared.
-const DOCUMENTS = [
-  { field: "licenceExpiry", raw: "licenceExpiryRaw", label: "Driving licence", required: true },
-  { field: "medicalExpiry", raw: "medicalExpiryRaw", label: "D4 medical", required: true },
-  { field: "cpcExpiry", raw: "cpcExpiryRaw", label: "Driver CPC" },
-  { field: "tachoExpiry", raw: "tachoExpiryRaw", label: "Tacho card" }
-];
-
-const UK_TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
-
+const SHIFT_LABEL = { ready: "Ready", on_trip: "On trip", rest: "Resting" };
+const SHIFT_TONE = { ready: "success", on_trip: "info", rest: "neutral" };
 function exportCsv(name, rows) {
   const csv = rows
     .map(row => row.map(value => `"${String(value ?? "").replaceAll('"', '""')}"`).join(","))
@@ -57,20 +28,6 @@ function initials(name = "") {
 
 function blank(value) {
   return value === "—" ? "" : value ?? "";
-}
-
-// Calendar-day distance from today in the UK (DST-safe: both sides are dates, not instants).
-function daysFromToday(isoDate) {
-  if (!isoDate) return null;
-  const toUtc = value => Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)));
-  return Math.round((toUtc(isoDate) - toUtc(UK_TODAY)) / 86400000);
-}
-
-function expiryText(days) {
-  if (days === null || days === undefined) return "Not recorded";
-  if (days < 0) return `Expired ${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"} ago`;
-  if (days === 0) return "Expires today";
-  return `Expires in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
 function Badge({ tone = "neutral", children }) {
@@ -108,7 +65,6 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
                   : (
                     <>
                       <Badge tone={SHIFT_TONE[d.shiftStatus]}>{SHIFT_LABEL[d.shiftStatus] || d.shiftStatus}</Badge>
-                      <ComplianceBadge driver={d} />
                     </>
                   )}
               </div>
@@ -120,7 +76,7 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
         <div className="dv-panel-body">
           {d.archived && (
             <p className="dv-note neutral">
-              Archived drivers keep their jobs, PODs and checks, but cannot sign in or be dispatched. Restore to send them back to compliance review.
+              Archived drivers keep their jobs, PODs and checks, but cannot sign in or be dispatched.
             </p>
           )}
 
@@ -163,103 +119,17 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
           {!d.archived && (
             <section className="dv-section">
               <h3>Status</h3>
-              <div className="dv-fields three">
+              <div className="dv-fields">
                 <label className="dv-field">
                   <span>Shift</span>
                   <select className="dv-input" value={d.shiftStatus} onChange={e => onInline(d, "shiftStatus", e.target.value)}>
                     {Object.entries(SHIFT_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </label>
-                <label className="dv-field">
-                  <span>Compliance</span>
-                  <select className="dv-input" value={d.complianceStatus} onChange={e => onInline(d, "complianceStatus", e.target.value)}>
-                    {Object.entries(COMPLIANCE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                </label>
-                <label className="dv-field">
-                  <span>Onboarding</span>
-                  <select className="dv-input" value={d.onboardingStatus} onChange={e => onInline(d, "onboardingStatus", e.target.value)}>
-                    {Object.entries(ONBOARDING_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                </label>
               </div>
             </section>
           )}
 
-          {!d.archived && (d.dispatchBlockers || []).length > 0 && (
-            <section className="dv-section dv-blockers" role="note">
-              <h3>Cannot be dispatched</h3>
-              <ul>{d.dispatchBlockers.map(reason => <li key={reason}>{reason}</li>)}</ul>
-            </section>
-          )}
-
-          <section className="dv-section">
-            <h3>Documents</h3>
-            <ul className="dv-docs">
-              {DOCUMENTS.map(doc => {
-                const raw = d[doc.raw] && d[doc.raw] < "2090-01-01" ? d[doc.raw] : "";
-                const days = daysFromToday(raw);
-                // A date that is not recorded blocks dispatch, so it shows red, not grey.
-                const tone = !raw ? "danger" : days < 0 ? "danger" : days < 30 ? "danger" : days < 90 ? "warning" : "success";
-                return (
-                  <li key={doc.field}>
-                    <div>
-                      <strong>{doc.label}</strong>
-                      <small className={`dv-tone ${tone}`}>{expiryText(raw ? days : null)}</small>
-                    </div>
-                    <input
-                      className="dv-input dv-date"
-                      type="date"
-                      aria-label={`${doc.label} expiry`}
-                      defaultValue={raw}
-                      disabled={d.archived}
-                      onBlur={e => {
-                        if (e.target.value === raw) return;
-                        if (doc.required && !e.target.value) { e.target.value = raw; return; }
-                        onInline(d, doc.field, e.target.value);
-                      }}
-                    />
-                  </li>
-                );
-              })}
-              <li>
-                <div>
-                  <strong>DVLA licence check</strong>
-                  <small className={`dv-tone ${!d.dvlaCheckRaw ? "danger" : daysFromToday(d.dvlaCheckRaw) < -183 ? "danger" : "success"}`}>
-                    {!d.dvlaCheckRaw ? "Not recorded" : daysFromToday(d.dvlaCheckRaw) < -183 ? `Overdue · last ${d.dvlaCheck}` : `Checked ${d.dvlaCheck}`}
-                  </small>
-                </div>
-                <input
-                  className="dv-input dv-date"
-                  type="date"
-                  aria-label="DVLA licence check date"
-                  defaultValue={d.dvlaCheckRaw || ""}
-                  max={UK_TODAY}
-                  disabled={d.archived}
-                  onBlur={e => { if (e.target.value !== (d.dvlaCheckRaw || "")) onInline(d, "dvlaCheck", e.target.value); }}
-                />
-              </li>
-              <li>
-                <div>
-                  <strong>Penalty points</strong>
-                  <small className={`dv-tone ${d.penaltyPoints == null ? "neutral" : Number(d.penaltyPoints) >= 12 ? "danger" : Number(d.penaltyPoints) >= 6 ? "warning" : "success"}`}>
-                    {d.penaltyPoints == null ? "Not recorded" : `${d.penaltyPoints} point${Number(d.penaltyPoints) === 1 ? "" : "s"}`}
-                  </small>
-                </div>
-                <input
-                  className="dv-input dv-date"
-                  type="number"
-                  min="0"
-                  max="30"
-                  aria-label="Penalty points"
-                  defaultValue={d.penaltyPoints ?? ""}
-                  disabled={d.archived}
-                  onBlur={e => { if (e.target.value !== String(d.penaltyPoints ?? "")) onInline(d, "penaltyPoints", e.target.value); }}
-                />
-              </li>
-            </ul>
-            <p className="dv-docs-hint">D4 medical: every 5 years from age 45, every year from 65. Driver CPC and tacho card: every 5 years. Check the licence with DVLA at least every 6 months.</p>
-          </section>
         </div>
 
         <footer className="dv-panel-foot">
@@ -329,17 +199,13 @@ export function DriversListPage() {
 
   const counts = useMemo(() => ({
     ready: activeDrivers.filter(d => d.dispatchReady).length,
-    onTrip: activeDrivers.filter(d => d.shiftStatus === "on_trip").length,
-    attention: activeDrivers.filter(d => (d.dispatchBlockers || []).length > 0).length,
-    docs: activeDrivers.filter(d => d.docRisk).length
+    onTrip: activeDrivers.filter(d => d.shiftStatus === "on_trip").length
   }), [activeDrivers]);
 
   const summaryCards = [
     { key: "", label: "Active drivers", value: activeDrivers.length, tone: "neutral" },
     { key: "ready", label: "Ready to dispatch", value: counts.ready, tone: "success" },
-    { key: "on_trip", label: "On a job", value: counts.onTrip, tone: "info" },
-    { key: "attention", label: "Cannot dispatch", value: counts.attention, tone: counts.attention ? "danger" : "neutral" },
-    { key: "docs", label: "Documents due or missing", value: counts.docs, tone: counts.docs ? "danger" : "neutral" }
+    { key: "on_trip", label: "On a job", value: counts.onTrip, tone: "info" }
   ];
 
   const drivers = useMemo(() => {
@@ -348,8 +214,6 @@ export function DriversListPage() {
       if (!showArchived) {
         if (filter === "ready" && !d.dispatchReady) return false;
         if (filter === "on_trip" && d.shiftStatus !== "on_trip") return false;
-        if (filter === "attention" && !(d.dispatchBlockers || []).length) return false;
-        if (filter === "docs" && !d.docRisk) return false;
       }
       if (!query) return true;
       return [d.fullName, d.employeeCode, d.phone, d.email, d.assignedVehicle]
@@ -383,7 +247,7 @@ export function DriversListPage() {
   async function archive(driver, archived) {
     const confirmed = await confirmDialog(archived
       ? { title: `Archive ${driver.fullName}?`, message: "They will be signed out, removed from dispatch and unassigned from planned jobs. Their history is kept.", confirmLabel: "Archive driver", tone: "danger" }
-      : { title: `Restore ${driver.fullName}?`, message: "They will return as \"Under review\" until compliance is cleared.", confirmLabel: "Restore driver" });
+      : { title: `Restore ${driver.fullName}?`, message: "They can sign in and be put on a job again.", confirmLabel: "Restore driver" });
     if (!confirmed) return;
     setError("");
     setBusyId(driver.id);
@@ -438,15 +302,13 @@ export function DriversListPage() {
 
   function exportDrivers() {
     exportCsv("drivers-register.csv", [
-      ["Code", "Driver", "Phone", "Email", "Shift", "Compliance", "Next expiry", "Open jobs", "Total jobs", "Archived"],
+      ["Code", "Driver", "Phone", "Email", "Shift", "Open jobs", "Total jobs", "Archived"],
       ...drivers.map(d => [
         d.employeeCode,
         d.fullName,
         blank(d.phone),
         blank(d.email),
         SHIFT_LABEL[d.shiftStatus] || d.shiftStatus,
-        COMPLIANCE_LABEL[d.complianceStatus] || d.complianceStatus,
-        d.nextExpiry ? `${d.nextExpiry.label} ${d.nextExpiry.date}` : "",
         d.openTrips,
         d.totalTrips,
         d.archived ? "Yes" : "No"
@@ -535,8 +397,6 @@ export function DriversListPage() {
                     <th>Driver</th>
                     <th>Contact</th>
                     <th>Shift</th>
-                    <th>Compliance</th>
-                    <th>Next document due</th>
                     <th className="num">Jobs</th>
                     <th aria-label="Messages" />
                     <th aria-label="Open" />
@@ -568,21 +428,6 @@ export function DriversListPage() {
                         {d.archived
                           ? <Badge tone="neutral">Archived</Badge>
                           : <Badge tone={SHIFT_TONE[d.shiftStatus]}>{SHIFT_LABEL[d.shiftStatus] || d.shiftStatus}</Badge>}
-                        {/* Phones hide the Compliance column, so the warning sits under the shift there. */}
-                        {!d.archived && d.dispatchBlockers?.length > 0 && (
-                          <span className="dv-phone-block"><ComplianceBadge driver={d} /></span>
-                        )}
-                      </td>
-                      <td>
-                        {!d.archived && <ComplianceBadge driver={d} withReason />}
-                      </td>
-                      <td>
-                        {d.nextExpiry ? (
-                          <>
-                            <span className="dv-cell-main">{d.nextExpiry.label} · {d.nextExpiry.date}</span>
-                            <small className={`dv-tone ${d.nextExpiry.tone}`}>{expiryText(d.nextExpiry.days)}</small>
-                          </>
-                        ) : <span className="dv-muted">Not recorded</span>}
                       </td>
                       <td className="num">
                         <span className="dv-cell-main">{d.openTrips} open</span>
@@ -608,7 +453,7 @@ export function DriversListPage() {
                   ))}
                   {!loading && drivers.length === 0 && (
                     <tr className="dv-empty-row">
-                      <td colSpan="8">
+                      <td colSpan="6">
                         {hasFilters ? "No drivers match these filters." : "No drivers yet."}
                         {hasFilters
                           ? <button className="dv-link-btn" type="button" onClick={clearFilters}>Clear filters</button>

@@ -8,7 +8,7 @@
 //   road-legal trucks / drivers utils/dispatchCompliance.js     fleet counts  utils/fleetCounts.js
 // Money (revenue, cost, profit, invoices) is only built for roles allowed to see it.
 const db = require("../db/connection");
-const { assetBlockers, driverBlockers } = require("./dispatchCompliance");
+const { assetBlockers } = require("./dispatchCompliance");
 const { fleetCounts, HOLDS_TODAY_SQL } = require("./fleetCounts");
 const { ukDateKey } = require("./maintenanceDates");
 const { WORKSPACE_ROLES } = require("./workspaceRoles");
@@ -60,13 +60,8 @@ const isOpen = (job) => OPEN.includes(job.status);
 async function complianceSnapshot(today) {
   const [vehicles] = await db.query("SELECT id, registration_number, status, mot_expiry, insurance_expiry, road_tax_expiry FROM vehicles");
   const [trailers] = await db.query("SELECT id, COALESCE(registration_number, trailer_code) AS registration_number, trailer_code, status, mot_expiry FROM trailers");
-  const [drivers] = await db.query(
-    `SELECT id, full_name, employee_code, shift_status, license_expiry, medical_expiry, cpc_expiry, tacho_card_expiry, dvla_check_date
-     FROM drivers WHERE archived_at IS NULL`
-  );
   const vehicleBlocks = await assetBlockers(db, "vehicle", vehicles.map((row) => row.id));
   const trailerBlocks = await assetBlockers(db, "trailer", trailers.map((row) => row.id));
-  const driverBlocks = await driverBlockers(db, drivers.map((row) => row.id));
 
   // Documents running out in the next 30 days (already-expired ones are in the blockers above).
   const soon = addDays(today, 30);
@@ -81,19 +76,8 @@ async function complianceSnapshot(today) {
     pushIfSoon(v.road_tax_expiry, { what: "Road tax", who: v.registration_number, to: `/admin/vehicles/${v.id}` });
   }
   for (const t of trailers) pushIfSoon(t.mot_expiry, { what: "Annual test", who: t.registration_number, to: "/admin/vehicles" });
-  for (const d of drivers) {
-    pushIfSoon(d.license_expiry, { what: "Driving licence", who: d.full_name, to: `/admin/drivers/${d.id}` });
-    pushIfSoon(d.medical_expiry, { what: "D4 medical", who: d.full_name, to: `/admin/drivers/${d.id}` });
-    pushIfSoon(d.cpc_expiry, { what: "Driver CPC", who: d.full_name, to: `/admin/drivers/${d.id}` });
-    pushIfSoon(d.tacho_card_expiry, { what: "Tacho card", who: d.full_name, to: `/admin/drivers/${d.id}` });
-    if (d.dvla_check_date) {
-      const next = new Date(`${dateOf(d.dvla_check_date)}T12:00:00Z`);
-      next.setUTCMonth(next.getUTCMonth() + 6);
-      pushIfSoon(next.toISOString().slice(0, 10), { what: "DVLA licence check", who: d.full_name, to: `/admin/drivers/${d.id}` });
-    }
-  }
   expiring.sort((a, b) => a.date.localeCompare(b.date));
-  return { vehicles, trailers, drivers, vehicleBlocks, trailerBlocks, driverBlocks, expiring };
+  return { vehicles, trailers, vehicleBlocks, trailerBlocks, expiring };
 }
 
 async function unreadDriverMessages() {
@@ -199,13 +183,11 @@ async function plannerHome({ today }) {
   const [vehicles] = await db.query("SELECT id, registration_number, truck_type, current_location FROM vehicles WHERE id IN (?)", [[...fleet.freeIds, 0]]);
   const [drivers] = await db.query(
     `SELECT d.id, d.full_name, d.employee_code FROM drivers d
-     WHERE d.archived_at IS NULL AND d.shift_status = 'ready' AND d.compliance_status <> 'blocked'
+     WHERE d.archived_at IS NULL AND d.shift_status = 'ready'
        AND NOT EXISTS (SELECT 1 FROM trips t WHERE t.driver_id = d.id AND t.deleted_at IS NULL
                          AND ${HOLDS_TODAY_SQL})
      ORDER BY d.full_name`
   );
-  const blocked = await driverBlockers(db, drivers.map((row) => row.id));
-  const readyDrivers = drivers.filter((row) => !blocked.has(Number(row.id)));
 
   return {
     attention: list,
@@ -214,7 +196,7 @@ async function plannerHome({ today }) {
       { label: "On the road", value: fleet.onRoad, hint: `${fleet.booked} booked, not started`, to: "/admin/tracking" },
       { label: "Need assigning (48h)", value: unassigned.length, tone: unassigned.length ? "warning" : "success", to: "/admin/jobs" },
       { label: "Free legal trucks", value: fleet.free, hint: `${fleet.notLegal} not road-legal`, tone: fleet.free ? "success" : "warning", to: "/admin/vehicles" },
-      { label: "Ready drivers", value: readyDrivers.length, tone: readyDrivers.length ? "success" : "warning", to: "/admin/drivers" },
+      { label: "Ready drivers", value: drivers.length, tone: drivers.length ? "success" : "warning", to: "/admin/drivers" },
       { label: "Unread driver messages", value: messages.reduce((sum, row) => sum + Number(row.unread), 0), tone: messages.length ? "warning" : "neutral", to: "/admin/drivers" }
     ],
     panels: [
@@ -232,8 +214,8 @@ async function plannerHome({ today }) {
         rows: vehicles.map((v) => ({ primary: v.registration_number, secondary: [v.truck_type || "Truck", v.current_location || "location not shared"].join(" · "), meta: "Free", tone: "success", to: `/admin/vehicles/${v.id}` }))
       },
       {
-        key: "drivers", title: "Ready drivers", to: "/admin/drivers", empty: "No driver is ready, legal and free.",
-        rows: readyDrivers.map((d) => ({ primary: d.full_name, secondary: d.employee_code || "", meta: "Ready", tone: "success", to: `/admin/drivers/${d.id}` }))
+        key: "drivers", title: "Ready drivers", to: "/admin/drivers", empty: "No driver is ready and free.",
+        rows: drivers.map((d) => ({ primary: d.full_name, secondary: d.employee_code || "", meta: "Ready", tone: "success", to: `/admin/drivers/${d.id}` }))
       },
       {
         key: "messages", title: "Driver messages", to: "/admin/drivers", empty: "No unread messages.",
@@ -261,9 +243,6 @@ async function transportManagerHome({ today }) {
     if (item.hard.includes("Off road (VOR)") && item.all.length === 1) continue;
     attention.push({ tone: item.hard.length ? "danger" : "warning", title: `Trailer ${item.registration}`, detail: item.all.filter((r) => r !== "Off road (VOR)").join(" · "), action: { label: "Open fleet", to: "/admin/vehicles" } });
   }
-  for (const [id, item] of snap.driverBlocks) {
-    attention.push({ tone: item.hard.length ? "danger" : "warning", title: item.name || `Driver ${id}`, detail: item.all.join(" · "), action: { label: "Open driver", to: `/admin/drivers/${id}` } });
-  }
   attention.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "danger" ? -1 : 1));
 
   const [overrides] = await db.query(
@@ -279,13 +258,11 @@ async function transportManagerHome({ today }) {
   );
   const illegalAssets = [...snap.vehicleBlocks.values(), ...snap.trailerBlocks.values()].filter((item) => item.all.some((r) => r !== "Off road (VOR)")).length;
   const overdueInspections = [...snap.vehicleBlocks.values(), ...snap.trailerBlocks.values()].filter((item) => item.inspectionDue).length;
-  const hardDrivers = [...snap.driverBlocks.values()].filter((item) => item.hard.length).length;
 
   return {
     attention,
     kpis: [
       { label: "Not road-legal", value: illegalAssets, hint: "Trucks & trailers failing a legal check", tone: illegalAssets ? "danger" : "success", to: "/admin/maintenance" },
-      { label: "Drivers not cleared", value: snap.driverBlocks.size, hint: `${hardDrivers} blocked`, tone: snap.driverBlocks.size ? "danger" : "success", to: "/admin/drivers" },
       { label: "Expiring in 30 days", value: snap.expiring.length, tone: snap.expiring.length ? "warning" : "success" },
       { label: "Safety inspections overdue", value: overdueInspections, tone: overdueInspections ? "danger" : "success", to: "/admin/maintenance" },
       { label: "Overrides (30 days)", value: overrides.length, hint: "Dispatched despite a soft block", tone: overrides.length ? "warning" : "neutral", to: "/admin/activity" }
@@ -560,9 +537,9 @@ async function ownerHome({ today }) {
         meter: usable ? { value: fleet.onJob, max: usable } : null
       },
       {
-        label: "Legal risks", value: illegal + snap.driverBlocks.size, icon: "shield",
-        hint: `${illegal} truck${illegal === 1 ? "" : "s"} · ${snap.driverBlocks.size} driver${snap.driverBlocks.size === 1 ? "" : "s"}`,
-        tone: illegal + snap.driverBlocks.size ? "danger" : "success", to: "/admin/maintenance"
+        label: "Legal risks", value: illegal, icon: "shield",
+        hint: `${illegal} truck${illegal === 1 ? "" : "s"} failing a legal check`,
+        tone: illegal ? "danger" : "success", to: "/admin/maintenance"
       }
     ],
     panels: [

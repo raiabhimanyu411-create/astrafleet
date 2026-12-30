@@ -5,12 +5,11 @@
 //
 // Truck / trailer blocks: off road (VOR), MOT / insurance / road tax expired OR not recorded, safety
 // inspection (PMI) overdue or never recorded, open high or critical defect.
-// Driver blocks: compliance blocked or archived (hard); compliance under review, onboarding not finished,
-// licence / D4 medical / driver CPC / tacho card expired or not recorded, DVLA licence check overdue or
-// not recorded, 12+ penalty points.
+// Driver blocks: archived only. The office checks licence, medical, CPC, tacho card and DVLA record outside this
+// system, before the driver is added (decision of 30 Dec 2026), so none of them is asked for or checked here.
 // "Not recorded" is treated as blocked, never as safe (the old 2099-12-31 placeholder counts as not recorded).
 // An admin may override the soft blocks by giving a written reason (logged); never VOR, an expired MOT,
-// insurance or road tax (using the vehicle on the road is then illegal) or a blocked / archived driver.
+// insurance or road tax (using the vehicle on the road is then illegal) or an archived driver.
 // "Not recorded" stays soft: e.g. a new HGV's first annual test is only due one year after registration.
 // Dates are compared on the DB clock, which runs on UK time (see db/connection.js).
 
@@ -213,94 +212,14 @@ async function checkAssetsDispatchable(conn, req, { vehicleId, trailerId, driver
 }
 
 // ── Drivers ────────────────────────────────────────────────────────────────────────────────────
-// Dates at or after this are the old "not recorded" placeholder (2099-12-31), not real expiries.
-const PLACEHOLDER_DATE = "2090-01-01";
-// DVLA licence check: most UK operators check every 6 months (more often for higher-risk drivers).
-const DVLA_CHECK_MONTHS = 6;
+const ARCHIVED = ["Driver archived"];
 
-const DRIVER_SQL = `
-  SELECT d.id, d.full_name, d.employee_code, d.compliance_status, d.onboarding_status, d.archived_at,
-         d.date_of_birth, d.penalty_points, d.dvla_check_date,
-         CASE WHEN d.license_expiry >= '${PLACEHOLDER_DATE}' THEN NULL ELSE d.license_expiry END AS license_expiry,
-         CASE WHEN d.medical_expiry >= '${PLACEHOLDER_DATE}' THEN NULL ELSE d.medical_expiry END AS medical_expiry,
-         CASE WHEN d.cpc_expiry >= '${PLACEHOLDER_DATE}' THEN NULL ELSE d.cpc_expiry END AS cpc_expiry,
-         CASE WHEN d.tacho_card_expiry >= '${PLACEHOLDER_DATE}' THEN NULL ELSE d.tacho_card_expiry END AS tacho_card_expiry,
-         DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today
-  FROM drivers d
-  WHERE d.id IN (?)`;
-
-const dateKey = value => (value ? String(value).slice(0, 10) : null);
-
-function addYears(key, years) {
-  const [y, m, d] = key.split("-").map(Number);
-  const date = new Date(Date.UTC(y + years, m - 1, d));
-  return date.toISOString().slice(0, 10);
-}
-
-function addMonths(key, months) {
-  const [y, m, d] = key.split("-").map(Number);
-  const date = new Date(Date.UTC(y, m - 1 + months, d));
-  return date.toISOString().slice(0, 10);
-}
-
-function ageOn(dobKey, todayKey) {
-  if (!dobKey) return null;
-  const [by, bm, bd] = dobKey.split("-").map(Number);
-  const [ty, tm, td] = todayKey.split("-").map(Number);
-  return ty - by - (tm < bm || (tm === bm && td < bd) ? 1 : 0);
-}
-
-// Latest date a D4 medical can legally run to from today: every 5 years from 45, every year from 65.
-// Under 45 the vocational licence (and its medical) runs to the 45th birthday.
-function maxMedicalExpiry(dobKey, todayKey) {
-  const age = ageOn(dobKey, todayKey);
-  if (age === null) return addYears(todayKey, 5);
-  if (age >= 65) return addYears(todayKey, 1);
-  if (age >= 45) return addYears(todayKey, 5);
-  const fortyFifth = addYears(dobKey, 45);
-  return fortyFifth > addYears(todayKey, 5) ? fortyFifth : addYears(todayKey, 5);
-}
-
-function driverBlockersFor(row) {
-  const hard = [];
-  const soft = [];
-  if (row.archived_at) hard.push("Driver archived");
-  if (row.compliance_status === "blocked") hard.push("Driver compliance blocked");
-  if (row.compliance_status === "review") soft.push("Compliance under review");
-  if (["new", "docs_pending"].includes(row.onboarding_status)) soft.push("Onboarding not complete");
-
-  const today = row.today;
-  const five = addYears(today, 5);
-  const docs = [
-    ["Driving licence", dateKey(row.license_expiry), null],
-    ["D4 medical", dateKey(row.medical_expiry), maxMedicalExpiry(dateKey(row.date_of_birth), today)],
-    ["Driver CPC", dateKey(row.cpc_expiry), five],
-    ["Tacho card", dateKey(row.tacho_card_expiry), five]
-  ];
-  for (const [label, date, maxDate] of docs) {
-    if (!date) soft.push(`${label} expiry not recorded`);
-    else if (date < today) soft.push(`${label} expired`);
-    else if (maxDate && date > maxDate) soft.push(`${label} expiry ${date} is beyond the legal renewal interval — check the date`);
-  }
-
-  const check = dateKey(row.dvla_check_date);
-  if (!check) soft.push("DVLA licence check not recorded");
-  else if (addMonths(check, DVLA_CHECK_MONTHS) < today) soft.push(`DVLA licence check overdue (last ${check})`);
-  if (Number(row.penalty_points) >= 12) soft.push(`${row.penalty_points} penalty points — check for disqualification`);
-  return { hard, soft, all: [...hard, ...soft] };
-}
-
-// Map of id -> { hard, soft, all, name } for drivers with at least one blocker.
+// Map of id -> { hard, soft, all, name } for drivers who cannot be put on a job.
 async function driverBlockers(conn, ids) {
   const list = [...new Set((ids || []).map(Number).filter(Boolean))];
   if (!list.length) return new Map();
-  const [rows] = await conn.query(DRIVER_SQL, [list]);
-  const result = new Map();
-  for (const row of rows) {
-    const blockers = driverBlockersFor(row);
-    if (blockers.all.length) result.set(Number(row.id), { ...blockers, registration: row.full_name, name: row.full_name });
-  }
-  return result;
+  const [rows] = await conn.query("SELECT id, full_name FROM drivers WHERE id IN (?) AND archived_at IS NOT NULL", [list]);
+  return new Map(rows.map(row => [Number(row.id), { hard: ARCHIVED, soft: [], all: ARCHIVED, registration: row.full_name, name: row.full_name }]));
 }
 
 async function annotateDriverBlockers(conn, rows) {
@@ -348,7 +267,7 @@ async function overdueInspections(conn) {
 
 // Re-checked when a job starts (loading / in transit), because a document can expire after the job was
 // assigned. An override the admin already approved for this job (trips.compliance_override_reason) lets
-// the soft blocks through; VOR trucks, expired MOT / insurance / road tax and blocked drivers never start. Drivers cannot override.
+// the soft blocks through; VOR trucks, expired MOT / insurance / road tax and archived drivers never start. Drivers cannot override.
 async function checkJobStartable(conn, req, jobId, { allowOverride = true } = {}) {
   let job;
   try {
@@ -377,5 +296,5 @@ module.exports = {
   assetDueDates,
   assetBlockers, annotateDispatchBlockers, checkAssetsDispatchable, overdueInspections,
   driverBlockers, annotateDriverBlockers, jobComplianceIssues, notRoadLegalVehicleIds, recordOverride, checkJobStartable, canOverride,
-  __test: { driverBlockersFor, maxMedicalExpiry, blockersFor }
+  __test: { blockersFor }
 };

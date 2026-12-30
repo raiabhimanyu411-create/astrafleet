@@ -846,7 +846,6 @@ export function DriverPanel() {
             <article>
               <span className="card-label">Readiness</span>
               <strong>{data?.driver?.shiftStatus || "rest"}</strong>
-              <p>Compliance: {data?.driver?.complianceStatus || "review"}</p>
             </article>
             <article>
               <span className="card-label">Queue</span>

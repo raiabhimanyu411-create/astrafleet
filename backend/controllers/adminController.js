@@ -14,7 +14,7 @@ const { addWallMinutes, dateTimeKey, ukNowDateTimeKey, wallMinutesBetween } = re
 const { fleetCounts } = require("../utils/fleetCounts");
 const { JOB_OF_TRUCK_SQL, describeTruck, toMph } = require("../utils/liveTracking");
 const { ukDateKey } = require("../utils/maintenanceDates");
-const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, canOverride, checkAssetsDispatchable, driverBlockers, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
+const { annotateDispatchBlockers, annotateDriverBlockers, assetBlockers, canOverride, checkAssetsDispatchable, jobComplianceIssues, recordOverride } = require("../utils/dispatchCompliance");
 const { ensureEmployeeAuthSchema, employeeModules, parseAccessModules } = require("./authController");
 const { isWorkspaceRole, WORKSPACE_ROLES, workspaceRoleList } = require("../utils/workspaceRoles");
 const { emitDriverChatMessage, emitDriverLocationUpdate } = require("../realtime");
@@ -2238,7 +2238,7 @@ exports.getTripFormData = async (req, res) => {
     const [drivers] = await db.query(
       `SELECT id, full_name, employee_code, phone, shift_status, compliance_status
        FROM drivers
-       WHERE compliance_status != 'blocked' AND archived_at IS NULL
+       WHERE archived_at IS NULL
        ORDER BY shift_status='ready' DESC, full_name ASC`
     );
     const [vehicles] = await db.query(
@@ -2862,10 +2862,8 @@ async function notificationsForUser(req) {
     // (same rules as dispatch). Covers MOT, insurance, road tax, PMI and serious defects.
     const [fleetIdRows] = await db.query("SELECT id FROM vehicles");
     const [trailerIdRows] = await db.query("SELECT id FROM trailers");
-    const [driverIdRows] = await db.query("SELECT id FROM drivers WHERE archived_at IS NULL");
     const vehicleProblems = [...(await assetBlockers(db, "vehicle", fleetIdRows.map(r => r.id))).entries()];
     const trailerProblems = [...(await assetBlockers(db, "trailer", trailerIdRows.map(r => r.id))).entries()];
-    const driverProblems = [...(await driverBlockers(db, driverIdRows.map(r => r.id))).entries()];
     const [openJobRows] = await db.query(
       `SELECT id, trip_code, vehicle_id, trailer_id, driver_id, planned_departure, dispatch_status, actual_departure
        FROM trips WHERE deleted_at IS NULL AND dispatch_status IN ('planned','loading','active')`
@@ -2900,16 +2898,6 @@ async function notificationsForUser(req) {
         source: "Fleet compliance",
         createdAt: null
       })),
-      ...(driverProblems.length ? [{
-        id: `driver-compliance-${driverProblems.length}-${reasonKey(driverProblems.map(([id]) => String(id)))}`,
-        type: "danger",
-        title: `${driverProblems.length} driver${driverProblems.length === 1 ? "" : "s"} cannot be dispatched`,
-        body: driverProblems.slice(0, 3).map(([, item]) => `${item.name}: ${item.all[0]}`).join(" · ") + (driverProblems.length > 3 ? " …" : ""),
-        // One driver: open their profile. Several: the Drivers list, where each shows "Cannot dispatch".
-        link: driverProblems.length === 1 ? `/admin/drivers/${driverProblems[0][0]}` : "/admin/drivers",
-        source: "Driver compliance",
-        createdAt: null
-      }] : []),
       ...openJobRows.filter(r => jobProblems.has(Number(r.id))).slice(0, 10).map(r => ({
         id: `job-compliance-${r.id}-${reasonKey(jobProblems.get(Number(r.id)))}`,
         type: "danger",
@@ -3362,16 +3350,14 @@ exports.getOverview = async (req, res) => {
     // "Available" means it can be put on a job right now: the shared dispatch rules
     // (utils/dispatchCompliance.js), so Overview, Drivers, Vehicles and Dispatch show the same numbers.
     const [driverRows] = await db.query(
-      `SELECT id, full_name, employee_code, shift_status, compliance_status,
+      `SELECT id, shift_status,
               EXISTS (SELECT 1 FROM trips t WHERE t.driver_id=drivers.id AND t.deleted_at IS NULL
                 AND t.dispatch_status IN ('planned','loading','active')) AS busy
-       FROM drivers WHERE archived_at IS NULL
-       ORDER BY compliance_status='blocked' DESC, compliance_status='review' DESC, full_name ASC`
+       FROM drivers WHERE archived_at IS NULL`
     );
-    const driverBlockerMap = await driverBlockers(db, driverRows.map(row => row.id));
     const drivers = {
       total: driverRows.length,
-      available: driverRows.filter(row => row.shift_status === "ready" && !Number(row.busy) && !driverBlockerMap.has(Number(row.id))).length
+      available: driverRows.filter(row => row.shift_status === "ready" && !Number(row.busy)).length
     };
     // Truck counts: the same function as Vehicles and Live tracking (utils/fleetCounts.js).
     const fleet = await fleetCounts(db);
@@ -3405,9 +3391,6 @@ exports.getOverview = async (req, res) => {
        ORDER BY approval_status='pending' DESC, created_at DESC
        LIMIT 6`
     );
-    // Drivers who cannot be dispatched, with the first reason (same list as the Drivers page).
-    const blockedDriverRows = driverRows.filter(row => driverBlockerMap.has(Number(row.id)));
-    const driverQueueRows = blockedDriverRows.slice(0, 6);
     const [tripPlanRows] = await db.query(
       `SELECT t.id, t.trip_code, t.dispatch_status, t.planned_departure, t.priority_level,
               r.origin_hub, r.destination_hub,
@@ -3526,7 +3509,7 @@ exports.getOverview = async (req, res) => {
         },
         {
           title: "Driver Management",
-          description: "Driver onboarding, document expiry, shift readiness, and trip allocation approvals.",
+          description: "Add drivers, create their app login, and message them.",
           path: "/admin/drivers"
         },
         {
@@ -3575,18 +3558,6 @@ exports.getOverview = async (req, res) => {
         access: parseAccessModules(e.access_modules),
         tone: e.approval_status === "active" ? "success" : e.approval_status === "rejected" ? "danger" : "warning"
       })),
-      // One status per driver plus the main reason ("Licence expired"), not two statuses.
-      driverQueue: driverQueueRows.map(d => {
-        const item = driverBlockerMap.get(Number(d.id));
-        const reasons = item?.all || [];
-        return {
-          name: d.full_name,
-          assignment: reasons.length > 1 ? `${reasons[0]} (+${reasons.length - 1} more)` : reasons[0] || d.employee_code,
-          compliance: item?.hard.length ? "blocked" : "review",
-          tone: item?.hard.length ? "danger" : "warning"
-        };
-      }),
-      driverQueueTotal: blockedDriverRows.length,
       fleetSummary: { total: fleet.total, free: fleet.free, onRoad: fleet.onRoad, booked: fleet.booked, offRoad: fleet.offRoad, notLegal: fleet.notLegal },
       tripPlans: tripPlanRows.map(t => ({
         id: t.id,

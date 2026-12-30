@@ -212,15 +212,6 @@ export function AdminTripDetailPage() {
                     <span className="card-label">Driver</span>
                     <h2>Assigned driver</h2>
                   </div>
-                  {trip.driver?.compliance && (
-                    <StatusPill tone={
-                      trip.driver.compliance === "clear" ? "success"
-                      : trip.driver.compliance === "review" ? "warning"
-                      : "danger"
-                    }>
-                      {trip.driver.compliance}
-                    </StatusPill>
-                  )}
                 </div>
                 <div className="detail-grid">
                   <div className="detail-wide">
@@ -228,9 +219,6 @@ export function AdminTripDetailPage() {
                   </div>
                   <DetailBlock label="Employee code" value={trip.driver?.employeeCode} />
                   <DetailBlock label="Phone" value={trip.driver?.phone} />
-                  <div className="detail-wide">
-                    <DetailBlock label="Licence number" value={trip.driver?.license} />
-                  </div>
                 </div>
               </div>
 

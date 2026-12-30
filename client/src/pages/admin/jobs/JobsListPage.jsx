@@ -131,7 +131,6 @@ function fmtDateInputLabel(value) {
 function driverTone(driver, assigned) {
   if (!assigned) return "neutral";
   if (!driver) return "warning";
-  if (driver.compliance_status === "blocked") return "danger";
   if (driver.shift_status === "ready") return "success";
   return "warning";
 }

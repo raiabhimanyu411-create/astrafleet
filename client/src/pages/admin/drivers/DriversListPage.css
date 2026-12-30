@@ -184,7 +184,7 @@
 /* ── Summary filters ──────────────────────────────────────────────────────── */
 .dv-summary {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -639,13 +639,10 @@
 }
 
 /* Shown on phones only, where the Compliance column is hidden (see the media query below). */
-.dv-table .dv-phone-block { display: none; }
 
 /* ── Responsive ───────────────────────────────────────────────────────────── */
 @media (max-width: 1280px) {
   .dv-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dv-table th:nth-child(6),
-  .dv-table td:nth-child(6) { display: none; }
 }
 
 @media (max-width: 900px) {
@@ -664,11 +661,8 @@
   .dv-count { width: 100%; margin-left: 0; }
   .dv-table th:nth-child(4),
   .dv-table td:nth-child(4),
-  .dv-table th:nth-child(5),
-  .dv-table td:nth-child(5),
-  .dv-table th:nth-child(8),
-  .dv-table td:nth-child(8) { display: none; }
-  .dv-table .dv-phone-block { display: block; margin-top: 4px; }
+  .dv-table th:nth-child(6),
+  .dv-table td:nth-child(6) { display: none; }
   .dv-table th,
   .dv-table td { padding-inline: 8px; }
   .dv-person strong { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }

@@ -499,15 +499,6 @@ export function JobDetailPage() {
                     <DetailField label="Driver name"   value={data.driver.name} />
                     <DetailField label="Employee code" value={data.driver.employeeCode} />
                     <DetailField label="Phone"         value={data.driver.phone} />
-                    <DetailField label="Licence"       value={data.driver.license} />
-                    <DetailField
-                      label="Dispatch status"
-                      value={data.driver.dispatchBlockers?.length
-                        ? <span style={{ color: "#C62828", fontWeight: 600 }} title={data.driver.dispatchBlockers.join(" · ")}>
-                            Cannot dispatch: {data.driver.dispatchBlockers[0]}{data.driver.dispatchBlockers.length > 1 ? ` (+${data.driver.dispatchBlockers.length - 1} more)` : ""}
-                          </span>
-                        : "Clear"}
-                    />
                   </div>
                 ) : (
                   <p style={{ color: "var(--subtle)", fontSize: "0.86rem", marginBottom: data.vehicle ? 12 : 0 }}>No driver assigned yet.</p>

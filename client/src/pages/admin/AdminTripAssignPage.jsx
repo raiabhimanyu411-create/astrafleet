@@ -87,7 +87,7 @@ export function AdminTripAssignPage() {
   // Forward planning: what is already booked at this trip's time is greyed out (8-hour window from departure,
   // the server's default; the server makes the final check with the real end time).
   const tripTiming = { id: id ? Number(id) : 0, departureRaw: fields.planned_departure };
-  const suggestedDriver = formData.drivers.find(d => d.shift_status === "ready" && d.compliance_status !== "blocked" && !(d.dispatch_blockers || []).length && !clashFor(d, tripTiming));
+  const suggestedDriver = formData.drivers.find(d => d.shift_status === "ready" && !(d.dispatch_blockers || []).length && !clashFor(d, tripTiming));
   // Jobs from the Jobs page carry their own addresses instead of a saved route.
   const usesAddresses = !fields.route_id;
   const hasSavedAddresses = isEdit && Boolean(fields.pickup_address || fields.drop_address);
