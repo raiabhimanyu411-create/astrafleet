@@ -756,3 +756,72 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* ── Today (Overview "aaj ka din") ─────────────────────────────────────────── */
+button.ov-kpi { font: inherit; text-align: left; cursor: pointer; }
+.ov-kpi.active { border-color: var(--mx-brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mx-brand) 25%, transparent); }
+.ov-kpi:focus-visible { outline: 2px solid var(--mx-brand); outline-offset: 2px; }
+
+.ov-card-tools { display: flex; align-items: center; gap: 10px; }
+.ov-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border: 1px solid var(--mx-border-strong); border-radius: 999px;
+  background: var(--mx-surface-2); color: var(--mx-text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.ov-chip:hover { border-color: var(--mx-brand); }
+
+.ov-today-table td { vertical-align: top; }
+.ov-row-link { cursor: pointer; }
+.ov-row-link:focus-visible { outline: 2px solid var(--mx-brand); outline-offset: -2px; }
+.ov-cell-link { color: var(--mx-text); font-weight: 600; text-decoration: none; }
+.ov-cell-link:hover { color: var(--mx-brand); text-decoration: underline; }
+.ov-sub { display: block; color: var(--mx-text-3); font-size: 11px; }
+.ov-route-cell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-status-cell { white-space: nowrap; }
+.ov-status-cell .ov-badge + .ov-badge { margin-left: 4px; }
+button.ov-more { width: 100%; border-right: 0; border-bottom: 0; border-left: 0; background: none; font: inherit; font-size: var(--fs-13); font-weight: 600; text-align: left; cursor: pointer; }
+
+.ov-older {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 18px; border-top: 1px solid var(--mx-border);
+  background: var(--mx-warning-tint, #FFF7E6); color: var(--mx-text); font-size: var(--fs-13); text-decoration: none;
+}
+.ov-older svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--mx-warning, #B45309); stroke-width: 1.6; }
+.ov-older span { flex: 1; }
+.ov-older strong { color: var(--mx-brand); }
+.ov-older:hover strong { text-decoration: underline; }
+
+.ov-list-link, .ov-truck-link {
+  display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px;
+  min-width: 0; color: inherit; text-decoration: none;
+}
+.ov-truck-link { justify-content: flex-start; gap: 10px; }
+.ov-list-link > div:first-child { min-width: 0; }
+.ov-list-link:hover strong, .ov-truck-link:hover .ov-plate { text-decoration: underline; }
+
+.ov-money { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 4px 18px 14px; }
+.ov-money div { min-width: 0; }
+.ov-money dt { color: var(--mx-text-2); font-size: 12px; font-weight: 600; }
+.ov-money dt small { display: block; color: var(--mx-text-3); font-weight: 400; }
+.ov-money dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; }
+.ov-money .ov-negative { color: var(--mx-danger); }
+
+
+.ov-sync.failed { color: var(--mx-danger); }
+.ov-sync.failed .ov-live-dot { background: var(--mx-danger); box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.15); }
+.ov-stale {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 10px 14px; border: 1px solid var(--danger-ring, #F1B5B5); border-radius: 10px;
+  background: var(--mx-danger-tint, #FDECEC); font-size: var(--fs-13);
+}
+.ov-stale span { flex: 1; color: var(--mx-text-2); }
+
+.ovc-map-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 8px 18px 0; list-style: none; color: var(--mx-text-2); font-size: 11px; }
+.ovc-map-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; vertical-align: 0; }
+
+@media (max-width: 900px) {
+  .ov-route-cell { max-width: 140px; }
+}
+@media (max-width: 560px) {
+  .ov-money { grid-template-columns: 1fr 1fr; }
+}

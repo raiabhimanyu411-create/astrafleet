@@ -11,78 +11,22 @@ import { ColumnChart, FleetMap, formatGbp, SERIES, STATUS_COLORS, StatusMeter } 
 import { firstNameOf, useAuthSession } from "../../utils/authSession";
 import { subscribeNotifications } from "../../utils/notificationsFeed";
 
-const overviewStatRoutes = {
-  "total bookings / jobs": "/admin/jobs",
-  "active trips": "/admin/trips?tab=live",
-  "pending trips": "/admin/trips",
-  "completed trips": "/admin/trips",
-  "cancelled trips": "/admin/trips",
-  "available drivers": "/admin/drivers",
-  "available vehicles": "/admin/vehicles",
-  "delayed deliveries": "/admin/jobs?tab=history&attention=eta_risk",
-  "today's revenue": "/admin/billing",
-  "pending invoices": "/admin/billing",
-  "fuel expense": "/admin/finance",
-  "profit / loss": "/admin/finance"
+// The four "today" cards. Three of them filter the Today's Jobs list below; Trucks Free opens Vehicles.
+const TODAY_CARDS = [
+  { key: "jobs", label: "Jobs Today", hint: "Planned today or on the road", icon: "M4 6.5h12v9H4zM7.5 6.5V4.5h5v2M4 10h12", filter: "all" },
+  { key: "needsCover", label: "Need a Driver or Truck", hint: "No driver or no truck yet", clear: "Every Job Has a Driver and Truck", icon: "M10 4a3 3 0 1 0 0 6a3 3 0 1 0 0-6M4.5 16.5c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5", filter: "needsCover", flag: true },
+  { key: "late", label: "Running Late Today", hint: "Behind plan", clear: "Nothing Running Late", icon: "M10 3.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M10 6.5v4M10 13.5v.2", filter: "late", flag: true },
+  { key: "trucksFree", label: "Trucks Free", hint: "Free and road-legal now", icon: "M2.5 6h9v7h-9zM11.5 8.5h3l2.5 2.5v2h-5.5M5 15.5a1.5 1.5 0 1 0 0-.01M14 15.5a1.5 1.5 0 1 0 0-.01", to: "/admin/vehicles" }
+];
+
+const JOB_STATUS_LABELS = {
+  planned: "Planned",
+  loading: "Loading",
+  active: "On the Road",
+  completed: "Delivered",
+  blocked: "Blocked",
+  failed: "Failed"
 };
-
-// Only the four numbers people act on every day; everything else lives on its own page.
-const kpiLabels = ["Active trips", "Delayed deliveries", "Available vehicles", "Profit / loss"];
-
-const metricDisplayLabels = {
-  "Total bookings / jobs": "Total Jobs",
-  "Active trips": "On the Road",
-  "Available vehicles": "Trucks Free",
-  "Delayed deliveries": "Delayed",
-  "Pending trips": "Pending",
-  "Completed trips": "Completed",
-  "Cancelled trips": "Cancelled",
-  "Available drivers": "Drivers Free",
-  "Today's revenue": "Revenue Today",
-  "Pending invoices": "Unpaid Invoices",
-  "Fuel expense": "Fuel Spend"
-};
-
-// Short card subtitles; the full backend description stays in the tooltip.
-const kpiHints = {
-  "Active trips": "Loading or on the Road",
-  "Delayed deliveries": "Behind Schedule",
-  "Available vehicles": "Free and Road-Legal",
-  "Profit / loss": "Money In Minus Costs, No VAT"
-};
-
-// Shown instead of the hint when an exception card is at zero.
-const kpiAllClear = {
-  "Delayed deliveries": "All Clear, No Delays Today",
-  "Pending invoices": "All Invoices Paid",
-  "Cancelled trips": "Nothing Cancelled"
-};
-
-// Exceptions only draw colour when there is something to act on.
-const attentionLabels = new Set(["Delayed deliveries", "Cancelled trips", "Pending invoices", "Pending trips"]);
-
-const metricIcons = {
-  "Total bookings / jobs": "M4 6.5h12v9H4zM7.5 6.5V4.5h5v2M4 10h12",
-  "Active trips": "M2.5 6h9v7h-9zM11.5 8.5h3l2.5 2.5v2h-5.5M5 15.5a1.5 1.5 0 1 0 0-.01M14 15.5a1.5 1.5 0 1 0 0-.01",
-  "Pending trips": "M10 3.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M10 6.5V10l2.5 1.5",
-  "Completed trips": "M10 3.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M7 10.2l2 2 4-4.2",
-  "Cancelled trips": "M10 3.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M7.5 7.5l5 5M12.5 7.5l-5 5",
-  "Available drivers": "M10 4a3 3 0 1 0 0 6a3 3 0 1 0 0-6M4.5 16.5c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5",
-  "Available vehicles": "M2.5 6h9v7h-9zM11.5 8.5h3l2.5 2.5v2h-5.5M5 15.5a1.5 1.5 0 1 0 0-.01M14 15.5a1.5 1.5 0 1 0 0-.01",
-  "Delayed deliveries": "M10 3.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M10 6.5v4M10 13.5v.2",
-  "Today's revenue": "M12.5 5.5c-.6-.7-1.5-1-2.5-1-2 0-3 1.2-3 3v6.5M5.5 10h5M5.5 15.5h8",
-  "Pending invoices": "M5.5 3h7l3 3v11h-10zM12.5 3v3h3M8 10h5M8 13h5",
-  "Fuel expense": "M4.5 16.5V4.5h7v12M4.5 9h7M11.5 7l3 2v5.5a1 1 0 0 0 2 0V8.5l-2-2",
-  "Profit / loss": "M3.5 14l4-4 3 3 6-6.5M12.5 6.5h4v4"
-};
-
-function MetricIcon({ label }) {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d={metricIcons[label] || metricIcons["Total bookings / jobs"]} />
-    </svg>
-  );
-}
 
 const ukDateLabel = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
 const ukTimeLabel = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -95,10 +39,6 @@ function greeting(date) {
   return "Good Evening";
 }
 
-function isZero(value) {
-  return Number(String(value ?? "").replace(/[^0-9.-]/g, "")) === 0;
-}
-
 // Same status always gets the same colour (see StatusChip); backend tone is only a fallback.
 function OvBadge({ tone = "neutral", children }) {
   return <span className={`ov-badge ${statusTone(children, tone || "neutral")}`}>{asLabel(children)}</span>;
@@ -109,36 +49,38 @@ function displayValue(value) {
   return typeof value === "string" ? value.replace(/\.00$/, "") : value;
 }
 
-function isNegative(value) {
-  return Number(String(value ?? "").replace(/[^0-9.-]/g, "")) < 0;
+function TodayCard({ card, value, active, onPick }) {
+  const flagged = card.flag && value > 0;
+  const allClear = card.clear && value === 0;
+  const body = (
+    <>
+      <span className="ov-kpi-top">
+        <span className="ov-kpi-label">{card.label}</span>
+        <span className="ov-kpi-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d={card.icon} /></svg></span>
+      </span>
+      <strong className="ov-kpi-value">{value}</strong>
+      <small className={`ov-kpi-hint${allClear ? " clear" : ""}`}>
+        {allClear && <span aria-hidden="true">✓ </span>}
+        {allClear ? card.clear : card.hint}
+      </small>
+    </>
+  );
+  const className = `ov-kpi${flagged ? " flagged" : ""}${active ? " active" : ""}`;
+  if (card.to) return <Link className={className} to={card.to} aria-label={`${card.label}: ${value}. Open Vehicles`}>{body}</Link>;
+  return (
+    <button type="button" className={className} aria-pressed={active} onClick={() => onPick(card.filter)}
+      aria-label={`${card.label}: ${value}. Show these jobs in the list below`}>
+      {body}
+    </button>
+  );
 }
 
-function KpiCard({ item, label }) {
-  if (!item) return null;
-  const route = overviewStatRoutes[label.toLowerCase()] || "/admin/activity";
-  const flagged = (attentionLabels.has(label) && !isZero(item.value)) || (label === "Profit / loss" && isNegative(item.value));
-  const allClear = kpiAllClear[label] && isZero(item.value);
-  const hint = allClear ? kpiAllClear[label] : kpiHints[label] || item.description;
-  return (
-    <Link
-      className={`ov-kpi${flagged ? " flagged" : ""}`}
-      to={route}
-      title={item.description || undefined}
-      aria-label={`${item.label}: ${item.value}. Open details`}
-    >
-      <span className="ov-kpi-top">
-        <span className="ov-kpi-label">{asLabel(metricDisplayLabels[label] || item.label)}</span>
-        <span className="ov-kpi-icon"><MetricIcon label={label} /></span>
-      </span>
-      <strong className="ov-kpi-value">{displayValue(item.value)}</strong>
-      {hint && (
-        <small className={`ov-kpi-hint${allClear ? " clear" : ""}`}>
-          {allClear && <span aria-hidden="true">✓ </span>}
-          {asLabel(hint)}
-        </small>
-      )}
-    </Link>
-  );
+// Days until due, counted by the server on UK dates.
+function dueText(days, due) {
+  if (days == null) return due ? `Due ${due}` : "";
+  if (days < 0) return `${-days} ${days === -1 ? "day" : "days"} overdue`;
+  if (days === 0) return "Due today";
+  return `Due in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
 function KpiSkeleton() {
@@ -159,37 +101,6 @@ function CardSkeleton({ rows = 4 }) {
       ))}
     </div>
   );
-}
-
-// "MX22KHT · No trailer · No driver" → the parts, with missing ones flagged.
-const MISSING_PARTS = new Set(["unassigned truck", "no trailer", "no driver"]);
-
-function DispatchAssets({ text }) {
-  const parts = String(text || "").split(" · ").filter(Boolean);
-  return (
-    <span className="ov-assets">
-      {parts.map((part, index) => (
-        MISSING_PARTS.has(part.toLowerCase())
-          ? <span className="ov-missing" key={`${part}-${index}`}>{asLabel(part)}</span>
-          : <span key={`${part}-${index}`}>{asLabel(part)}</span>
-      ))}
-    </span>
-  );
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-// "25 Apr 2026" → "194 days overdue" / "Due today" / "Due in 3 days".
-function dueLabel(due, status) {
-  const date = new Date(due);
-  if (!due || Number.isNaN(date.getTime())) return due ? `Due ${due}` : "";
-  const today = new Date();
-  const days = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-    - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / DAY_MS);
-  if (String(status).toLowerCase() === "paid") return `Due ${due}`;
-  if (days < 0) return `${-days} ${days === -1 ? "day" : "days"} overdue`;
-  if (days === 0) return "Due today";
-  return `Due in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
 // A name like "Fleet Admin" is a role, not a person; greet without it.
@@ -247,10 +158,11 @@ const ROLE_VIEWS = [
 
 export function AdminPanel() {
   const navigate = useNavigate();
-  const { data, error, loading, refetch } = usePanelData("/api/admin/overview");
+  const { data, error, loading, refreshFailed, refetch } = usePanelData("/api/admin/overview");
   const [lastSync, setLastSync] = useState(null);
   const [chartView, setChartView] = useState("jobs");
-  const statsByLabel = new Map((data?.stats || []).map((item) => [item.label, item]));
+  const [jobFilter, setJobFilter] = useState("all");
+  const [showAllJobs, setShowAllJobs] = useState(false);
   const session = useAuthSession();
   const firstName = personalFirstName(session?.name);
   const now = lastSync || new Date();
@@ -265,13 +177,21 @@ export function AdminPanel() {
   }), []);
   const alerts = [...liveProblems]
     .sort((a, b) => Number(b.tone === "danger") - Number(a.tone === "danger"));
-  const tripPlans = data?.tripPlans || [];
+  const today = data?.today;
+  const todayJobs = today?.jobs || [];
+  const counts = today?.counts || { jobs: 0, needsCover: 0, late: 0, trucksFree: 0 };
+  const money = data?.money;
   const trackingBoard = data?.trackingBoard || [];
-  const employeeRequests = data?.employeeRequests || [];
+  const pendingEmployees = data?.employeeRequests || [];
+  const pendingEmployeeCount = data?.pendingEmployeeCount ?? pendingEmployees.length;
   const invoices = data?.finance || [];
   const trend = data?.monthlyTrend || [];
   const fleetMap = data?.fleetMap || [];
-  const pendingEmployees = employeeRequests.filter((employee) => String(employee.status).toLowerCase() === "pending");
+
+  const filteredJobs = todayJobs.filter((job) => (jobFilter === "late" ? job.late : jobFilter === "needsCover" ? job.needsCover : true));
+  const JOBS_SHOWN = 8;
+  const visibleJobs = showAllJobs ? filteredJobs : filteredJobs.slice(0, JOBS_SHOWN);
+  const filterName = { all: "All", late: "Running Late", needsCover: "Need a Driver or Truck" }[jobFilter];
 
   // With little history, 12 mostly empty months read as "no data"; show the last 6 instead.
   const activeMonths = trend.filter((m) => m.jobs || m.invoiced).length;
@@ -281,31 +201,25 @@ export function AdminPanel() {
   const yearInvoiced = chartMonths.reduce((sum, m) => sum + m.invoiced, 0);
   const firstLoad = loading && !data;
 
-  // Truck counts come from the server (utils/fleetCounts.js), the same numbers as Vehicles and Live
-  // tracking. The fallback below is only for an older server.
   const summary = data?.fleetSummary;
-  const fleetCounts = summary ? {
-    available: summary.free,
-    onRoad: summary.onRoad,
-    booked: summary.booked,
-    offRoad: summary.offRoad,
-    notLegal: summary.notLegal
-  } : trackingBoard.reduce((acc, truck) => {
-    const status = String(truck.status || "").replace(" ", "_");
-    if (status === "in_transit") acc.onRoad += 1;
-    else if (status === "planned") acc.booked += 1;
-    else if (["maintenance", "stopped"].includes(status)) acc.offRoad += 1;
-    else acc.available += 1;
-    return acc;
-  }, { available: 0, onRoad: 0, booked: 0, offRoad: 0 });
+  const fleetCounts = {
+    available: summary?.free || 0,
+    onRoad: summary?.onRoad || 0,
+    booked: summary?.booked || 0,
+    offRoad: summary?.offRoad || 0,
+    notLegal: summary?.notLegal || 0
+  };
 
-  const activeTrips = Number(statsByLabel.get("Active trips")?.value || 0);
-  const delayed = Number(statsByLabel.get("Delayed deliveries")?.value || 0);
   const summaryParts = [
-    `${activeTrips} ${activeTrips === 1 ? "job" : "jobs"} on the road`,
-    delayed ? `${delayed} running late` : "nothing running late",
+    `${counts.jobs} ${counts.jobs === 1 ? "job" : "jobs"} today`,
+    counts.late ? `${counts.late} running late` : "nothing running late",
     alerts.length ? `${alerts.length} ${alerts.length === 1 ? "alert" : "alerts"} to review` : "no open alerts"
   ];
+
+  function pickFilter(filter) {
+    setShowAllJobs(false);
+    setJobFilter((current) => (current === filter ? "all" : filter));
+  }
 
   useEffect(() => {
     if (data) setLastSync(new Date());
@@ -328,6 +242,9 @@ export function AdminPanel() {
     };
   }, [refetch]);
 
+  // A failed refresh must not look live: the dot turns red and says how old the numbers are.
+  const offline = refreshFailed && Boolean(data);
+
   return (
     <AdminWorkspaceLayout
       title="Overview"
@@ -344,9 +261,12 @@ export function AdminPanel() {
             <p className="ov-head-summary">{summaryParts.join(" · ")}</p>
           </div>
           <div className="ov-head-actions">
-            <button className="ov-sync" type="button" onClick={() => refetch(false)} title="Refresh Now">
+            <button className={`ov-sync${offline ? " failed" : ""}`} type="button" onClick={() => refetch(false)}
+              title={offline ? "Could not refresh. Click to try again" : "Refresh Now"}>
               <span className="ov-live-dot" aria-hidden="true" />
-              {lastSync ? `Updated ${ukTimeLabel.format(lastSync)}` : "Connecting…"}
+              {offline
+                ? `Not updating · last ${ukTimeLabel.format(lastSync)}`
+                : lastSync ? `Updated ${ukTimeLabel.format(lastSync)}` : "Connecting…"}
             </button>
             <label className="ov-role-view">
               <span>Role View</span>
@@ -365,15 +285,96 @@ export function AdminPanel() {
         </header>
 
         <StateNotice loading={false} error={error} />
+        {offline && (
+          <div className="ov-stale" role="alert">
+            <strong>Overview is not updating.</strong>
+            <span>The numbers below are from {ukTimeLabel.format(lastSync)}. Check the internet connection.</span>
+            <button type="button" className="ov-btn" onClick={() => refetch(false)}>Try Again</button>
+          </div>
+        )}
 
         <section className="ov-kpis" aria-label="Today at a glance" aria-busy={firstLoad}>
           {firstLoad
-            ? kpiLabels.map((label) => <KpiSkeleton key={label} />)
-            : kpiLabels.map((label) => <KpiCard item={statsByLabel.get(label)} key={label} label={label} />)}
+            ? TODAY_CARDS.map((card) => <KpiSkeleton key={card.key} />)
+            : TODAY_CARDS.map((card) => (
+              <TodayCard key={card.key} card={card} value={Number(counts[card.key] || 0)}
+                active={card.filter && card.filter !== "all" && jobFilter === card.filter} onPick={pickFilter} />
+            ))}
         </section>
 
         <div className="ov-grid">
           <div className="ov-col">
+            <section className="ov-card">
+              <header className="ov-card-head">
+                <h2>
+                  Today&apos;s Jobs
+                  <span className="ov-count">{filteredJobs.length}</span>
+                </h2>
+                <div className="ov-card-tools">
+                  {jobFilter !== "all" && (
+                    <button type="button" className="ov-chip" onClick={() => pickFilter(jobFilter)} aria-label={`Clear filter ${filterName}`}>
+                      {filterName} <span aria-hidden="true">×</span>
+                    </button>
+                  )}
+                  <Link className="ov-link" to="/admin/jobs">All Jobs</Link>
+                </div>
+              </header>
+              {firstLoad ? <CardSkeleton rows={4} /> : filteredJobs.length ? (
+                <div className="ov-table-shell">
+                  <table className="ov-table ov-today-table">
+                    <thead>
+                      <tr><th>Time</th><th>Customer</th><th>From → To</th><th>Driver · Truck</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                      {visibleJobs.map((job) => (
+                        <tr key={job.id} className="ov-row-link" tabIndex={0} role="link"
+                          aria-label={`Open job ${job.code}`}
+                          onClick={() => navigate(`/admin/jobs/${job.id}`)}
+                          onKeyDown={(event) => { if (event.key === "Enter") navigate(`/admin/jobs/${job.id}`); }}>
+                          <td className="ov-nowrap ov-strong">{job.time}</td>
+                          <td>
+                            <Link className="ov-cell-link" to={`/admin/jobs/${job.id}`} onClick={(event) => event.stopPropagation()}>{job.customer || job.code}</Link>
+                            <small className="ov-sub">{job.code}</small>
+                          </td>
+                          <td className="ov-route-cell" title={`${job.from || "?"} → ${job.to || "?"}`}>
+                            {job.from || job.to ? `${job.from || "?"} → ${job.to || "?"}` : <span className="ov-missing">No Address</span>}
+                          </td>
+                          <td className="ov-muted-cell">
+                            <span className="ov-assets">
+                              {job.driver ? <span>{job.driver}</span> : <span className="ov-missing">No Driver</span>}
+                              {job.truck ? <span>{job.truck}</span> : <span className="ov-missing">No Truck</span>}
+                            </span>
+                          </td>
+                          <td className="ov-status-cell">
+                            <OvBadge>{JOB_STATUS_LABELS[job.status] || job.status}</OvBadge>
+                            {job.late && <OvBadge tone="danger">Late</OvBadge>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <OvEmpty>
+                  {jobFilter === "late" ? "Nothing running late today ✓"
+                    : jobFilter === "needsCover" ? "Every job today has a driver and a truck ✓"
+                      : "No jobs planned for today."}
+                </OvEmpty>
+              )}
+              {filteredJobs.length > JOBS_SHOWN && (
+                <button type="button" className="ov-more" onClick={() => setShowAllJobs((v) => !v)}>
+                  {showAllJobs ? "Show Fewer" : `Show All ${filteredJobs.length} Jobs`}
+                </button>
+              )}
+              {today?.olderNotStarted > 0 && (
+                <Link className="ov-older" to="/admin/jobs?tab=overdue">
+                  <AttentionIcon tone="warning" />
+                  <span>{today.olderNotStarted} {today.olderNotStarted === 1 ? "job" : "jobs"} from earlier days never started</span>
+                  <strong>Review</strong>
+                </Link>
+              )}
+            </section>
+
             <OvCard title="Needs Attention" count={alerts.length} to="/admin/alerts">
               {firstLoad ? <CardSkeleton /> : alerts.length ? (
                 <>
@@ -397,74 +398,6 @@ export function AdminPanel() {
                 <OvEmpty>All clear. Nothing needs action right now ✓</OvEmpty>
               )}
             </OvCard>
-
-            <OvCard title="Dispatch" count={tripPlans.length} to="/admin/trips">
-              {firstLoad ? <CardSkeleton rows={3} /> : tripPlans.length ? (
-                <div className="ov-table-shell">
-                  <table className="ov-table ov-dispatch-table">
-                    <thead>
-                      <tr><th>Route</th><th>Vehicle · Trailer · Driver</th><th>Date</th><th>Status</th></tr>
-                    </thead>
-                    <tbody>
-                      {tripPlans.slice(0, 5).map((trip) => (
-                        <tr key={trip.id || trip.route}>
-                          <td className="ov-strong">{trip.route}</td>
-                          <td className="ov-muted-cell"><DispatchAssets text={trip.vehicle} /></td>
-                          <td className="ov-nowrap">{trip.schedule}</td>
-                          <td><OvBadge tone={trip.tone}>{trip.status}</OvBadge></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <OvEmpty>No open trips in the dispatch queue.</OvEmpty>
-              )}
-            </OvCard>
-
-            <section className="ov-card">
-              <header className="ov-card-head">
-                <div>
-                  <h2>Last {chartMonths.length} Months</h2>
-                  <p className="ov-card-sub">
-                    {chartView === "jobs"
-                      ? `${yearJobs} ${yearJobs === 1 ? "Job" : "Jobs"} Booked`
-                      : `${formatGbp(yearInvoiced)} Invoiced`}
-                  </p>
-                </div>
-                <div className="ov-segment" role="tablist" aria-label="Chart">
-                  <button type="button" role="tab" aria-selected={chartView === "jobs"} className={chartView === "jobs" ? "active" : ""} onClick={() => setChartView("jobs")}>Jobs</button>
-                  <button type="button" role="tab" aria-selected={chartView === "revenue"} className={chartView === "revenue" ? "active" : ""} onClick={() => setChartView("revenue")}>Revenue</button>
-                </div>
-              </header>
-              {chartView === "jobs" ? (
-                <>
-                  <div className="ov-legend">
-                    <span><i style={{ background: STATUS_COLORS.success }} />Completed</span>
-                    <span><i style={{ background: STATUS_COLORS.neutral }} />Open or Cancelled</span>
-                  </div>
-                  <ColumnChart
-                    data={trendJobs}
-                    height={200}
-                    series={[
-                      { key: "completed", label: "Completed", color: STATUS_COLORS.success },
-                      { key: "open", label: "Open or Cancelled", color: STATUS_COLORS.neutral }
-                    ]}
-                    formatAxis={(v) => (Number.isInteger(v) ? String(v) : "")}
-                    ariaLabel={`Jobs per month for the last ${chartMonths.length} months, completed and open or cancelled`}
-                  />
-                </>
-              ) : (
-                <ColumnChart
-                  data={chartMonths}
-                  height={200}
-                  series={[{ key: "invoiced", label: "Invoiced", color: SERIES[0] }]}
-                  formatValue={(v) => formatGbp(v)}
-                  formatAxis={(v) => formatGbp(v, true)}
-                  ariaLabel={`Invoiced revenue per month for the last ${chartMonths.length} months`}
-                />
-              )}
-            </section>
           </div>
 
           <div className="ov-col">
@@ -481,61 +414,132 @@ export function AdminPanel() {
               <FleetMap points={fleetMap} />
               <ul className="ov-truck-list">
                 {trackingBoard.slice(0, 4).map((truck) => (
-                  <li key={truck.truck}>
-                    <span className="ov-plate">{truck.truck}</span>
-                    <span className="ov-truck-driver">
-                      <span className={truck.driver === "Unassigned" ? "ov-faint" : ""}>{truck.driver === "Unassigned" ? "No Driver" : truck.driver}</span>
-                      {truck.location && truck.location !== "No ping" && <small title={truck.location}>{truck.location}</small>}
-                    </span>
-                    <OvBadge tone={truck.tone}>{truck.status}</OvBadge>
+                  <li key={truck.id || truck.truck}>
+                    <Link className="ov-truck-link" to={truck.id ? `/admin/tracking/vehicles/${truck.id}` : "/admin/tracking"}>
+                      <span className="ov-plate">{truck.truck}</span>
+                      <span className="ov-truck-driver">
+                        <span className={truck.driver === "Unassigned" ? "ov-faint" : ""}>{truck.driver === "Unassigned" ? "No Driver" : truck.driver}</span>
+                        {truck.location && truck.location !== "No ping" && <small title={truck.location}>{truck.location}</small>}
+                      </span>
+                      <OvBadge tone={truck.tone}>{truck.status}</OvBadge>
+                    </Link>
                   </li>
                 ))}
               </ul>
             </OvCard>
 
-            <OvCard title="Unpaid Invoices" count={invoices.length} to="/admin/finance">
-              {invoices.length ? (
+            <OvCard title="Money" to="/admin/finance" linkLabel="Finance" className="ov-money-card">
+              {money ? (
+                <dl className="ov-money">
+                  <div title={money.profitNote}>
+                    <dt>Profit So Far <small>since the start</small></dt>
+                    <dd className={money.profitNegative ? "ov-negative" : ""}>{displayValue(money.profit)}</dd>
+                  </div>
+                  <div>
+                    <dt>Unpaid <small>{money.unpaidCount} {money.unpaidCount === 1 ? "invoice" : "invoices"}</small></dt>
+                    <dd>{displayValue(money.unpaidAmount)}</dd>
+                  </div>
+                  <div>
+                    <dt>Overdue</dt>
+                    <dd className={money.overdueCount ? "ov-negative" : ""}>{money.overdueCount}</dd>
+                  </div>
+                </dl>
+              ) : firstLoad ? <CardSkeleton rows={2} /> : null}
+              {invoices.length > 0 && (
                 <ul className="ov-list">
-                  {invoices.slice(0, 4).map((invoice) => (
-                    <li key={invoice.invoice}>
-                      <div>
-                        <strong>{invoice.client}</strong>
-                        <small>
-                          {invoice.invoice} ·{" "}
-                          <span className={dueLabel(invoice.due, invoice.status).includes("overdue") ? "ov-overdue" : ""}>
-                            {dueLabel(invoice.due, invoice.status)}
-                          </span>
-                        </small>
-                      </div>
-                      <div className="ov-list-end">
-                        <strong>{invoice.amount}</strong>
-                        <OvBadge tone={invoice.tone}>{invoice.status}</OvBadge>
-                      </div>
+                  {invoices.map((invoice) => (
+                    <li key={invoice.id || invoice.invoice}>
+                      <Link className="ov-list-link" to={invoice.id ? `/admin/billing/${invoice.id}` : "/admin/billing"}>
+                        <div>
+                          <strong>{invoice.client}</strong>
+                          <small>
+                            {invoice.invoice} ·{" "}
+                            <span className={invoice.dueDays != null && invoice.dueDays < 0 ? "ov-overdue" : ""}>
+                              {dueText(invoice.dueDays, invoice.due)}
+                            </span>
+                          </small>
+                        </div>
+                        <div className="ov-list-end">
+                          <strong>{invoice.amount}</strong>
+                          <OvBadge tone={invoice.tone}>{invoice.status}</OvBadge>
+                        </div>
+                      </Link>
                     </li>
                   ))}
                 </ul>
-              ) : (
-                !loading && <OvEmpty>No unpaid invoices.</OvEmpty>
               )}
+              {money && money.unpaidCount > invoices.length && (
+                <Link className="ov-more" to="/admin/finance">+{money.unpaidCount - invoices.length} More Unpaid</Link>
+              )}
+              {money && !money.unpaidCount && <OvEmpty>No unpaid invoices.</OvEmpty>}
             </OvCard>
 
-            {pendingEmployees.length > 0 && (
-              <OvCard title="Employee Approvals" count={pendingEmployees.length} to="/admin/employees" linkLabel="Manage">
+            {pendingEmployeeCount > 0 && (
+              <OvCard title="Employee Approvals" count={pendingEmployeeCount} to="/admin/employees" linkLabel="Manage">
                 <ul className="ov-list">
-                  {pendingEmployees.slice(0, 4).map((employee) => (
+                  {pendingEmployees.map((employee) => (
                     <li key={employee.id}>
-                      <div>
-                        <strong>{employee.name}</strong>
-                        <small>{employee.department || employee.email}</small>
-                      </div>
-                      <OvBadge tone="warning">Pending Review</OvBadge>
+                      <Link className="ov-list-link" to="/admin/employees">
+                        <div>
+                          <strong>{employee.name}</strong>
+                          <small>{employee.department || employee.email}</small>
+                        </div>
+                        <OvBadge tone="warning">Pending Review</OvBadge>
+                      </Link>
                     </li>
                   ))}
                 </ul>
+                {pendingEmployeeCount > pendingEmployees.length && (
+                  <Link className="ov-more" to="/admin/employees">+{pendingEmployeeCount - pendingEmployees.length} More</Link>
+                )}
               </OvCard>
             )}
           </div>
         </div>
+
+        <section className="ov-card ov-chart-card">
+          <header className="ov-card-head">
+            <div>
+              <h2>Last {chartMonths.length} Months</h2>
+              <p className="ov-card-sub">
+                {chartView === "jobs"
+                  ? `${yearJobs} ${yearJobs === 1 ? "Job" : "Jobs"} Booked`
+                  : `${formatGbp(yearInvoiced)} Invoiced, No VAT`}
+              </p>
+            </div>
+            <div className="ov-segment" role="tablist" aria-label="Chart">
+              <button type="button" role="tab" aria-selected={chartView === "jobs"} className={chartView === "jobs" ? "active" : ""} onClick={() => setChartView("jobs")}>Jobs</button>
+              <button type="button" role="tab" aria-selected={chartView === "revenue"} className={chartView === "revenue" ? "active" : ""} onClick={() => setChartView("revenue")}>Revenue</button>
+            </div>
+          </header>
+          {chartView === "jobs" ? (
+            <>
+              <div className="ov-legend">
+                <span><i style={{ background: STATUS_COLORS.success }} />Completed</span>
+                <span><i style={{ background: STATUS_COLORS.neutral }} />Open or Cancelled</span>
+              </div>
+              <ColumnChart
+                data={trendJobs}
+                height={200}
+                series={[
+                  { key: "completed", label: "Completed", color: STATUS_COLORS.success },
+                  { key: "open", label: "Open or Cancelled", color: STATUS_COLORS.neutral }
+                ]}
+                formatAxis={(v) => (Number.isInteger(v) ? String(v) : "")}
+                ariaLabel={`Jobs per month for the last ${chartMonths.length} months, completed and open or cancelled`}
+              />
+            </>
+          ) : (
+            <ColumnChart
+              data={chartMonths}
+              height={200}
+              series={[{ key: "invoiced", label: "Invoiced (no VAT)", color: SERIES[0] }]}
+              formatValue={(v) => formatGbp(v)}
+              formatAxis={(v) => formatGbp(v, true)}
+              ariaLabel={`Invoiced revenue without VAT per month for the last ${chartMonths.length} months, drafts not counted`}
+            />
+          )}
+        </section>
 
       </div>
     </AdminWorkspaceLayout>

@@ -148,8 +148,22 @@ const MAP_STATUS = {
   planned: { color: STATUS_COLORS.info, label: "Planned" },
   available: { color: STATUS_COLORS.success, label: "Available" },
   maintenance: { color: STATUS_COLORS.danger, label: "Off Road" },
-  stopped: { color: STATUS_COLORS.danger, label: "Off Road" }
+  stopped: { color: STATUS_COLORS.danger, label: "Off Road" },
+  not_legal: { color: STATUS_COLORS.warning, label: "Not Road-Legal" },
+  offline: { color: "#B8BEC6", label: "Old Location" }
 };
+
+// "Last seen 40 days ago": an old position must never look live.
+function pingAge(mins) {
+  if (mins == null) return "";
+  if (mins < 60) return `${mins} min ago`;
+  if (mins < 48 * 60) return `${Math.round(mins / 60)} h ago`;
+  return `${Math.round(mins / 1440)} days ago`;
+}
+
+function escapeHtml(text) {
+  return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
 
 export function FleetMap({ points }) {
   const elRef = useRef(null);
@@ -174,7 +188,7 @@ export function FleetMap({ points }) {
     points.forEach(p => {
       const meta = MAP_STATUS[p.status] || { color: STATUS_COLORS.neutral, label: p.status };
       L.circleMarker([p.lat, p.lng], { radius: 8, color: "#ffffff", weight: 2, fillColor: meta.color, fillOpacity: 1 })
-        .bindTooltip(`<strong>${p.truck}</strong><br/>${meta.label} · ${p.driver}${p.speed != null ? ` · ${p.speed} kph` : ""}${p.lastPing ? `<br/><small>Last ping ${p.lastPing}</small>` : ""}`, { direction: "top", offset: [0, -6] })
+        .bindTooltip(`<strong>${escapeHtml(p.truck)}</strong><br/>${meta.label} · ${escapeHtml(p.driver)}${p.speedMph != null ? ` · ${p.speedMph} mph` : ""}${p.problem ? `<br/><small>${escapeHtml(p.problem)}</small>` : ""}${p.lastPing ? `<br/><small>Last ping ${escapeHtml(p.lastPing)}${p.pingAgeMins != null ? ` (${pingAge(p.pingAgeMins)})` : ""}</small>` : ""}`, { direction: "top", offset: [0, -6] })
         .addTo(layer);
     });
     if (points.length === 1) map.setView([points[0].lat, points[0].lng], 12);
@@ -186,6 +200,13 @@ export function FleetMap({ points }) {
     <div className="ovc-map-wrap">
       <div className="ovc-map" ref={elRef} aria-label="Live fleet map" />
       {points.length === 0 && <p className="ovc-map-empty">No vehicle has sent a GPS position yet.</p>}
+      {points.length > 0 && (
+        <ul className="ovc-map-legend" aria-label="Map colours">
+          {["available", "in_transit", "not_legal", "maintenance", "offline"].map((key) => (
+            <li key={key}><i style={{ background: MAP_STATUS[key].color }} />{MAP_STATUS[key].label}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

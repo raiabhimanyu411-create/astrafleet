@@ -3183,38 +3183,80 @@ exports.getOverview = async (req, res) => {
     // The same figure as "Profit so far" on Finance (utils/financeMoney.js).
     const profit = await profitSoFar(db);
     const profitLoss = profit.profit;
+    // Counts are counted in SQL; the lists below are only the first few rows of each.
+    const [[{ pendingEmployees }]] = await db.query(
+      `SELECT COUNT(*) AS pendingEmployees FROM users WHERE role='employee' AND approval_status='pending'`
+    );
     const [employeeRows] = await db.query(
       `SELECT id, name, email, employee_code, department, job_title, approval_status, access_modules
        FROM users
-       WHERE role='employee'
-       ORDER BY approval_status='pending' DESC, created_at DESC
-       LIMIT 6`
+       WHERE role='employee' AND approval_status='pending'
+       ORDER BY created_at DESC
+       LIMIT 4`
     );
-    const [tripPlanRows] = await db.query(
-      `SELECT t.id, t.trip_code, t.dispatch_status, t.planned_departure, t.priority_level,
-              r.origin_hub, r.destination_hub,
-              v.registration_number,
-              tr.trailer_code, tr.registration_number AS trailer_registration,
-              d.full_name AS driver_name
+
+    // Today (UK): every job planned for today, plus jobs on the road now that started on an earlier day.
+    const todayKey = ukNowDateTimeKey().slice(0, 10);
+    const [todayRows] = await db.query(
+      `SELECT t.id, t.trip_code, t.client_name, t.dispatch_status, t.planned_departure, t.pickup_address, t.drop_address,
+              r.origin_hub, r.destination_hub, v.registration_number, d.full_name AS driver_name,
+              (SELECT s.address FROM job_stops s WHERE s.trip_id = t.id AND s.stop_type = 'delivery'
+                ORDER BY s.stop_order DESC LIMIT 1) AS last_drop
        FROM trips t
        LEFT JOIN routes r ON t.route_id = r.id
        LEFT JOIN vehicles v ON t.vehicle_id = v.id
-       LEFT JOIN trailers tr ON t.trailer_id = tr.id
        LEFT JOIN drivers d ON t.driver_id = d.id
-       WHERE t.deleted_at IS NULL
-         AND (t.dispatch_status IN ('planned','loading','active')
-              OR (t.dispatch_status = 'blocked' AND t.planned_departure >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)))
-       ORDER BY t.dispatch_status IN ('loading','active') DESC, t.planned_departure ASC,
-                FIELD(t.priority_level, 'critical', 'priority', 'standard')
-       LIMIT 6`
+       WHERE t.deleted_at IS NULL AND t.dispatch_status <> 'cancelled'
+         AND ((t.planned_departure >= ? AND t.planned_departure < DATE_ADD(?, INTERVAL 1 DAY)) OR t.dispatch_status = 'active')
+       ORDER BY t.planned_departure IS NULL, t.planned_departure ASC, t.id ASC
+       LIMIT 500`,
+      [todayKey, todayKey]
+    );
+    const lateIds = await require("./jobController").openJobsRunningLateIds(db);
+    // Jobs from an earlier day that never started: one line on Overview, the list is on Jobs → Overdue / Missed.
+    const [[olderOpen]] = await db.query(
+      `SELECT COUNT(*) AS total FROM trips
+       WHERE deleted_at IS NULL AND dispatch_status IN ('planned','loading') AND planned_departure < ?`,
+      [todayKey]
+    );
+    const todayJobs = todayRows.map(t => {
+      const lastDrop = t.last_drop || t.drop_address;
+      const from = t.origin_hub || shortPlace(t.pickup_address);
+      const to = (t.last_drop && shortPlace(t.last_drop)) || t.destination_hub || shortPlace(lastDrop);
+      return {
+        id: t.id,
+        code: t.trip_code,
+        time: t.planned_departure ? fmtDayTime(t.planned_departure) : "No time",
+        customer: t.client_name || "",
+        from: from || "",
+        to: to || "",
+        driver: t.driver_name || "",
+        truck: t.registration_number || "",
+        status: t.dispatch_status,
+        late: lateIds.has(Number(t.id)),
+        needsCover: isAssignmentGap(t)
+      };
+    });
+
+    // Unpaid = sent to the customer and not paid. A draft has not been sent, so it is not owed yet.
+    const [[unpaid]] = await db.query(
+      `SELECT COUNT(*) AS total,
+              COALESCE(SUM(GREATEST(amount_gbp - COALESCE(m.settled, 0), 0)), 0) AS amount,
+              COALESCE(SUM(due_date < ?), 0) AS overdue
+       FROM invoices LEFT JOIN ${MONEY_SQL} m ON m.invoice_id=invoices.id
+       WHERE payment_status NOT IN ('paid','draft') AND deleted_at IS NULL`,
+      [todayKey]
     );
     const [financeRows] = await db.query(
-      `SELECT invoice_no, client_name, GREATEST(amount_gbp - COALESCE(m.settled, 0), 0) AS amount_gbp, due_date, payment_status
+      `SELECT invoices.id, invoice_no, client_name, GREATEST(amount_gbp - COALESCE(m.settled, 0), 0) AS amount_gbp, due_date,
+              DATEDIFF(due_date, ?) AS due_days, payment_status
        FROM invoices LEFT JOIN ${MONEY_SQL} m ON m.invoice_id=invoices.id
-       WHERE payment_status != 'paid' AND deleted_at IS NULL
+       WHERE payment_status NOT IN ('paid','draft') AND deleted_at IS NULL
        ORDER BY due_date ASC
-       LIMIT 6`
+       LIMIT 4`,
+      [todayKey]
     );
+    // Every truck, so the map shows the whole fleet; the short list under it uses the first rows.
     const [trackingRows] = await db.query(
       `SELECT v.id, v.registration_number, v.current_location, v.speed_kph, v.last_ping_at, v.status,
               v.gps_latitude, v.gps_longitude,
@@ -3223,10 +3265,13 @@ exports.getOverview = async (req, res) => {
        FROM vehicles v
        LEFT JOIN trips t ON t.id = ${JOB_OF_TRUCK_SQL}
        LEFT JOIN drivers d ON d.id = t.driver_id
-       ORDER BY v.status IN ('in_transit','planned') DESC, v.last_ping_at DESC
-       LIMIT 12`
+       ORDER BY v.status IN ('in_transit','planned') DESC, v.last_ping_at DESC`
     );
     const trackingBlockers = await assetBlockers(db, "vehicle", trackingRows.map(v => v.id));
+    const notRoadLegal = (v) => {
+      const problem = trackingBlockers.get(Number(v.id));
+      return problem && !["in_transit", "loading"].includes(v.status) ? problem : null;
+    };
 
     // Last 12 UK calendar months (DB sessions run on UK time), oldest first, with empty months kept.
     const ukMonth = ukNowDateTimeKey().slice(0, 7);
@@ -3246,9 +3291,9 @@ exports.getOverview = async (req, res) => {
     );
     const [revenueTrendRows] = await db.query(
       `SELECT DATE_FORMAT(COALESCE(issued_at, created_at), '%Y-%m') AS month,
-              COALESCE(SUM(amount_gbp - COALESCE(m.credited, 0)), 0) AS invoiced
+              COALESCE(SUM(CASE WHEN amount_gbp > 0 THEN COALESCE(net_amount_gbp, amount_gbp) * (1 - COALESCE(m.credited, 0) / amount_gbp) ELSE 0 END), 0) AS invoiced
        FROM invoices LEFT JOIN ${MONEY_SQL} m ON m.invoice_id=invoices.id
-       WHERE deleted_at IS NULL AND COALESCE(issued_at, created_at) >= ?
+       WHERE deleted_at IS NULL AND payment_status <> 'draft' AND COALESCE(issued_at, created_at) >= ?
        GROUP BY month`,
       [`${trendMonths[0]}-01`]
     );
@@ -3264,7 +3309,6 @@ exports.getOverview = async (req, res) => {
     }));
 
     const complianceTone = { clear: "success", review: "warning", blocked: "danger" };
-    const dispatchTone = { active: "success", loading: "warning", blocked: "danger", planned: "neutral", completed: "neutral" };
     const invoiceTone = { paid: "success", overdue: "danger", pending: "warning", sent: "warning", hold: "danger", draft: "neutral" };
     const vehicleTone = { available: "success", planned: "neutral", in_transit: "success", maintenance: "danger", stopped: "danger" };
 
@@ -3289,9 +3333,9 @@ exports.getOverview = async (req, res) => {
         { label: "Available vehicles", value: vehicles.available, description: "Free and road-legal (MOT, tax, insurance, inspection).", change: "Assignable", tone: "success" },
         { label: "Delayed deliveries", value: trips.delayed_count, description: "Open jobs behind plan (same as Jobs page).", change: "Timing watch", tone: trips.delayed_count ? "danger" : "success" },
         { label: "Today's revenue", value: fmtAmount(invoices.today_revenue), description: "Invoices raised today, without VAT.", change: "Today", tone: "success" },
-        { label: "Pending invoices", value: invoices.pending, description: "Invoices not marked paid.", change: "Collections", tone: invoices.pending ? "warning" : "success" },
+        { label: "Pending invoices", value: Number(unpaid.total), description: "Invoices sent and not paid yet (drafts not counted).", change: "Collections", tone: Number(unpaid.total) ? "warning" : "success" },
         { label: "Fuel expense", value: fmtAmount(expenses.fuel_expense), description: "Driver fuel expense logs.", change: "Cost control", tone: "warning" },
-        { label: "Profit / loss", value: fmtAmount(profitLoss), description: `${fmtAmount(profit.received)} received without VAT, minus ${fmtAmount(profit.drivers)} driver expenses, ${fmtAmount(profit.repairs)} repairs and ${fmtAmount(profit.suppliers)} supplier bills. Wages are not included.`, change: profitLoss >= 0 ? "Profit" : "Loss", tone: profitLoss >= 0 ? "success" : "danger" }
+        { label: "Profit / loss", value: fmtAmount(profitLoss), description: `Since the start, not this week. ${fmtAmount(profit.received)} received without VAT, minus ${fmtAmount(profit.drivers)} driver expenses, ${fmtAmount(profit.repairs)} repairs and ${fmtAmount(profit.suppliers)} supplier bills. Wages are not included.`, change: profitLoss >= 0 ? "Profit" : "Loss", tone: profitLoss >= 0 ? "success" : "danger" }
       ],
       modules: [
         {
@@ -3350,42 +3394,66 @@ exports.getOverview = async (req, res) => {
         access: parseAccessModules(e.access_modules),
         tone: e.approval_status === "active" ? "success" : e.approval_status === "rejected" ? "danger" : "warning"
       })),
+      pendingEmployeeCount: Number(pendingEmployees),
       fleetSummary: { total: fleet.total, free: fleet.free, onRoad: fleet.onRoad, booked: fleet.booked, offRoad: fleet.offRoad, notLegal: fleet.notLegal },
-      tripPlans: tripPlanRows.map(t => ({
-        id: t.id,
-        route: t.origin_hub && t.destination_hub ? `${t.origin_hub} → ${t.destination_hub}` : t.trip_code,
-        vehicle: `${t.registration_number || "Unassigned truck"} · ${t.trailer_registration || t.trailer_code || "No trailer"} · ${t.driver_name || "No driver"}`,
-        schedule: t.planned_departure ? fmtDate(t.planned_departure) : "Not scheduled",
-        status: t.dispatch_status,
-        tone: dispatchTone[t.dispatch_status] || "neutral"
-      })),
+      // "Today" on Overview: the four cards and the list come from the same rows, so they always agree.
+      today: {
+        date: todayKey,
+        jobs: todayJobs,
+        counts: {
+          jobs: todayJobs.length,
+          needsCover: todayJobs.filter(j => j.needsCover).length,
+          late: todayJobs.filter(j => j.late).length,
+          trucksFree: fleet.free
+        },
+        olderNotStarted: Number(olderOpen.total || 0)
+      },
+      money: {
+        profit: fmtAmount(profitLoss),
+        profitNegative: profitLoss < 0,
+        profitNote: "Since the start: money received (no VAT) minus driver expenses, repairs and supplier bills. Wages not included.",
+        unpaidCount: Number(unpaid.total || 0),
+        unpaidAmount: fmtAmount(unpaid.amount),
+        overdueCount: Number(unpaid.overdue || 0)
+      },
       finance: financeRows.map(i => ({
+        id: i.id,
         invoice: i.invoice_no,
         client: i.client_name,
         amount: fmtAmount(i.amount_gbp),
         due: fmtDate(i.due_date),
+        dueDays: i.due_days == null ? null : Number(i.due_days),
         status: i.payment_status,
         tone: invoiceTone[i.payment_status] || "neutral"
       })),
       monthlyTrend,
       fleetMap: trackingRows
         .filter(v => v.gps_latitude != null && v.gps_longitude != null)
-        .map(v => ({
-          id: v.id,
-          truck: v.registration_number,
-          lat: Number(v.gps_latitude),
-          lng: Number(v.gps_longitude),
-          status: v.status,
-          driver: v.driver_name || "Unassigned",
-          speed: describeTruck(v).speed == null ? null : toMph(describeTruck(v).speed),
-          lastPing: v.last_ping_at ? fmtDateTime(v.last_ping_at) : null
-        })),
+        .map(v => {
+          const live = describeTruck(v);
+          const problem = notRoadLegal(v);
+          // Off road and not road-legal come first; an old position is grey, never shown as live.
+          const status = ["maintenance", "stopped"].includes(v.status) ? v.status : problem ? "not_legal" : live.stale ? "offline" : v.status;
+          return {
+            id: v.id,
+            truck: v.registration_number,
+            lat: Number(v.gps_latitude),
+            lng: Number(v.gps_longitude),
+            status,
+            driver: v.driver_name || "Unassigned",
+            problem: problem ? problem.all.join(", ") : "",
+            speedMph: live.speed == null ? null : toMph(live.speed),
+            lastPing: v.last_ping_at ? fmtDateTime(v.last_ping_at) : null,
+            pingAgeMins: live.mins
+          };
+        }),
       // A truck marked "available" that fails the legal check (expired MOT, insurance, tax, VOR…) is shown
       // as not road-legal, the same rule Dispatch uses, never as a green "available".
-      trackingBoard: trackingRows.map(v => {
+      trackingBoard: trackingRows.slice(0, 12).map(v => {
         const problem = trackingBlockers.get(Number(v.id));
-        const notLegal = problem && !["in_transit", "loading"].includes(v.status);
+        const notLegal = Boolean(notRoadLegal(v));
         return {
+          id: v.id,
           truck: v.registration_number,
           driver: v.driver_name || "Unassigned",
           location: v.current_location || "No ping",
