@@ -10,6 +10,7 @@ import { ukNow } from "../../utils/ukJobTime";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import "./PlanningBoardPage.css";
 import { apiErrorMessage } from "../../utils/apiError";
+import { DateInput } from "../../components/DateInput";
 
 // Planning board: one day's jobs in one table, in time order, like a spreadsheet.
 // A job without a driver or a truck is a yellow row with an "Assign" button; pressing it opens three boxes in that
@@ -112,7 +113,7 @@ function JobRow({ job, carried, editing, busy, resources, onEdit, onCancel, onSa
   const needs = needsCover(job);
   const finished = !OPEN.includes(job.status);
   const problems = [
-    ...(job.complianceIssues || []).map((issue) => `Do not dispatch: ${issue}`),
+    ...(job.complianceIssues || []).map((issue) => `Not Road-Legal: ${issue}`),
     carried ? "Collection missed" : "",
     job.etaRisk && !carried ? "Running late" : ""
   ].filter(Boolean);
@@ -312,7 +313,7 @@ export function PlanningBoardPage() {
                 </button>
               );
             })}
-            <input className="pb-date" type="date" value={day} onChange={(event) => event.target.value && setDay(event.target.value)} aria-label="Pick a date" />
+            <DateInput className="pb-date" value={day} onChange={(event) => event.target.value && setDay(event.target.value)} aria-label="Pick a date" />
             <button className="pb-btn" type="button" onClick={() => setDay((key) => addDays(key, 1))} aria-label="Next day">›</button>
           </nav>
         </header>

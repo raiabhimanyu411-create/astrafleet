@@ -1,0 +1,79 @@
+/* UK date box: the text box keeps the page's own input style; the calendar button sits inside its right edge. */
+.uk-date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.uk-date > .uk-date-text {
+  width: 100%;
+  min-width: 0;
+  padding-right: 36px;
+  font-variant-numeric: tabular-nums;
+}
+.uk-date-pick {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+}
+/* The browser's own picker, kept only to open its calendar. */
+.uk-date-pick input[type="date"] {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.uk-date-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--mx-text-2, var(--text-soft));
+  cursor: pointer;
+}
+.uk-date-btn:hover:not(:disabled) { background: rgba(15, 108, 189, 0.08); color: var(--mx-brand, var(--primary)); }
+.uk-date-btn:focus-visible { outline: 2px solid var(--mx-brand, var(--primary)); outline-offset: 1px; }
+.uk-date-btn:disabled { opacity: 0.4; cursor: default; }
+
+.uk-datetime {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.uk-datetime > .uk-time-text {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 600px) {
+  .uk-date-btn { width: 40px; height: 100%; min-height: 28px; }
+  .uk-date > .uk-date-text { padding-right: 44px; }
+}
+
+/* Toolbars: a date filter keeps a fixed width instead of stretching. */
+.jb-filters > .uk-date { width: 150px; flex: 0 0 auto; }
+.uk-date:has(> .pb-date) { width: 150px; }
+.dp-other .uk-date { width: 128px; }
+.dp-other .uk-date-text { width: 100%; padding-right: 30px; }
+.dp-other .uk-date-btn { height: 24px; width: 26px; }
+@media (max-width: 560px) {
+  .jb-filters > .uk-date { flex: 1 1 calc(50% - 4px); width: auto; }
+}

@@ -28,7 +28,7 @@ export function TripSheetDoc({ job }) {
     <article className="paper one-page trip-sheet">
       <header>
         <div className="brand"><img src="/invoice-logo.png" alt="" /><span>ASTRA<b>FLEET</b></span></div>
-        <div className="doc-title"><h1>Trip Sheet</h1><p>{job.code}</p></div>
+        <div className="doc-title"><h1>Job Sheet</h1><p>{job.code}</p></div>
       </header>
       <section className="parties">
         <div>

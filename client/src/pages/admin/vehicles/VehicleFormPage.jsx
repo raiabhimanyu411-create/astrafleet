@@ -1,4 +1,5 @@
 import { asLabel } from "../../../utils/titleCase";
+import { formatMiles, kmToMiles, milesToKm } from "../../../utils/distance";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { createVehicle, getVehicleById, updateVehicle } from "../../../api/vehicleApi";
@@ -8,6 +9,7 @@ import { FormField } from "../../../components/FormField";
 import { apiErrorField } from "../../../utils/apiError";
 import { FormErrorSummary } from "../../../components/FormErrorSummary";
 import { registrationError, useFormErrors } from "../../../utils/formErrors";
+import { DateInput } from "../../../components/DateInput";
 
 const Field = FormField;
 
@@ -22,7 +24,7 @@ const empty = {
   fuel_type: "Diesel", capacity_tonnes: "", year_of_manufacture: "", colour: "",
   mot_expiry: "", insurance_expiry: "", road_tax_expiry: "", permit_expiry: "",
   pollution_expiry: "", fitness_expiry: "", odometer_reading: "", next_service_due: "",
-  current_location: "", company_name: "", inspection_frequency_weeks: "6"
+  current_location: "", company_name: "", inspection_frequency_weeks: "6", fuel_mpg: ""
 };
 
 const LABELS = {
@@ -32,12 +34,12 @@ const LABELS = {
   year_of_manufacture: "Year of Manufacture", fuel_type: "Fuel Type", insurance_expiry: "Insurance Expiry",
   mot_expiry: "MOT Expiry", permit_expiry: "Permit Expiry", pollution_expiry: "Pollution Certificate Expiry",
   road_tax_expiry: "Road Tax Expiry", next_service_due: "Service Due Date", odometer_reading: "Odometer Reading",
-  current_location: "Current Location"
+  current_location: "Current Location", fitness_expiry: "Additional Certificate Expiry", fuel_mpg: "Fuel Economy"
 };
 // Fields inside "More vehicle details"; that section opens when one of them is wrong.
 const MORE_FIELDS = new Set(["company_name", "inspection_frequency_weeks", "fleet_code", "make", "model", "colour",
   "year_of_manufacture", "fuel_type", "insurance_expiry", "mot_expiry", "permit_expiry", "pollution_expiry",
-  "road_tax_expiry", "next_service_due", "odometer_reading", "current_location"]);
+  "road_tax_expiry", "next_service_due", "odometer_reading", "current_location", "fitness_expiry", "fuel_mpg"]);
 
 function validateVehicle(fields, originalRegistration = null) {
   const errors = {};
@@ -121,11 +123,12 @@ export function VehicleFormPage() {
           permit_expiry:       v.permit?.raw || "",
           pollution_expiry:    v.pollution?.raw || "",
           fitness_expiry:      v.fitness?.raw || "",
-          odometer_reading:            v.odometerReading || "",
+          odometer_reading:            kmToMiles(v.odometerReading || ""),
           next_service_due:            v.nextServiceDueRaw || "",
           current_location:            v.currentLocation !== "—" ? v.currentLocation || "" : "",
           company_name:                v.companyName || "",
-          inspection_frequency_weeks:  String(v.inspectionFrequencyWeeks || "6")
+          inspection_frequency_weeks:  String(v.inspectionFrequencyWeeks || "6"),
+          fuel_mpg:                    v.fuelMpg != null ? String(v.fuelMpg) : ""
         };
         setFields(loaded);
         setLoadedFields(loaded);
@@ -158,6 +161,7 @@ export function VehicleFormPage() {
     setSubmitting(true);
     const payload = {
       ...fields,
+      odometer_reading: milesToKm(fields.odometer_reading),
       // Don't repeat the make when the model already starts with it ("MERCEDES" + "MERCEDES ACTROS").
       model_name: String(fields.model || "").trim().toUpperCase().startsWith(String(fields.make || "").trim().toUpperCase()) && fields.make
         ? String(fields.model).trim()
@@ -168,10 +172,12 @@ export function VehicleFormPage() {
         // Send only what was changed here: the truck may have left, moved or been serviced while the form was open.
         const changed = Object.fromEntries(Object.entries(fields).filter(([key, value]) => String(value ?? "") !== String(loadedFields?.[key] ?? "")));
         if ("make" in changed || "model" in changed) Object.assign(changed, { make: fields.make, model: fields.model, model_name: payload.model_name });
+        if ("odometer_reading" in changed) changed.odometer_reading = milesToKm(changed.odometer_reading);
         if (Object.keys(changed).length) await updateVehicle(id, changed);
         navigate(`/admin/vehicles/${id}`);
       } else {
         const res = await createVehicle(payload);
+        if (fields.fuel_mpg !== "") await updateVehicle(res.data.id, { fuel_mpg: fields.fuel_mpg });
         navigate(`/admin/vehicles/${res.data.id}`);
       }
     } catch (err) {
@@ -235,7 +241,7 @@ export function VehicleFormPage() {
                   <select className="af-select" value={fields.status} name="status" onChange={e => set("status", e.target.value)}>
                     <option value="available">Available</option>
                     {/* Set by the job, so only shown when it is the current one. */}
-                    {["planned", "in_transit"].includes(fields.status) && <option value={fields.status}>{fields.status === "planned" ? "On Trip / Planned" : "In Transit"}</option>}
+                    {["planned", "in_transit"].includes(fields.status) && <option value={fields.status}>{fields.status === "planned" ? "On a Job / Planned" : "On the Road"}</option>}
                     <option value="maintenance">Maintenance</option>
                     <option value="stopped">Inactive / Stopped</option>
                   </select>
@@ -289,29 +295,35 @@ export function VehicleFormPage() {
               <p className="af-section-title">Compliance and Service Dates</p>
               <div className="af-grid-3">
                 <Field label="Insurance Expiry" error={errors.insurance_expiry}>
-                  <input className="af-input" type="date" value={fields.insurance_expiry} name="insurance_expiry" onChange={e => set("insurance_expiry", e.target.value)} />
+                  <DateInput className="af-input" value={fields.insurance_expiry} name="insurance_expiry" onChange={e => set("insurance_expiry", e.target.value)} />
                 </Field>
                 <Field
                   label="MOT Expiry"
                   error={errors.mot_expiry}
                   hint={isEdit ? "Comes from the MOT certificate. Record a new MOT in Maintenance → Compliance → MOT." : undefined}
                 >
-                  <input className="af-input" type="date" value={fields.mot_expiry} name="mot_expiry" readOnly={isEdit} aria-readonly={isEdit || undefined} onChange={e => set("mot_expiry", e.target.value)} />
+                  <DateInput className="af-input" value={fields.mot_expiry} name="mot_expiry" readOnly={isEdit} aria-readonly={isEdit || undefined} onChange={e => set("mot_expiry", e.target.value)} />
                 </Field>
                 <Field label="Permit Expiry" error={errors.permit_expiry}>
-                  <input className="af-input" type="date" value={fields.permit_expiry} name="permit_expiry" onChange={e => set("permit_expiry", e.target.value)} />
+                  <DateInput className="af-input" value={fields.permit_expiry} name="permit_expiry" onChange={e => set("permit_expiry", e.target.value)} />
                 </Field>
                 <Field label="Pollution Certificate Expiry" error={errors.pollution_expiry}>
-                  <input className="af-input" type="date" value={fields.pollution_expiry} name="pollution_expiry" onChange={e => set("pollution_expiry", e.target.value)} />
+                  <DateInput className="af-input" value={fields.pollution_expiry} name="pollution_expiry" onChange={e => set("pollution_expiry", e.target.value)} />
+                </Field>
+                <Field label="Additional Certificate Expiry" error={errors.fitness_expiry}>
+                  <DateInput className="af-input" value={fields.fitness_expiry} name="fitness_expiry" onChange={e => set("fitness_expiry", e.target.value)} />
                 </Field>
                 <Field label="Road Tax Expiry" error={errors.road_tax_expiry}>
-                  <input className="af-input" type="date" value={fields.road_tax_expiry} name="road_tax_expiry" onChange={e => set("road_tax_expiry", e.target.value)} />
+                  <DateInput className="af-input" value={fields.road_tax_expiry} name="road_tax_expiry" onChange={e => set("road_tax_expiry", e.target.value)} />
                 </Field>
                 <Field label="Service Due Date" error={errors.next_service_due}>
-                  <input className="af-input" type="date" value={fields.next_service_due} name="next_service_due" onChange={e => set("next_service_due", e.target.value)} />
+                  <DateInput className="af-input" value={fields.next_service_due} name="next_service_due" onChange={e => set("next_service_due", e.target.value)} />
                 </Field>
-                <Field label="Odometer Reading (km)" error={errors.odometer_reading}>
-                  <input className="af-input" type="number" min="0" step="0.1" value={fields.odometer_reading} name="odometer_reading" onChange={e => set("odometer_reading", e.target.value)} />
+                <Field label="Odometer Reading (Miles)" error={errors.odometer_reading}>
+                  <input className="af-input" type="number" min="0" step="1" value={fields.odometer_reading} name="odometer_reading" onChange={e => set("odometer_reading", e.target.value)} />
+                </Field>
+                <Field label="Fuel Economy (mpg)" hint="Leave blank to use the Settings average." error={errors.fuel_mpg}>
+                  <input className="af-input" type="number" min="0.1" max="60" step="0.1" value={fields.fuel_mpg} name="fuel_mpg" onChange={e => set("fuel_mpg", e.target.value)} />
                 </Field>
                 <Field label="Current Location" error={errors.current_location}>
                   <input className="af-input" type="text" value={fields.current_location} name="current_location" onChange={e => set("current_location", e.target.value)} />

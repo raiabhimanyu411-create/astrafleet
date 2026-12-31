@@ -15,11 +15,16 @@ import { toast } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { usePrint } from "../../../components/PrintSheet";
 import { TripSheetDoc } from "./TripSheet";
+import { DateTimeInput } from "../../../components/DateInput";
 
 // Fixed words from the server, not text somebody typed.
 const FIXED_VALUES = new Set(["No postcode given", "No driver assigned", "No vehicle assigned", "No trailer assigned", "No limit", "Custom route"]);
 
+const isEmpty = value => value == null || ["", "—", "-", "–"].includes(String(value).trim());
+
+// An empty field is not shown at all (tester review: the page was 2,553px of mostly dashes).
 function DetailField({ label, value }) {
+  if (isEmpty(value)) return null;
   return (
     <div className="fl-field">
       <span className="fl-field-label">{asLabel(label)}</span>
@@ -44,14 +49,14 @@ function SectionCard({ label, title, badge, badgeTone, children }) {
 }
 
 const STATUS_FLOW = [
-  { from: "planned",   action: "Start Loading",   next: "loading",   tone: "warning" },
-  { from: "loading",   action: "Dispatch Job",    next: "active",    tone: "success" },
-  { from: "active",    action: "Mark Delivered",  next: "completed", tone: "success" }
+  { from: "planned",   action: "Start Loading",   next: "loading" },
+  { from: "loading",   action: "Start Job",       next: "active" },
+  { from: "active",    action: "Mark Delivered",  next: "completed" }
 ];
 
 // "in_transit" → "In transit": status words from the API shown in title case.
 const sentence = value => statusLabel(value);
-const STEP_LABELS = { planned: "Planned", loading: "Loading", active: "In Transit", completed: "Completed" };
+const STEP_LABELS = { planned: "Planned", loading: "Loading", active: "On the Road", completed: "Completed" };
 const LOAD_ICONS = { general: "📦", hazardous: "⚠️", refrigerated: "❄️", oversized: "🔩", fragile: "🫙" };
 const STOP_TYPE_ICON = { pickup: "↑", delivery: "↓", waypoint: "●" };
 
@@ -195,7 +200,7 @@ export function JobDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [data, setData]       = useState(null);
-  const { sheet: tripSheet, print: printTripSheet } = usePrint(data ? `Trip Sheet ${data.code}` : "", data ? <TripSheetDoc job={data} /> : null);
+  const { sheet: tripSheet, print: printTripSheet } = usePrint(data ? `Job Sheet ${data.code}` : "", data ? <TripSheetDoc job={data} /> : null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState("");
   const [updating, setUpdating] = useState(false);
@@ -312,6 +317,13 @@ export function JobDetailPage() {
   }
 
   const nextStep = data ? STATUS_FLOW.find(s => s.from === data.status) : null;
+  const hasNotes = data && (!isEmpty(data.dispatcherNotes) || !isEmpty(data.schedule?.dockWindow));
+  // The driver's step is already a label in the status bar; the card only adds their notes.
+  const hasExecution = data && (!isEmpty(data.driverExecution?.deliveryNotes) || !isEmpty(data.driverExecution?.failedDeliveryReason));
+  const hasPod = data && (data.proofOfDelivery?.signatureData || data.proofOfDelivery?.photoData || (data.proofOfDelivery?.drops || []).length > 0);
+  // Assigning happens on the Day Plan of the job's day (Planning Board and Dispatch leave the menu).
+  const jobDay = data?.schedule?.collectionArrivalRaw?.slice(0, 10);
+  const assignLink = `/admin/jobs?tab=day${jobDay ? `&day=${jobDay}` : ""}&assign=${id}`;
   const canBlock = data && !["completed", "blocked", "cancelled", "failed"].includes(data.status);
 
   return (
@@ -333,10 +345,11 @@ export function JobDetailPage() {
                 Edit Job
               </button>
               <button className="header-action-button" type="button" onClick={() => printTripSheet()}>
-                Print Trip Sheet
+                Print Job Sheet
               </button>
               <JobMoreMenu
                 items={[
+                  !hasNotes && { label: "Add Notes or Dock Window", onClick: () => navigate(`/admin/jobs/${id}/edit`) },
                   canBlock && !showBlockInput && { label: "Block Job", onClick: () => setShowBlockInput(true) },
                   data.status === "planned" && { label: "Cancel Job", onClick: () => setShowCancelModal(true) },
                   !["loading", "active"].includes(data.status) && { label: "Delete Job", onClick: () => setShowDeleteModal(true) }
@@ -404,7 +417,6 @@ export function JobDetailPage() {
                     className="af-submit-btn"
                     type="button"
                     disabled={updating}
-                    style={nextStep.tone === "success" ? { background: "#1A7F37" } : { background: "#E8A300", borderColor: "#E8A300", color: "#1F2328" }}
                     onClick={() => handleStatusChange(nextStep.next)}
                   >
                     {updating ? "Updating..." : nextStep.action + " →"}
@@ -453,55 +465,8 @@ export function JobDetailPage() {
               </div>
             )}
 
+            {/* Driver, truck and stops first (tester review): what the office checks first. Empty boxes are hidden. */}
             <div className="af-card-grid">
-              {/* Customer */}
-              <SectionCard label="Customer" title={data.customer.name}>
-                <div className="detail-grid">
-                  <DetailField label="Contact"  value={data.customer.contact} />
-                  <DetailField label="Phone"    value={data.customer.phone} />
-                  <DetailField label="Email"    value={data.customer.email} />
-                </div>
-              </SectionCard>
-
-              {/* Load */}
-              <SectionCard label="Load Details" title={`${LOAD_ICONS[data.load.type] || "📦"} ${sentence(data.load.type)} Load`}>
-                <div className="detail-grid">
-                  <DetailField label="Reference" value={data.load.reference} />
-                  <DetailField label="Load ID" value={data.load.loadId} />
-                  <DetailField label="Weight"      value={data.load.weightKg} />
-                  <DetailField label="Volume"      value={data.load.volumeCbm} />
-                  <DetailField label="Vehicle Requirement" value={data.load.vehicleRequirement} />
-                  <DetailField label="Freight"     value={data.load.freight} />
-                  <div className="detail-wide"><DetailField label="Description" value={data.load.description} /></div>
-                  {data.specialInstructions && (
-                    <div className="detail-wide"><DetailField label="Special Instructions" value={data.specialInstructions} /></div>
-                  )}
-                </div>
-              </SectionCard>
-
-              {/* Route & Schedule */}
-              <SectionCard label="Route & Schedule" title={data.route.from && data.route.to ? `${data.route.from} → ${data.route.to}` : "Custom Route"}>
-                <div className="detail-grid">
-                  <DetailField label="Pickup Address"  value={data.route.pickupAddress || data.route.from} />
-                  <DetailField label="Drop Address"    value={data.route.dropAddress || data.route.to} />
-                  <DetailField label="Collection Arrival (UK)" value={data.schedule.collectionArrival} />
-                  <DetailField label="Actual Collection Arrival (UK)" value={data.schedule.actualCollectionArrival} />
-                  <DetailField label="Collection Departure (UK)" value={data.schedule.collectionDeparture} />
-                  <DetailField label="Planned Delivery Arrival (UK)" value={data.schedule.plannedDeliveryArrival} />
-                  <DetailField label="Planned Delivery Departure (UK)" value={data.schedule.plannedDeliveryDeparture} />
-                  <DetailField label="Delivery Deadline" value={data.schedule.planAfterDeadline ? `${data.schedule.deliveryDeadline} · plan arrives after this` : data.schedule.deliveryDeadline} />
-                  <DetailField label="Current ETA (UK)" value={data.schedule.eta} />
-                  <DetailField label="Actual Collection Departure (UK)" value={data.schedule.actualDeparture} />
-                  <DetailField label="Actual Delivery Arrival (UK)" value={data.schedule.actualArrival} />
-                  {data.schedule.dockWindow !== "—" && (
-                    <DetailField label="Dock Window" value={data.schedule.dockWindow} />
-                  )}
-                  {data.route.distanceKm && (
-                    <DetailField label="Distance" value={`${Math.round(data.route.distanceKm * 0.621371)} mi`} />
-                  )}
-                </div>
-              </SectionCard>
-
               {/* Driver & Vehicle */}
               <SectionCard label="Dispatch" title="Driver, Truck & Trailer">
                 {data.driver ? (
@@ -538,169 +503,37 @@ export function JobDetailPage() {
                 )}
                 {!data.driver && !data.vehicle && !data.trailer && (
                   <div style={{ display: "flex", justifyContent: "center" }}>
-                    <button className="header-action-button" type="button" onClick={() => navigate(`/admin/trips/${id}/edit`)}>
+                    <button className="header-action-button" type="button" onClick={() => navigate(assignLink)}>
                       Assign Driver, Truck & Trailer →
                     </button>
                   </div>
                 )}
               </SectionCard>
 
-              <SectionCard label="Dispatcher Notes" title="Internal Execution Notes">
-                {data.schedule.dockWindow !== "—" && <DetailField label="Dock Window" value={data.schedule.dockWindow} />}
-                <DetailField label="Notes" value={data.dispatcherNotes} />
-                <button className="header-action-button" type="button" style={{ marginTop: 10 }} onClick={() => navigate(`/admin/jobs/${id}/edit`)}>
-                  {["completed", "cancelled", "failed"].includes(data.status) ? "Change Notes"
-                    : data.dispatcherNotes !== "—" || data.schedule.dockWindow !== "—" ? "Change Notes or Dock Window" : "Add Notes or Dock Window"}
-                </button>
-              </SectionCard>
-            </div>
-
-            <div className="af-card-grid">
-              <SectionCard
-                label="Driver Execution"
-                title="Browser Updates from Driver"
-                badge={data.driverExecution?.statusLabel}
-                badgeTone={data.driverExecution?.statusTone}
-              >
+              {/* Route & Schedule */}
+              <SectionCard label="Route & Schedule" title={data.route.from && data.route.to ? `${data.route.from} → ${data.route.to}` : "Custom Route"}>
                 <div className="detail-grid">
-                  <DetailField label="Driver Status" value={data.driverExecution?.statusLabel} />
-                  <DetailField label="POD Status" value={statusLabel(data.proofOfDelivery?.status)} />
-                  <div className="detail-wide">
-                    <DetailField label="Delivery Notes" value={data.driverExecution?.deliveryNotes} />
-                  </div>
-                  {data.driverExecution?.failedDeliveryReason !== "—" && (
-                    <div className="detail-wide">
-                      <DetailField label="Failed Delivery Reason" value={data.driverExecution.failedDeliveryReason} />
-                    </div>
+                  <DetailField label="Pickup Address"  value={data.route.pickupAddress || data.route.from} />
+                  <DetailField label="Drop Address"    value={data.route.dropAddress || data.route.to} />
+                  <DetailField label="Collection Arrival (UK)" value={data.schedule.collectionArrival} />
+                  <DetailField label="Actual Collection Arrival (UK)" value={data.schedule.actualCollectionArrival} />
+                  <DetailField label="Collection Departure (UK)" value={data.schedule.collectionDeparture} />
+                  <DetailField label="Planned Delivery Arrival (UK)" value={data.schedule.plannedDeliveryArrival} />
+                  <DetailField label="Planned Delivery Departure (UK)" value={data.schedule.plannedDeliveryDeparture} />
+                  <DetailField label="Delivery Deadline" value={data.schedule.planAfterDeadline ? `${data.schedule.deliveryDeadline} · plan arrives after this` : data.schedule.deliveryDeadline} />
+                  <DetailField label="Current ETA (UK)" value={data.schedule.eta} />
+                  <DetailField label="Actual Collection Departure (UK)" value={data.schedule.actualDeparture} />
+                  <DetailField label="Actual Delivery Arrival (UK)" value={data.schedule.actualArrival} />
+                  {data.schedule.dockWindow !== "—" && (
+                    <DetailField label="Dock Window" value={data.schedule.dockWindow} />
+                  )}
+                  {data.route.distanceKm && (
+                    <DetailField label="Distance" value={`${Math.round(data.route.distanceKm * 0.621371)} mi`} />
                   )}
                 </div>
               </SectionCard>
 
-              <SectionCard label="Proof of Delivery" title="Driver Submitted POD" badge={`POD: ${data.proofOfDelivery?.status || "pending"}`} badgeTone={data.proofOfDelivery?.status === "verified" ? "success" : data.proofOfDelivery?.status === "uploaded" ? "warning" : "neutral"}>
-                <div className="pod-preview-grid">
-                  <div>
-                    <span className="card-label">Signature</span>
-                    {data.proofOfDelivery?.signatureData ? (
-                      <button
-                        className="pod-proof-thumb"
-                        type="button"
-                        onClick={() => setProofPreview({ title: "Driver Signature", src: data.proofOfDelivery.signatureData })}
-                      >
-                        <img alt="Driver signature proof" src={data.proofOfDelivery.signatureData} />
-                      </button>
-                    ) : (
-                      <p>No signature uploaded.</p>
-                    )}
-                  </div>
-                  <div>
-                    <span className="card-label">Delivery Photo</span>
-                    {data.proofOfDelivery?.photoData ? (
-                      <button
-                        className="pod-proof-thumb"
-                        type="button"
-                        onClick={() => setProofPreview({ title: "Delivery Photo", src: data.proofOfDelivery.photoData })}
-                      >
-                        <img alt="Delivery proof" src={data.proofOfDelivery.photoData} />
-                      </button>
-                    ) : (
-                      <p>No delivery photo uploaded.</p>
-                    )}
-                  </div>
-                </div>
-                {(data.proofOfDelivery?.drops || []).length > 0 && (
-                  <div className="data-rows" style={{ marginTop: 14 }}>
-                    {data.proofOfDelivery.drops.map(drop => (
-                      <div className="data-row" key={drop.key}>
-                        <div>
-                          <strong>{asLabel(drop.label)}</strong>
-                          <p>{drop.at}</p>
-                          {drop.notes && <p style={{ whiteSpace: "pre-line" }}>{drop.notes}</p>}
-                        </div>
-                        <div style={{ display: "flex", gap: 8 }}>
-                          {drop.signatureData && (
-                            <button className="header-action-button" type="button" onClick={() => setProofPreview({ title: `${drop.label} Signature`, src: drop.signatureData })}>Signature</button>
-                          )}
-                          {drop.photoData && (
-                            <button className="header-action-button" type="button" onClick={() => setProofPreview({ title: `${drop.label} Photo`, src: drop.photoData })}>Photo</button>
-                          )}
-                        </div>
-                        <StatusPill tone={drop.outcome === "delivered" ? "success" : "danger"}>{drop.outcome === "delivered" ? "Delivered" : "Not Delivered"}</StatusPill>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </SectionCard>
             </div>
-
-            {proofPreview && (
-              <div className="pod-lightbox" role="dialog" aria-modal="true" aria-label={proofPreview.title} onClick={() => setProofPreview(null)}>
-                <div className="pod-lightbox-panel" onClick={e => e.stopPropagation()}>
-                  <div className="pod-lightbox-head">
-                    <strong>{asLabel(proofPreview.title, 14)}</strong>
-                    <div>
-                      <a className="header-action-button" href={proofPreview.src} target="_blank" rel="noreferrer">Open</a>
-                      <button className="header-action-button danger" type="button" onClick={() => setProofPreview(null)}>Close</button>
-                    </div>
-                  </div>
-                  <img alt={proofPreview.title} src={proofPreview.src} />
-                </div>
-              </div>
-            )}
-
-            <div className="af-card-grid">
-              <SectionCard label="Driver Expenses" title="Fuel and Trip Costs" badge={`${data.driverExpenses?.length || 0} Entries`} badgeTone="neutral">
-                <div className="data-rows">
-                  {(data.driverExpenses || []).map(expense => (
-                    <div className="data-row" key={expense.id}>
-                      <div>
-                        <strong>{expense.type}</strong>
-                        <p>{expense.driver} · {expense.at}</p>
-                      </div>
-                      <div>
-                        <span>{expense.amount}</span>
-                        <p>{expense.notes}</p>
-                      </div>
-                      <StatusPill tone="warning">Review</StatusPill>
-                    </div>
-                  ))}
-                  {(!data.driverExpenses || data.driverExpenses.length === 0) && (
-                    <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No expenses submitted for this job.</p>
-                  )}
-                </div>
-              </SectionCard>
-
-              <SectionCard label="Vehicle Defects" title="Driver Defect Reports" badge={`${data.vehicleDefects?.length || 0} Reports`} badgeTone={(data.vehicleDefects || []).some(d => d.tone === "danger") ? "danger" : "neutral"}>
-                <div className="alert-stack">
-                  {(data.vehicleDefects || []).map(defect => (
-                    <div className="alert-card" key={defect.id}>
-                      <div className={`alert-bar ${defect.tone}`} />
-                      <div>
-                        <strong>{defect.type} · {statusLabel(defect.severity)}</strong>
-                        <p>{defect.description} · {defect.reportedBy} · {defect.at}</p>
-                      </div>
-                    </div>
-                  ))}
-                  {(!data.vehicleDefects || data.vehicleDefects.length === 0) && (
-                    <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No driver defect reports for this vehicle.</p>
-                  )}
-                </div>
-              </SectionCard>
-            </div>
-
-            {data.goods?.length > 0 && (
-              <div className="content-card" style={{ marginTop: 14 }}>
-                <span className="card-label">Goods</span>
-                <h2 style={{ margin: "4px 0 10px", fontSize: "1rem" }}>What Goes Where</h2>
-                <div className="job-goods-table"><table>
-                  <thead><tr><th>Goods</th><th>Load At</th><th>Unload At</th><th>Client</th><th>Price</th><th>Now</th></tr></thead>
-                  <tbody>{data.goods.map(line => (
-                    <tr key={line.id}><td>{line.description}</td><td>{line.loadLabel}</td><td>{line.unloadLabel}</td><td>{line.client}</td><td>{line.priceValue == null ? "—" : `£${line.priceValue.toFixed(2)}`}</td><td><StatusPill tone={line.stateTone}>{line.stateLabel}</StatusPill></td></tr>
-                  ))}</tbody>
-                </table></div>
-              </div>
-            )}
-
-            <RouteProgressCard points={data.routeProgress} events={data.geofenceEvents} />
 
             {/* Stops timeline */}
             <div className="content-card" style={{ marginTop: 14 }}>
@@ -737,7 +570,7 @@ export function JobDetailPage() {
                     </div>
                     <div>
                       <label className="fl-field-label">Planned Arrival</label>
-                      <input className="af-input" style={{ margin: 0 }} type="datetime-local" value={newStop.planned_arrival} onChange={e => setNewStop(p => ({ ...p, planned_arrival: e.target.value }))} />
+                      <DateTimeInput className="af-input" style={{ margin: 0 }} value={newStop.planned_arrival} onChange={e => setNewStop(p => ({ ...p, planned_arrival: e.target.value }))} />
                     </div>
                     <div style={{ gridColumn: "1 / -1" }}>
                       <label className="fl-field-label">Address <span style={{ color: "#C62828" }}>*</span></label>
@@ -771,7 +604,7 @@ export function JobDetailPage() {
               )}
 
               {data.stops.length === 0 && !showAddStop && (
-                <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No intermediate stops on this job. Click "+ Add stop" to add waypoints, extra pickups, or delivery stops.</p>
+                <p style={{ color: "var(--subtle)", fontSize: "var(--fs-13)", margin: 0 }}>No extra stops.</p>
               )}
 
               {data.stops.length > 0 && (
@@ -837,6 +670,203 @@ export function JobDetailPage() {
                 </div>
               )}
             </div>
+
+            <div className="af-card-grid">
+              {/* Customer */}
+              <SectionCard label="Customer" title={data.customer.name}>
+                <div className="detail-grid">
+                  <DetailField label="Contact"  value={data.customer.contact} />
+                  <DetailField label="Phone"    value={data.customer.phone} />
+                  <DetailField label="Email"    value={data.customer.email} />
+                </div>
+              </SectionCard>
+
+              {/* Load */}
+              <SectionCard label="Load Details" title={`${LOAD_ICONS[data.load.type] || "📦"} ${sentence(data.load.type)} Load`}>
+                <div className="detail-grid">
+                  <DetailField label="Reference" value={data.load.reference} />
+                  <DetailField label="Load ID" value={data.load.loadId} />
+                  <DetailField label="Weight"      value={data.load.weightKg} />
+                  <DetailField label="Volume"      value={data.load.volumeCbm} />
+                  <DetailField label="Vehicle Requirement" value={data.load.vehicleRequirement} />
+                  <DetailField label="Freight"     value={data.load.freight} />
+                  <div className="detail-wide"><DetailField label="Description" value={data.load.description} /></div>
+                  {data.specialInstructions && (
+                    <div className="detail-wide"><DetailField label="Special Instructions" value={data.specialInstructions} /></div>
+                  )}
+                </div>
+              </SectionCard>
+
+              {hasNotes && (
+              <SectionCard label="Dispatcher Notes" title="Internal Execution Notes">
+                  {data.schedule.dockWindow !== "—" && <DetailField label="Dock Window" value={data.schedule.dockWindow} />}
+                  <DetailField label="Notes" value={data.dispatcherNotes} />
+                  <button className="header-action-button" type="button" style={{ marginTop: 10 }} onClick={() => navigate(`/admin/jobs/${id}/edit`)}>
+                    {["completed", "cancelled", "failed"].includes(data.status) ? "Change Notes"
+                      : data.dispatcherNotes !== "—" || data.schedule.dockWindow !== "—" ? "Change Notes or Dock Window" : "Add Notes or Dock Window"}
+                  </button>
+                </SectionCard>
+              )}
+            </div>
+
+            {data.goods?.length > 0 && (
+              <div className="content-card" style={{ marginTop: 14 }}>
+                <span className="card-label">Goods</span>
+                <h2 style={{ margin: "4px 0 10px", fontSize: "1rem" }}>What Goes Where</h2>
+                <div className="job-goods-table"><table>
+                  <thead><tr><th>Goods</th><th>Load At</th><th>Unload At</th><th>Client</th><th>Price</th><th>Now</th></tr></thead>
+                  <tbody>{data.goods.map(line => (
+                    <tr key={line.id}><td>{line.description}</td><td>{line.loadLabel}</td><td>{line.unloadLabel}</td><td>{line.client}</td><td>{line.priceValue == null ? "—" : `£${line.priceValue.toFixed(2)}`}</td><td><StatusPill tone={line.stateTone}>{line.stateLabel}</StatusPill></td></tr>
+                  ))}</tbody>
+                </table></div>
+              </div>
+            )}
+
+            <RouteProgressCard points={data.routeProgress} events={data.geofenceEvents} />
+
+            {(hasExecution || hasPod) && (
+            <div className="af-card-grid">
+              {hasExecution && (
+              <SectionCard
+                  label="Driver Execution"
+                  title="Browser Updates from Driver"
+                  badge={data.driverExecution?.statusLabel}
+                  badgeTone={data.driverExecution?.statusTone}
+                >
+                  <div className="detail-grid">
+                    <DetailField label="Driver Status" value={data.driverExecution?.statusLabel} />
+                    <DetailField label="POD Status" value={statusLabel(data.proofOfDelivery?.status)} />
+                    <div className="detail-wide">
+                      <DetailField label="Delivery Notes" value={data.driverExecution?.deliveryNotes} />
+                    </div>
+                    {data.driverExecution?.failedDeliveryReason !== "—" && (
+                      <div className="detail-wide">
+                        <DetailField label="Failed Delivery Reason" value={data.driverExecution.failedDeliveryReason} />
+                      </div>
+                    )}
+                  </div>
+                </SectionCard>
+  
+              )}
+              {hasPod && (
+              <SectionCard label="Proof of Delivery" title="Driver Submitted POD" badge={`POD: ${data.proofOfDelivery?.status || "pending"}`} badgeTone={data.proofOfDelivery?.status === "verified" ? "success" : data.proofOfDelivery?.status === "uploaded" ? "warning" : "neutral"}>
+                  <div className="pod-preview-grid">
+                    <div>
+                      <span className="card-label">Signature</span>
+                      {data.proofOfDelivery?.signatureData ? (
+                        <button
+                          className="pod-proof-thumb"
+                          type="button"
+                          onClick={() => setProofPreview({ title: "Driver Signature", src: data.proofOfDelivery.signatureData })}
+                        >
+                          <img alt="Driver signature proof" src={data.proofOfDelivery.signatureData} />
+                        </button>
+                      ) : (
+                        <p>No signature uploaded.</p>
+                      )}
+                    </div>
+                    <div>
+                      <span className="card-label">Delivery Photo</span>
+                      {data.proofOfDelivery?.photoData ? (
+                        <button
+                          className="pod-proof-thumb"
+                          type="button"
+                          onClick={() => setProofPreview({ title: "Delivery Photo", src: data.proofOfDelivery.photoData })}
+                        >
+                          <img alt="Delivery proof" src={data.proofOfDelivery.photoData} />
+                        </button>
+                      ) : (
+                        <p>No delivery photo uploaded.</p>
+                      )}
+                    </div>
+                  </div>
+                  {(data.proofOfDelivery?.drops || []).length > 0 && (
+                    <div className="data-rows" style={{ marginTop: 14 }}>
+                      {data.proofOfDelivery.drops.map(drop => (
+                        <div className="data-row" key={drop.key}>
+                          <div>
+                            <strong>{asLabel(drop.label)}</strong>
+                            <p>{drop.at}</p>
+                            {drop.notes && <p style={{ whiteSpace: "pre-line" }}>{drop.notes}</p>}
+                          </div>
+                          <div style={{ display: "flex", gap: 8 }}>
+                            {drop.signatureData && (
+                              <button className="header-action-button" type="button" onClick={() => setProofPreview({ title: `${drop.label} Signature`, src: drop.signatureData })}>Signature</button>
+                            )}
+                            {drop.photoData && (
+                              <button className="header-action-button" type="button" onClick={() => setProofPreview({ title: `${drop.label} Photo`, src: drop.photoData })}>Photo</button>
+                            )}
+                          </div>
+                          <StatusPill tone={drop.outcome === "delivered" ? "success" : "danger"}>{drop.outcome === "delivered" ? "Delivered" : "Not Delivered"}</StatusPill>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </SectionCard>
+              )}
+            </div>
+            )}
+
+            {proofPreview && (
+              <div className="pod-lightbox" role="dialog" aria-modal="true" aria-label={proofPreview.title} onClick={() => setProofPreview(null)}>
+                <div className="pod-lightbox-panel" onClick={e => e.stopPropagation()}>
+                  <div className="pod-lightbox-head">
+                    <strong>{asLabel(proofPreview.title, 14)}</strong>
+                    <div>
+                      <a className="header-action-button" href={proofPreview.src} target="_blank" rel="noreferrer">Open</a>
+                      <button className="header-action-button danger" type="button" onClick={() => setProofPreview(null)}>Close</button>
+                    </div>
+                  </div>
+                  <img alt={proofPreview.title} src={proofPreview.src} />
+                </div>
+              </div>
+            )}
+
+            {(data.driverExpenses?.length > 0 || data.vehicleDefects?.length > 0) && (
+            <div className="af-card-grid">
+              {data.driverExpenses?.length > 0 && (
+              <SectionCard label="Driver Expenses" title="Fuel and Job Costs" badge={`${data.driverExpenses?.length || 0} Entries`} badgeTone="neutral">
+                  <div className="data-rows">
+                    {(data.driverExpenses || []).map(expense => (
+                      <div className="data-row" key={expense.id}>
+                        <div>
+                          <strong>{expense.type}</strong>
+                          <p>{expense.driver} · {expense.at}</p>
+                        </div>
+                        <div>
+                          <span>{expense.amount}</span>
+                          <p>{expense.notes}</p>
+                        </div>
+                        <StatusPill tone="warning">Review</StatusPill>
+                      </div>
+                    ))}
+                    {(!data.driverExpenses || data.driverExpenses.length === 0) && (
+                      <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No expenses submitted for this job.</p>
+                    )}
+                  </div>
+                </SectionCard>
+  
+              )}
+              {data.vehicleDefects?.length > 0 && (
+              <SectionCard label="Vehicle Defects" title="Driver Defect Reports" badge={`${data.vehicleDefects?.length || 0} Reports`} badgeTone={(data.vehicleDefects || []).some(d => d.tone === "danger") ? "danger" : "neutral"}>
+                  <div className="alert-stack">
+                    {(data.vehicleDefects || []).map(defect => (
+                      <div className="alert-card" key={defect.id}>
+                        <div className={`alert-bar ${defect.tone}`} />
+                        <div>
+                          <strong>{defect.type} · {statusLabel(defect.severity)}</strong>
+                          <p>{defect.description} · {defect.reportedBy} · {defect.at}</p>
+                        </div>
+                      </div>
+                    ))}
+                    {(!data.vehicleDefects || data.vehicleDefects.length === 0) && (
+                      <p style={{ color: "var(--subtle)", fontSize: "0.86rem", margin: 0 }}>No driver defect reports for this vehicle.</p>
+                    )}
+                  </div>
+                </SectionCard>
+              )}
+            </div>
+            )}
           </>
         )}
       </div>

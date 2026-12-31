@@ -2,7 +2,8 @@ const express = require("express");
 const router = express.Router();
 const adminController = require("../controllers/adminController");
 const invoiceActions = require("../controllers/invoiceActionsController");
-const { requireAdmin, requireModuleAccess } = require("../middleware/accessControl");
+const { requireAdmin, requireModuleAccess, requireOfficeUser } = require("../middleware/accessControl");
+const search = require("../controllers/searchController");
 const { serialise } = require("../middleware/serialise");
 // Check-then-write requests run one at a time: bookings cannot double-book, invoices and payments
 // cannot be duplicated or overpaid by two saves at the same moment.
@@ -18,6 +19,7 @@ router.post("/notifications/:id/ack", requireAdmin, adminController.acknowledgeN
 router.patch("/notifications/:id/read", requireAdmin, adminController.markNotificationRead);
 router.patch("/notifications/:id/priority", requireAdmin, adminController.setNotificationPriority);
 router.delete("/notifications/:id", requireAdmin, adminController.deleteNotification);
+router.get("/search", requireOfficeUser, search.globalSearch);
 router.get("/overview", requireAdmin, adminController.getOverview);
 router.get("/activity", requireAdmin, activity.getActivityReport);
 router.get("/activity/people", requireAdmin, activity.getPeople);

@@ -162,7 +162,7 @@ async function plannerHome({ today }) {
   const list = [];
 
   for (const job of jobs.filter((item) => isOpen(item) && item.complianceIssues?.length)) {
-    attention.push({ jobId: job.id, tone: "danger", title: jobTitle(job), detail: `Do not dispatch: ${job.complianceIssues.join(" · ")}`, action: { label: "Fix assignment", to: jobLink(job) } });
+    attention.push({ jobId: job.id, tone: "danger", title: jobTitle(job), detail: `Not road-legal: ${job.complianceIssues.join(" · ")}`, action: { label: "Fix assignment", to: jobLink(job) } });
   }
   for (const job of jobs.filter((item) => item.status === "blocked")) {
     attention.push({ jobId: job.id, tone: "danger", title: jobTitle(job), detail: `Blocked · ${job.cancellationReason || "no reason recorded"}`, action: { label: "Open job", to: jobLink(job) } });
@@ -177,7 +177,7 @@ async function plannerHome({ today }) {
   const unassigned = jobs.filter((job) => job.status === "planned" && (!job.driverAssigned || !job.vehicleAssigned) && dateOf(job.departureRaw) <= soonKey);
   for (const job of unassigned) {
     const missing = [!job.driverAssigned && "driver", !job.vehicleAssigned && "truck"].filter(Boolean).join(" and ");
-    attention.push({ jobId: job.id, tone: "warning", title: jobTitle(job), detail: `No ${missing} · collects ${job.departure}`, short: `No ${missing}`, action: { label: "Assign", to: `/admin/planning?day=${dateOf(job.departureRaw) < today ? today : dateOf(job.departureRaw)}` } });
+    attention.push({ jobId: job.id, tone: "warning", title: jobTitle(job), detail: `No ${missing} · collects ${job.departure}`, short: `No ${missing}`, action: { label: "Assign", to: `/admin/jobs?tab=day&day=${dateOf(job.departureRaw) < today ? today : dateOf(job.departureRaw)}&assign=${job.id}` } });
   }
 
   const todayJobs = jobs.filter((job) => dateOf(job.departureRaw) === today && job.status !== "cancelled");
@@ -204,7 +204,7 @@ async function plannerHome({ today }) {
     ],
     panels: [
       {
-        key: "tomorrow", title: `Tomorrow · ${fmtDay(tomorrow)}`, to: "/admin/planning", empty: "No jobs booked for tomorrow yet.",
+        key: "tomorrow", title: `Tomorrow · ${fmtDay(tomorrow)}`, to: `/admin/jobs?tab=day&day=${tomorrow}`, empty: "No jobs booked for tomorrow yet.",
         rows: tomorrowJobs.map((job) => ({
           primary: job.code, secondary: `${job.customer} · ${job.departure.split(", ")[1] || job.departure}`,
           meta: job.driverAssigned && job.vehicleAssigned ? `${job.driver} · ${job.vehicle}` : "Needs assigning",

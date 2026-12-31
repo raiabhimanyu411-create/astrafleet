@@ -90,7 +90,15 @@ function shortPlace(address) {
   const text = String(address || "").trim();
   if (!text) return "";
   const postcode = text.toUpperCase().match(/\b([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b/);
-  return postcode ? postcode[1] : text.split(",")[0].trim();
+  if (!postcode) return text.split(",")[0].trim();
+  // Always "DE74 2BB", however it was typed; a no-break space keeps it on one line on the page.
+  const code = postcode[1].replace(/\s+/g, "");
+  return `${code.slice(0, -3)}\u00A0${code.slice(-3)}`;
+}
+// Same rule as Jobs → Day Plan: a job not yet on the road still needs a driver, a truck, and a trailer when the truck is articulated.
+function needsCoverToday(row) {
+  return ["planned", "loading"].includes(row.dispatch_status)
+    && (!row.driver_name || !row.registration_number || (!row.trailer_id && vehicleNeedsTrailer(row.truck_type)));
 }
 function laneLabel(row) {
   const from = row.origin_hub || shortPlace(row.pickup_address);
@@ -3199,6 +3207,7 @@ exports.getOverview = async (req, res) => {
     const todayKey = ukNowDateTimeKey().slice(0, 10);
     const [todayRows] = await db.query(
       `SELECT t.id, t.trip_code, t.client_name, t.dispatch_status, t.planned_departure, t.pickup_address, t.drop_address,
+              t.trailer_id, v.truck_type,
               r.origin_hub, r.destination_hub, v.registration_number, d.full_name AS driver_name,
               (SELECT s.address FROM job_stops s WHERE s.trip_id = t.id AND s.stop_type = 'delivery'
                 ORDER BY s.stop_order DESC LIMIT 1) AS last_drop
@@ -3234,7 +3243,8 @@ exports.getOverview = async (req, res) => {
         truck: t.registration_number || "",
         status: t.dispatch_status,
         late: lateIds.has(Number(t.id)),
-        needsCover: isAssignmentGap(t)
+        needsCover: needsCoverToday(t),
+        trailerMissing: Boolean(t.registration_number && !t.trailer_id && vehicleNeedsTrailer(t.truck_type))
       };
     });
 

@@ -1,6 +1,7 @@
 import { asLabel } from "../utils/titleCase";
 import { useEffect, useId, useRef, useState } from "react";
 import "./AppDialog.css";
+import { DateInput } from "./DateInput";
 
 // The app's own dialogs and toasts, replacing window.confirm / prompt / alert.
 // Promise based, so call sites stay one line:
@@ -112,10 +113,12 @@ function Field({ field, value, error, onChange, autoFocus }) {
               <span aria-hidden="true">£</span>
               <input {...common} type="number" inputMode="decimal" step="0.01" min={field.min ?? 0} placeholder={field.placeholder || "0.00"} />
             </div>
+          ) : field.type === "date" ? (
+            <DateInput {...common} min={field.min} max={field.max} />
           ) : (
             <input
               {...common}
-              type={field.type === "date" ? "date" : field.type === "password" ? "password" : "text"}
+              type={field.type === "password" ? "password" : "text"}
               autoComplete={field.autoComplete || (field.type === "password" ? "new-password" : undefined)}
               min={field.type === "date" ? field.min : undefined}
               max={field.type === "date" ? field.max : undefined}

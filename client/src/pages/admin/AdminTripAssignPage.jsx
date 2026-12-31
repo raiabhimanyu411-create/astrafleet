@@ -9,6 +9,7 @@ import { clashFor, describeBooking } from "../../utils/schedule";
 import { FormField } from "../../components/FormField";
 import { FormErrorSummary } from "../../components/FormErrorSummary";
 import { useFormErrors } from "../../utils/formErrors";
+import { DateTimeInput } from "../../components/DateInput";
 
 const PRIORITY_OPTIONS = [
   { value: "standard", label: "Standard" },
@@ -314,9 +315,8 @@ export function AdminTripAssignPage() {
               <p className="af-section-title">Schedule and Dispatch Details</p>
               <div className="af-grid-3">
                 <Field label="Planned Departure" required hint="ETA will be calculated automatically from the selected route" error={errors.planned_departure}>
-                  <input
+                  <DateTimeInput
                     className="af-input"
-                    type="datetime-local"
                     value={fields.planned_departure}
                     name="planned_departure" onChange={e => set("planned_departure", e.target.value)}
                     required

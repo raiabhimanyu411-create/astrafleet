@@ -1,5 +1,8 @@
 import { asLabel } from "../../utils/titleCase";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { TitleActions } from "../../components/PanelLayout";
+import { MoreMenu } from "../../components/MoreMenu";
+import { KM_PER_MILE, formatMiles, kmToMiles, milesToKm, milesToKmKeeping } from "../../utils/distance";
+import React, { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -37,6 +40,8 @@ import { documentSubmission, filterMaintenanceDocuments, formatUkDateTime } from
 import { confirmDialog, formDialog, toast } from "../../components/AppDialog";
 import { askRepairDetails } from "../../utils/defectRepair";
 import { apiErrorMessage } from "../../utils/apiError";
+import { DateInput } from "../../components/DateInput";
+import { PopupClose } from "../../components/PopupClose";
 
 // The client plans inspections by week number: the inspection week counts as week 1, so a 6-week
 // cycle is due in week 6 (the Monday 5 weeks later). Calculation unchanged; the label says so.
@@ -91,7 +96,7 @@ const allMaintenanceItems = [
   { value: "Tacho Calibration", label: "Tacho Calibration", interval: "Every 2 Years", months: 24, trailerOk: false },
   { value: "Road Tax", label: "Road Tax", interval: "Every 6 or 12 Months", roadTax: true, trailerOk: false },
   { value: "Insurance", label: "Insurance", interval: "Every 12 Months", months: 12, trailerOk: false },
-  { value: "Full Service", label: "Full Service", interval: "Every 6 Months / 85,000 km", months: 6, mileageKm: 85000, trailerOk: false }
+  { value: "Full Service", label: "Full Service", interval: "Every 6 Months / 52,817 Miles", months: 6, mileageKm: 85000, trailerOk: false }
 ];
 // Intervals the admin can change in Settings; these defaults match the list above.
 let maintenanceIntervals = { trailerInspectionWeeks: 10, serviceKm: 85000 };
@@ -113,7 +118,7 @@ function applyMaintenanceIntervals(settings) {
   update("Full Service", {
     months: settings.serviceMonths,
     mileageKm: settings.serviceKm,
-    interval: `${everyMonths(settings.serviceMonths)} / ${Number(settings.serviceKm).toLocaleString("en-GB")} km`
+    interval: `${everyMonths(settings.serviceMonths)} / ${formatMiles(settings.serviceKm)}`
   });
 }
 
@@ -512,9 +517,10 @@ function nextDueForItem(serviceType, serviceDate, roadTaxIntervalMonths, assetTy
   return "";
 }
 
-function nextMileageForItem(serviceType, completedMileageKm) {
-  if (serviceType !== "Full Service" || !completedMileageKm) return "";
-  return String(Number(completedMileageKm) + Number(maintenanceIntervals.serviceKm));
+// Forms hold miles (what staff read on the odometer); they are turned back into km when saved.
+function nextMileageForItem(serviceType, completedMiles) {
+  if (serviceType !== "Full Service" || !completedMiles) return "";
+  return String(Math.round(Number(completedMiles) + Number(maintenanceIntervals.serviceKm) / KM_PER_MILE));
 }
 
 function readFileAsDataUrl(file, onDone) {
@@ -671,8 +677,8 @@ function toJobForm(job) {
     expiry_date: job.certificateExpiryRaw || "",
     due_date: roadTaxDueDate || job.dueDateRaw || "",
     road_tax_interval_months: String(normalizeRoadTaxIntervalMonths(job.roadTaxIntervalMonths)),
-    completed_mileage_km: job.completedMileageKm || "",
-    next_due_mileage_km: job.nextDueMileageKm || "",
+    completed_mileage_km: kmToMiles(job.completedMileageKm || ""),
+    next_due_mileage_km: kmToMiles(job.nextDueMileageKm || ""),
     garage_name: job.garageName === "-" ? "" : job.garageName,
     assigned_mechanic: job.assignedMechanic === "-" ? "" : job.assignedMechanic,
     estimated_cost_gbp: job.estimatedCostGbp || "",
@@ -709,7 +715,7 @@ const AUTOFILL_FIELDS = [
   ["billAmountGbp", "bill_amount_gbp", "Bill amount"],
   ["billAmountGbp", "final_cost_gbp", "Cost"],
   ["garageName", "garage_name", "Garage"],
-  ["odometerKm", "completed_mileage_km", "Odometer"]
+  ["odometerKm", "completed_mileage_km", "Odometer", kmToMiles]
 ];
 
 const isBlankFormValue = (value) => value == null || String(value).trim() === "" || Number(value) === 0 && /^0*\.?0*$/.test(String(value).trim());
@@ -730,8 +736,8 @@ function useDocumentAutofill(form, setForm) {
       const current = formRef.current;
       const patch = {};
       const labels = [];
-      for (const [key, field, label] of AUTOFILL_FIELDS) {
-        const value = data.fields?.[key];
+      for (const [key, field, label, convert] of AUTOFILL_FIELDS) {
+        const value = convert ? convert(data.fields?.[key]) || null : data.fields?.[key];
         if (value == null || !(field in current) || !isBlankFormValue(current[field])) continue;
         if (field === "bill_date" && value > ukDateKey()) continue;
         patch[field] = String(value);
@@ -834,15 +840,19 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
     setError("");
     try {
       if (editingJob) {
-        await updateMaintenanceJob(editingJob.id, form);
+        await updateMaintenanceJob(editingJob.id, {
+          ...form,
+          completed_mileage_km: milesToKmKeeping(form.completed_mileage_km, editingJob.completedMileageKm),
+          next_due_mileage_km: milesToKmKeeping(form.next_due_mileage_km, editingJob.nextDueMileageKm)
+        });
       } else {
         const items = bulkRows
           .filter((item) => item.selected)
           .map((item) => ({
             service_type: item.value,
             due_date: item.nextDue,
-            completed_mileage_km: item.value === "Full Service" ? form.completed_mileage_km : "",
-            next_due_mileage_km: item.nextMileage
+            completed_mileage_km: item.value === "Full Service" ? milesToKm(form.completed_mileage_km) : "",
+            next_due_mileage_km: milesToKm(item.nextMileage)
           }));
         if (items.length === 0) {
           throw new Error("Select at least one maintenance item.");
@@ -854,7 +864,7 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
         if (hasItemSpecificDetails && items.length !== 1) {
           throw new Error("Select exactly one maintenance item when adding costs, notes, bill details, or paperwork.");
         }
-        await createBulkMaintenanceJobs({ ...form, items });
+        await createBulkMaintenanceJobs({ ...form, completed_mileage_km: milesToKm(form.completed_mileage_km), next_due_mileage_km: milesToKm(form.next_due_mileage_km), items });
       }
       await onSaved();
       onClose();
@@ -873,7 +883,7 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
             <span className="card-label">{editingJob ? editingJob.jobNumber : "New Job"}</span>
             <h2>{editingJob ? "Edit Maintenance Job" : "Add Maintenance Job"}</h2>
           </div>
-          <button className="header-action-button" type="button" onClick={onClose}>Close</button>
+          <PopupClose onClick={onClose} />
         </div>
 
         <div className="maintenance-form-grid">
@@ -902,11 +912,11 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
             </Field>
           )}
           <Field label={editingJob ? "Date Completed / Done" : "Last Completed Date"}>
-            <input className="af-input" type="date" max={ukDateKey()} value={form.service_date} onChange={(e) => set("service_date", e.target.value)} required={!editingJob} />
+            <DateInput className="af-input" max={ukDateKey()} value={form.service_date} onChange={(e) => set("service_date", e.target.value)} required={!editingJob} />
           </Field>
           {needsPolicyExpiry && (
             <Field label="Policy Expiry Date (From the Policy)">
-              <input className="af-input" type="date" min={form.service_date || undefined} value={form.expiry_date} onChange={(e) => set("expiry_date", e.target.value)} required />
+              <DateInput className="af-input" min={form.service_date || undefined} value={form.expiry_date} onChange={(e) => set("expiry_date", e.target.value)} required />
             </Field>
           )}
           {(!editingJob || form.service_type === "Road Tax") && (
@@ -920,7 +930,7 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
           {editingJob && (
             <>
               <Field label="Next Due Date">
-                <input className="af-input" type="date" value={form.due_date} onChange={(e) => set("due_date", e.target.value)} required />
+                <DateInput className="af-input" value={form.due_date} onChange={(e) => set("due_date", e.target.value)} required />
               </Field>
               {selectedItem?.interval && (
                 <div className="maintenance-rule-note">
@@ -984,11 +994,11 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
           </Field>
           {(!editingJob || form.service_type === "Full Service") && (
             <>
-              <Field label="Completed Mileage (km)" autoFilled={isAutoFilled("completed_mileage_km")}>
+              <Field label="Completed Mileage (Miles)" autoFilled={isAutoFilled("completed_mileage_km")}>
                 <input className="af-input" type="number" min="0" value={form.completed_mileage_km} onChange={(e) => set("completed_mileage_km", e.target.value)} placeholder="E.g. 185000" />
               </Field>
-              <Field label="Next Due Mileage (km)">
-                <input className="af-input" type="number" min="0" value={form.next_due_mileage_km} onChange={(e) => set("next_due_mileage_km", e.target.value)} placeholder={`Auto +${Number(maintenanceIntervals.serviceKm).toLocaleString("en-GB")} km`} />
+              <Field label="Next Due Mileage (Miles)">
+                <input className="af-input" type="number" min="0" value={form.next_due_mileage_km} onChange={(e) => set("next_due_mileage_km", e.target.value)} placeholder={`Auto +${formatMiles(maintenanceIntervals.serviceKm)}`} />
               </Field>
             </>
           )}
@@ -1022,7 +1032,7 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
                   </div>
                   <div>
                     <span>{item.value === "Full Service" ? "Mileage Target" : "Next Due"}</span>
-                    <strong>{item.value === "Full Service" ? (item.nextMileage ? `${Number(item.nextMileage).toLocaleString("en-GB")} km` : "Add Mileage") : (item.nextDue ? formatDateKeyUk(item.nextDue) : "Select Date")}</strong>
+                    <strong>{item.value === "Full Service" ? (item.nextMileage ? `${Number(item.nextMileage).toLocaleString("en-GB")} Miles` : "Add Mileage") : (item.nextDue ? formatDateKeyUk(item.nextDue) : "Select Date")}</strong>
                   </div>
                 </label>
               ))}
@@ -1040,7 +1050,7 @@ function JobModal({ vehicles, defects, editingJob, initialForm, onClose, onSaved
             <input className="af-input" value={form.bill_number} onChange={(e) => set("bill_number", e.target.value)} placeholder="E.g. INV-9821" />
           </Field>
           <Field label="Bill Date" autoFilled={isAutoFilled("bill_date")}>
-            <input className="af-input" type="date" max={ukDateKey()} value={form.bill_date} onChange={(e) => set("bill_date", e.target.value)} />
+            <DateInput className="af-input" max={ukDateKey()} value={form.bill_date} onChange={(e) => set("bill_date", e.target.value)} />
           </Field>
           <Field label="Bill Amount" autoFilled={isAutoFilled("bill_amount_gbp")}>
             <input className="af-input" type="number" min="0" step="0.01" value={form.bill_amount_gbp} onChange={(e) => set("bill_amount_gbp", e.target.value)} />
@@ -1133,7 +1143,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
       due_date: target?.scheduledDueDate || "",
       garage_name: isCompletedSelection && completedJob?.garageName !== "-" ? (completedJob?.garageName || "") : "",
       final_cost_gbp: isCompletedSelection ? (completedJob?.finalCostGbp ?? "") : "",
-      completed_mileage_km: isCompletedSelection ? (completedJob?.completedMileageKm || "") : "",
+      completed_mileage_km: isCompletedSelection ? kmToMiles(completedJob?.completedMileageKm || "") : "",
       bill_number: isCompletedSelection ? (completedJob?.billNumber || "") : "",
       bill_date: isCompletedSelection ? (completedJob?.billDateRaw || "") : "",
       bill_amount_gbp: isCompletedSelection ? (completedJob?.billAmountGbp || "") : "",
@@ -1180,7 +1190,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
         : "",
       garage_name: completedJob?.garageName && completedJob.garageName !== "-" ? completedJob.garageName : c.garage_name,
       final_cost_gbp: completedJob?.finalCostGbp ?? c.final_cost_gbp,
-      completed_mileage_km: completedJob?.completedMileageKm || c.completed_mileage_km,
+      completed_mileage_km: completedJob?.completedMileageKm ? kmToMiles(completedJob.completedMileageKm) : c.completed_mileage_km,
       bill_number: isSelectedCompletedEvent
         ? (completedJob?.billNumber || "")
         : isUpdatingExistingCompletion ? (item?.billNumber || "") : "",
@@ -1255,7 +1265,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
         due_date: form.due_date,
         garage_name: form.garage_name,
         final_cost_gbp: form.final_cost_gbp,
-        completed_mileage_km: form.completed_mileage_km,
+        completed_mileage_km: milesToKmKeeping(form.completed_mileage_km, target?.selectionKind === "completed" ? target?.completedJob?.completedMileageKm : ""),
         bill_number: form.bill_number,
         bill_date: form.bill_date,
         bill_amount_gbp: form.bill_amount_gbp,
@@ -1327,7 +1337,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
         <div className="maintenance-modal">
           <div className="section-head">
             <h2>Vehicle Not Found</h2>
-            <button className="header-action-button" type="button" onClick={onClose}>Close</button>
+            <PopupClose onClick={onClose} />
           </div>
         </div>
       </div>
@@ -1343,7 +1353,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
             <h2>{profile.vehicle}</h2>
             <p className="finance-empty">{[profile.make, profile.currentKmLabel].filter(value => value && !["-", "—"].includes(String(value).trim())).join(" · ")}</p>
           </div>
-          <button className="header-action-button" type="button" onClick={onClose}>Close</button>
+          <PopupClose onClick={onClose} />
         </div>
 
         {successMessage && <p className="lp-success">{successMessage}</p>}
@@ -1403,7 +1413,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
               >
                 <span className="vehicle-detail-item-code" style={{ "--chip-accent": color.bg }}>{code}</span>
                 <strong>{asLabel(item.type)}</strong>
-                <p>{isSelectedCompleted ? "Selected Completion" : "Last Done"}: <b className="maintenance-profile-date">{displayedLastDone}{displayedLastDoneKm ? ` · ${Number(displayedLastDoneKm).toLocaleString("en-GB")} km` : ""}</b></p>
+                <p>{isSelectedCompleted ? "Selected Completion" : "Last Done"}: <b className="maintenance-profile-date">{displayedLastDone}{displayedLastDoneKm ? ` · ${formatMiles(displayedLastDoneKm)}` : ""}</b></p>
                 <p>Next Due: <b className="maintenance-profile-date">{displayedNextDue}</b></p>
                 <StatusPill tone={isSelectedCompleted ? "success" : isSelectedUpcoming ? "danger" : item.tone}>
                   {isSelectedCompleted ? "Completed Record" : isSelectedUpcoming ? "Upcoming" : item.status}
@@ -1474,11 +1484,11 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
             )}
             <div className="maintenance-form-grid">
               <Field label="Date Done">
-                <input className="af-input" type="date" max={ukDateKey()} value={form.service_date} onChange={(e) => set("service_date", e.target.value)} required />
+                <DateInput className="af-input" max={ukDateKey()} value={form.service_date} onChange={(e) => set("service_date", e.target.value)} required />
               </Field>
               {activeType === "Insurance" && (
                 <Field label="Policy Expiry Date (From the Policy)">
-                  <input className="af-input" type="date" min={form.service_date || undefined} value={form.expiry_date} onChange={(e) => set("expiry_date", e.target.value)} required />
+                  <DateInput className="af-input" min={form.service_date || undefined} value={form.expiry_date} onChange={(e) => set("expiry_date", e.target.value)} required />
                 </Field>
               )}
               <Field label="Garage / Vendor" autoFilled={isAutoFilled("garage_name")}>
@@ -1488,7 +1498,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
                 <input className="af-input" type="number" min="0" step="0.01" value={form.final_cost_gbp} onChange={(e) => set("final_cost_gbp", e.target.value)} />
               </Field>
               {target.assetType !== "trailer" && (
-                <Field label="Odometer Reading (KM)" autoFilled={isAutoFilled("completed_mileage_km")}>
+                <Field label="Odometer Reading (Miles)" autoFilled={isAutoFilled("completed_mileage_km")}>
                   <input className="af-input" type="number" min="0" step="1" value={form.completed_mileage_km} onChange={(e) => set("completed_mileage_km", e.target.value)} placeholder="E.g. 45230" />
                 </Field>
               )}
@@ -1499,7 +1509,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
                 <input className="af-input" type="number" min="0" step="0.01" value={form.bill_amount_gbp} onChange={(e) => set("bill_amount_gbp", e.target.value)} />
               </Field>
               <Field label="Bill Date" autoFilled={isAutoFilled("bill_date")}>
-                <input className="af-input" type="date" max={ukDateKey()} value={form.bill_date} onChange={(e) => set("bill_date", e.target.value)} />
+                <DateInput className="af-input" max={ukDateKey()} value={form.bill_date} onChange={(e) => set("bill_date", e.target.value)} />
               </Field>
               <Field label="Attach Document / Certificate">
                 <input className="af-input" type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
@@ -1623,7 +1633,7 @@ function BreakdownModal({ vehicles, onClose, onSaved }) {
             <h2>Report Vehicle or Trailer Problem</h2>
             <p className="finance-empty">Creates a defect record and a linked repair job immediately.</p>
           </div>
-          <button className="header-action-button" type="button" onClick={onClose}>Close</button>
+          <PopupClose onClick={onClose} />
         </div>
         <div className="maintenance-form-grid" style={{ padding: "0 24px" }}>
           <Field label="Vehicle / Trailer">
@@ -1753,7 +1763,7 @@ function VorModal({ vehicles, profiles, onClose, onSaved }) {
             <span className="card-label">VOR</span>
             <h2>Vehicle Off Road</h2>
           </div>
-          <button className="header-action-button" type="button" onClick={onClose}>Close</button>
+          <PopupClose onClick={onClose} />
         </div>
         <div className="maintenance-form-grid">
           <Field label="Vehicle / Trailer">
@@ -1785,10 +1795,10 @@ function VorModal({ vehicles, profiles, onClose, onSaved }) {
           <>
             <div className="maintenance-form-grid">
               <Field label="Off Road Since">
-                <input className="af-input" type="date" value={since} onChange={(e) => { setSince(e.target.value); setError(""); }} required />
+                <DateInput className="af-input" value={since} onChange={(e) => { setSince(e.target.value); setError(""); }} required />
               </Field>
               <Field label="Expected Back On Road (Optional)">
-                <input className="af-input" type="date" value={till} min={since || undefined} onChange={(e) => { setTill(e.target.value); setError(""); }} />
+                <DateInput className="af-input" value={till} min={since || undefined} onChange={(e) => { setTill(e.target.value); setError(""); }} />
               </Field>
             </div>
             <div className="maintenance-form-grid single">
@@ -1862,7 +1872,7 @@ function ExportJobsModal({ vehicles, weeks, jobs, onClose }) {
             <span className="card-label">Export</span>
             <h2>Export Maintenance Jobs To Excel</h2>
           </div>
-          <button className="header-action-button" type="button" onClick={onClose}>Close</button>
+          <PopupClose onClick={onClose} />
         </div>
         <p className="finance-empty">Leave a filter on "All" to include everything for that filter.</p>
         <div className="maintenance-form-grid">
@@ -1944,7 +1954,7 @@ function JobDrawer({ job, history, onClose, onEdit, onComplete, onBillStatus, sa
           <h2>{job.vehicle}</h2>
           <p className="finance-empty">{job.serviceType}</p>
         </div>
-        <button className="header-action-button" type="button" onClick={onClose}>Close</button>
+        <PopupClose onClick={onClose} />
       </div>
       <div className="maintenance-drawer-badges">
         <StatusPill tone={job.statusTone}>{job.statusLabel}</StatusPill>
@@ -2296,11 +2306,11 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
     const weekIndex = displayWeeks.findIndex((week) => week.key === selectedWeekKey);
     if (weekIndex < 0) return;
 
-    // Each week column is 64px wide. Since the four asset columns are sticky,
+    // Each week column is 84px wide (.excel-schedule-view in the CSS). Since the four asset columns are sticky,
     // scrolling by the selected week's index places it directly beside them.
     const frame = window.requestAnimationFrame(() => {
       scheduleWrapRef.current?.scrollTo({
-        left: weekIndex * 64,
+        left: weekIndex * 84,
         behavior: "auto"
       });
     });
@@ -2415,7 +2425,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
     <div className="excel-schedule-wrap" ref={scheduleWrapRef}>
       <table
         className="excel-schedule-table"
-        style={{ width: `${510 + (displayWeeks.length * 64)}px` }}
+        style={{ width: `${442 + (displayWeeks.length * 84)}px` }}
       >
         <colgroup>
           <col className="excel-reg-col" />
@@ -2483,7 +2493,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
                         onClick={() => onOpenVehicle(row, assetType)}
                         title="Click to open vehicle details"
                       >
-                        {events.map((ev) => {
+                        {events.slice(0, 1).map((ev) => {
                           if (ev.kind === "completed-group") {
                             const actualDateRaw = ev.completedDateRaw || ev.dueDateRaw;
                             const day = actualDateRaw?.slice(8, 10);
@@ -2589,6 +2599,18 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
                             </button>
                           );
                         })}
+                        {/* One row height for every truck (tester review): a week with more than one item
+                            shows the first and "+N"; the rest are in the tooltip and on the vehicle page. */}
+                        {events.length > 1 && (
+                          <button
+                            type="button"
+                            className="excel-event-more"
+                            title={events.slice(1).map((ev) => (ev.kind === "completed-group" ? ev.items.map((item) => item.type || item.code).join(", ") : ev.type || ev.code || "VOR")).join(" · ")}
+                            onClick={(e) => { e.stopPropagation(); onOpenVehicle(row, assetType); }}
+                          >
+                            +{events.length - 1}
+                          </button>
+                        )}
                       </td>
                     );
                   })}
@@ -2803,6 +2825,59 @@ function MaintenanceDocuments({ documents, loading, onOpenJob }) {
   );
 }
 
+// Fleet Checks (tester review): one row per truck or trailer with only what is due, overdue or due soon.
+// Before: a card of 7 boxes per vehicle (10,304px on a phone for 8 vehicles) plus a second PMI list that
+// repeated the safety inspection. "Show All" brings back the vehicles with nothing due.
+const DUE_ORDER = { danger: 0, warning: 1 };
+function FleetChecks({ profiles, loading, onOpen }) {
+  const [showAll, setShowAll] = useState(false);
+  const rows = profiles.map((profile) => {
+    const due = (profile.items || [])
+      .filter((item) => item.tone === "danger" || item.tone === "warning")
+      .sort((a, b) => DUE_ORDER[a.tone] - DUE_ORDER[b.tone] || (a.daysLeft ?? 0) - (b.daysLeft ?? 0));
+    return { profile, due };
+  });
+  const dueRows = rows.filter((row) => row.due.length);
+  const shown = (showAll ? rows : dueRows)
+    .slice()
+    .sort((a, b) => (a.due[0] ? DUE_ORDER[a.due[0].tone] : 9) - (b.due[0] ? DUE_ORDER[b.due[0].tone] : 9) || String(a.profile.vehicle).localeCompare(String(b.profile.vehicle)));
+  return (
+    <section className="content-card fleet-checks">
+      <div className="section-head">
+        <div>
+          <h2>Fleet Checks</h2>
+          <p className="finance-empty">{dueRows.length} of {rows.length} {rows.length === 1 ? "vehicle has" : "vehicles have"} something due within the due-soon days.</p>
+        </div>
+        <label className="fleet-checks-toggle">
+          <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />
+          <span>Show All Vehicles</span>
+        </label>
+      </div>
+      {!loading && !shown.length && <p className="finance-empty">{rows.length ? "Nothing is due. Every check is in date." : "No vehicles yet."}</p>}
+      {shown.length > 0 && (
+        <ul className="fleet-checks-list">
+          {shown.map(({ profile, due }) => (
+            <li key={`${profile.assetType === "trailer" ? "t" : "v"}-${profile.vehicleId}`}>
+              <button type="button" className="fleet-checks-asset" onClick={() => onOpen(profile)}>
+                <strong>{profile.vehicle}</strong>
+                <small>{[profile.assetType === "trailer" ? "Trailer" : profile.fleetCode, profile.currentKmLabel].filter((value) => value && !["-", "—"].includes(String(value).trim())).join(" · ")}</small>
+              </button>
+              <div className="fleet-checks-due">
+                {due.length ? due.map((item) => (
+                  <button type="button" key={item.type} className={`fleet-check-chip ${item.tone}`} onClick={() => onOpen(profile, item.type)} title={`${item.type}: ${item.nextDue} · ${item.dueLabel}`}>
+                    <b>{asLabel(item.type)}</b>
+                    <span>{item.type === "Full Service" && item.kmRemainingLabel !== "-" ? item.kmRemainingLabel : `${item.nextDue} · ${item.status}`}</span>
+                  </button>
+                )) : <span className="fleet-check-ok">All in date</span>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function AdminMaintenancePage() {
   const navigate = useNavigate();
   const loadRequestRef = useRef(0);
@@ -2810,6 +2885,7 @@ export function AdminMaintenancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeView, setActiveView] = useState("annual");
+  const [newInspection, setNewInspection] = useState(0);
   const [showModal, setShowModal] = useState(false);
   const [editingJob, setEditingJob] = useState(null);
   const [drawerJob, setDrawerJob] = useState(null);
@@ -3027,12 +3103,15 @@ export function AdminMaintenancePage() {
     }
   ];
 
+  // One row of tabs (tester review: no tabs inside tabs). Daily work first, then the DVSA records.
   const maintenanceViews = [
-    { id: "annual", label: "Annual Schedule" },
-    { id: "fleet", label: "Fleet Checks" },
-    { id: "compliance", label: "DVSA Compliance" },
-    { id: "assets", label: "Parts & Tyres" },
-    { id: "records", label: "History & Docs" }
+    { id: "annual", label: "Annual Schedule", group: "daily" },
+    { id: "fleet", label: "Fleet Checks", group: "daily" },
+    { id: "assets", label: "Parts & Tyres", group: "daily" },
+    { id: "inspections", label: "Inspections", group: "dvsa" },
+    { id: "mot", label: "MOT", group: "dvsa" },
+    { id: "controls", label: "Controls & Audit", group: "dvsa" },
+    { id: "records", label: "History & Docs", group: "dvsa" }
   ];
 
   return (
@@ -3067,38 +3146,28 @@ export function AdminMaintenancePage() {
             </article>
           ))}
         </section>
-        <div className="maintenance-command-actions">
-          <button
-            className="af-submit-btn"
-            type="button"
-            onClick={() => {
-              setEditingJob(null);
-              setModalForm(emptyJob);
-              setShowModal(true);
-            }}
-          >
-            + Add Maintenance
-          </button>
-          <button className="header-action-button danger" type="button" onClick={() => setShowBreakdownModal(true)}>Report Breakdown</button>
-          <button className="header-action-button" type="button" onClick={() => setShowVorModal(true)}>Mark Off Road (VOR)</button>
-          <button
-            className="header-action-button"
-            type="button"
-            disabled={savingAction === "fleet-refresh"}
-            onClick={() => load({ reconcile: true })}
-          >
-            {savingAction === "fleet-refresh" ? "Refreshing..." : "Refresh"}
-          </button>
-          <button className="header-action-button" type="button" onClick={() => setShowExportModal(true)}>Export Schedule</button>
-          <button className="header-action-button" type="button" onClick={() => navigate("/admin/vehicles")}>Vehicle Register</button>
-        </div>
       </div>
+      {/* Title line: More, then one blue "+ Add" with a menu (tester review: six buttons became two). */}
+      <TitleActions>
+        <MoreMenu items={[
+          { label: savingAction === "fleet-refresh" ? "Refreshing..." : "Refresh", disabled: savingAction === "fleet-refresh", onClick: () => load({ reconcile: true }) },
+          { label: "Export Schedule", onClick: () => setShowExportModal(true) },
+          { label: "Vehicle Register", onClick: () => navigate("/admin/vehicles") }
+        ]} />
+        <MoreMenu label="+ Add" className="af-submit-btn" items={[
+          { label: "Maintenance Job", onClick: () => { setEditingJob(null); setModalForm(emptyJob); setShowModal(true); } },
+          { label: "Breakdown or Defect", danger: true, onClick: () => setShowBreakdownModal(true) },
+          { label: "Off Road (VOR)", onClick: () => setShowVorModal(true) },
+          { label: "DVSA Inspection", onClick: () => { setActiveView("inspections"); setNewInspection((count) => count + 1); } },
+          { label: "MOT Result", onClick: () => setActiveView("mot") }
+        ]} />
+      </TitleActions>
 
       {statPanel && (
         <div className="maintenance-stat-panel">
           <div className="section-head">
             <h3>{statPanel === "notlegal" ? "Not Road-Legal" : "Off Road Vehicles"}</h3>
-            <button className="header-action-button" type="button" onClick={() => setStatPanel(null)}>Close</button>
+            <PopupClose onClick={() => setStatPanel(null)} />
           </div>
           <div className="maintenance-stat-panel-list">
             {statPanel === "offroad" && (
@@ -3180,15 +3249,20 @@ export function AdminMaintenancePage() {
       <StateNotice loading={loading} error={error} />
 
       <nav className="maintenance-view-tabs" aria-label="Maintenance views">
-        {maintenanceViews.map((view) => (
-          <button
-            className={activeView === view.id ? "active" : ""}
-            key={view.id}
-            type="button"
-            onClick={() => setActiveView(view.id)}
-          >
-            {asLabel(view.label)}
-          </button>
+        {maintenanceViews.map((view, index) => (
+          <Fragment key={view.id}>
+            {view.group !== maintenanceViews[index - 1]?.group && (
+              <span className="maintenance-tab-group">{view.group === "daily" ? "Daily Work" : "DVSA Records"}</span>
+            )}
+            <button
+              className={activeView === view.id ? "active" : ""}
+              type="button"
+              aria-pressed={activeView === view.id}
+              onClick={() => setActiveView(view.id)}
+            >
+              {asLabel(view.label)}
+            </button>
+          </Fragment>
         ))}
       </nav>
 
@@ -3199,100 +3273,14 @@ export function AdminMaintenancePage() {
       )}
 
       {activeView === "fleet" && (
-      <section className="content-card">
-        <div className="section-head">
-          <div>
-            <span className="card-label">Vehicle Maintenance Profiles</span>
-            <h2>Vehicle-By-Vehicle Compliance</h2>
-          </div>
-          <StatusPill tone="neutral">{(data?.vehicleProfiles || []).length} Vehicles</StatusPill>
-        </div>
-        <div className="maintenance-profile-grid">
-          {(data?.vehicleProfiles || []).slice(0, 8).map((profile) => (
-            <div className="maintenance-profile-card" key={`${profile.assetType === "trailer" ? "trailer" : "vehicle"}-${profile.vehicleId}`}>
-              <div className="maintenance-profile-head">
-                <div>
-                  <strong>{profile.vehicle}</strong>
-                  <p>{[profile.fleetCode, profile.currentKmLabel].filter(value => value && !["-", "—"].includes(String(value).trim())).join(" · ")}</p>
-                </div>
-                <button
-                  className="header-action-button"
-                  type="button"
-                  onClick={() => profile.assetType === "trailer"
-                    ? openVehicleDetail(profile, "trailer")
-                    : navigate(`/admin/vehicles/${profile.vehicleId}`)}
-                >
-                  Open
-                </button>
-              </div>
-              <div className="maintenance-profile-items">
-                {profile.items.map((item) => (
-                  <button
-                    className="maintenance-profile-item"
-                    key={item.type}
-                    type="button"
-                    onClick={() => openVehicleDetail(profile, profile.assetType === "trailer" ? "trailer" : "vehicle", item.type)}
-                  >
-                    <span>{asLabel(item.type)}</span>
-                    <strong>{item.nextDue}</strong>
-                    <p>{item.type === "Full Service" ? item.kmRemainingLabel : item.dueLabel}</p>
-                    <StatusPill tone={item.tone}>{item.status}</StatusPill>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          {!loading && (data?.vehicleProfiles || []).length === 0 && <p className="finance-empty">No vehicle maintenance profiles available.</p>}
-        </div>
-      </section>
+        <FleetChecks
+          profiles={data?.vehicleProfiles || []}
+          loading={loading}
+          onOpen={(profile, type) => openVehicleDetail(profile, profile.assetType === "trailer" ? "trailer" : "vehicle", type)}
+        />
       )}
 
-      {activeView === "fleet" && (
-      <section className="content-card">
-        <div className="section-head">
-          <div>
-            <span className="card-label">Licence-Based Safety Inspections</span>
-            <h2>PMI / Roadworthiness Inspection Tracker</h2>
-          </div>
-          <StatusPill tone="neutral">{(data?.plannerRows || []).length} Vehicles</StatusPill>
-        </div>
-        <div className="maintenance-inspection-grid">
-          {(data?.plannerRows || []).map((row) => (
-            <div className="maintenance-inspection-row" key={row.id}>
-              <div>
-                <strong>{row.registrationNumber}</strong>
-                <p>{row.fleetCode} · {row.make}</p>
-              </div>
-              <div>
-                <span>Frequency</span>
-                <p>{row.inspectionFrequency}</p>
-              </div>
-              <div>
-                <span>Last Done</span>
-                <p>{row.lastInspection}</p>
-              </div>
-              <div>
-                <span>Next Due</span>
-                <p>{row.nextInspection} · {row.inspectionDueLabel}</p>
-              </div>
-              <StatusPill tone={row.inspectionTone}>{row.inspectionStatus}</StatusPill>
-              <button
-                className="header-action-button"
-                type="button"
-                onClick={() => setActiveView("compliance")}
-              >
-                Complete DVSA Inspection
-              </button>
-            </div>
-          ))}
-          {!loading && (data?.plannerRows || []).length === 0 && (
-            <p className="finance-empty">No vehicles available for inspection tracking.</p>
-          )}
-        </div>
-      </section>
-      )}
-
-      {activeView === "compliance" && <MaintenanceCompliancePanel />}
+      {["inspections", "mot", "controls"].includes(activeView) && <MaintenanceCompliancePanel section={activeView} newInspection={newInspection} />}
 
 
       {activeView === "records" && (
@@ -3370,7 +3358,7 @@ export function AdminMaintenancePage() {
                   : <p className="mx-muted">No Vendor Spend Yet</p>}
               </div>
               <div>
-                <h3>Cost per km</h3>
+                <h3>Cost per Mile</h3>
                 {(data?.analytics?.costPerKm || []).some((item) => item.costPerKm && item.costPerKm !== "-")
                   ? (data.analytics.costPerKm).slice(0, 5).map((item) => <p key={item.vehicle}><strong>{item.vehicle}</strong><span>{item.costPerKm && item.costPerKm !== "-" ? item.costPerKm : "—"}</span></p>)
                   : <p className="mx-muted">Needs costs and odometer readings</p>}
@@ -3513,7 +3501,7 @@ export function AdminMaintenancePage() {
           onSaved={load}
           onOpenCompliance={() => {
             setVehicleDetailTarget(null);
-            setActiveView("compliance");
+            setActiveView("inspections");
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         />

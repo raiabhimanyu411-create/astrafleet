@@ -261,7 +261,7 @@ function vehicleComplianceAssessment(vehicle) {
   const hasExpired = reasons.some((reason) => reason.endsWith("expired"));
   const hasMissing = reasons.some((reason) => reason.endsWith("missing"));
   const status = tone === "danger"
-    ? hasExpired || criticalDefects > 0 ? "Do not dispatch" : hasMissing ? "Record missing" : "Action now"
+    ? hasExpired || criticalDefects > 0 ? "Not road-legal" : hasMissing ? "Record missing" : "Action now"
     : tone === "warning" ? "Review due" : "Clear";
   return { tone, status, reasons };
 }
@@ -585,7 +585,7 @@ exports.listVehicles = async (req, res) => {
         return local.tone === "danger" ? { tone: "warning", status: "Review due", reasons: local.reasons } : local;
       }
       const extra = local.reasons.filter(reason => !reason.endsWith("expired") && !reason.endsWith("missing"));
-      return { tone: "danger", status: "Do not dispatch", reasons: [...blockers, ...extra], blockers };
+      return { tone: "danger", status: "Not road-legal", reasons: [...blockers, ...extra], blockers };
     };
     const complianceAssessments = rows.map(complianceOf);
     const blockedVehicles = complianceAssessments.filter((assessment) => assessment.tone === "danger").length;
@@ -599,13 +599,13 @@ exports.listVehicles = async (req, res) => {
       dueSoonDays: settingNumber("due_soon_days"),
       stats: [
         { label: "Total vehicles", value: counts.total, description: "All fleet assets.", change: "Live from database", tone: "neutral" },
-        { label: "Available", value: readyVehicles, description: "Free today and road-legal. Available + On a job + Do not dispatch + Off road = Total.", change: "Fleet ready", tone: "success" },
+        { label: "Available", value: readyVehicles, description: "Free today and road-legal. Available + On a job + Not road-legal + Off road = Total.", change: "Fleet ready", tone: "success" },
         { label: "On a job", value: fleet.onJob, description: "Booked today, loading or on the road.", change: "Live fleet", tone: "warning" },
-        { label: "Do not dispatch", value: fleet.notLegal, description: "Not on a job, but fails a legal check (MOT, insurance, road tax, PMI, serious defect).", change: "Fix records", tone: fleet.notLegal ? "danger" : "success" },
+        { label: "Not road-legal", value: fleet.notLegal, description: "Not on a job, but fails a legal check (MOT, insurance, road tax, PMI, serious defect).", change: "Fix records", tone: fleet.notLegal ? "danger" : "success" },
         { label: "Off road (VOR)", value: fleet.offRoad, description: "In the workshop or stopped.", change: "Workshop queue", tone: "danger" }
       ],
       fleetHealth: [
-        { label: "Blocked compliance", value: blockedVehicles, description: "Expired, missing core records, or critical defects.", change: "Do not dispatch", tone: blockedVehicles ? "danger" : "success" },
+        { label: "Blocked compliance", value: blockedVehicles, description: "Expired, missing core records, or critical defects.", change: "Not road-legal", tone: blockedVehicles ? "danger" : "success" },
         { label: "Compliance review", value: reviewVehicles, description: `Due within ${settingNumber("due_soon_days")} days or open defects.`, change: "Renewal queue", tone: reviewVehicles ? "warning" : "success" },
         { label: "Open defects", value: rows.reduce((sum, v) => sum + Number(v.open_defects || 0), 0), description: "Unresolved defect reports.", change: "Workshop", tone: rows.some(v => Number(v.open_defects || 0) > 0) ? "danger" : "success" },
         { label: "Open trips", value: rows.reduce((sum, v) => sum + Number(v.open_trips || 0), 0), description: "Planned, loading, or active trips.", change: "Dispatch", tone: "neutral" }
@@ -678,7 +678,7 @@ exports.listVehicles = async (req, res) => {
         fitnessDaysLeft: daysUntil(v.fitness_expiry),
         fitnessExpiryTone: expiryTone(v.fitness_expiry),
         permitDaysLeft: daysUntil(v.permit_expiry),
-        odometerReading: v.odometer_reading ? `${Number(v.odometer_reading).toLocaleString("en-GB")} km` : "—",
+        odometerReading: v.odometer_reading ? `${Math.round(Number(v.odometer_reading) / 1.609344).toLocaleString("en-GB")} miles` : "—",
         odometerReadingRaw: v.odometer_reading ?? "",
         nextServiceDue: fmtDate(v.service_effective_due),
         nextServiceDueRaw: rawDate(v.service_effective_due),
@@ -805,6 +805,7 @@ exports.getVehicleById = async (req, res) => {
       nextServiceDue: fmtDate(v.next_service_due),
       nextServiceDueRaw: rawDate(v.next_service_due),
       nextServiceTone: expiryTone(v.next_service_due),
+      fuelMpg: v.fuel_mpg != null ? Number(v.fuel_mpg) : null,
       since: fmtDate(v.created_at),
       complianceTone,
 
@@ -836,7 +837,7 @@ exports.getVehicleById = async (req, res) => {
         serviceType: m.service_type,
         description: m.description || "—",
         costGbp: repairMoney && Number(m.cost_gbp) ? `£${Number(m.cost_gbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "—",
-        mileage: m.mileage ? `${Number(m.mileage).toLocaleString()} mi` : "—",
+        mileage: m.mileage ? `${Math.round(Number(m.mileage) / 1.609344).toLocaleString("en-GB")} miles` : "—",
         nextDue: fmtDate(m.next_due_date),
         garageName: m.garage_name || "—"
       })),
@@ -1070,6 +1071,12 @@ exports.updateVehicle = async (req, res) => {
       ]
     );
 
+    // The truck's own mpg (blank = the Settings average). The edit page is now the one place to change it.
+    if (req.body.fuel_mpg !== undefined && "fuel_mpg" in existing) {
+      const mpg = req.body.fuel_mpg === "" || req.body.fuel_mpg == null ? null : Number(req.body.fuel_mpg);
+      await db.query("UPDATE vehicles SET fuel_mpg=? WHERE id=?", [mpg, id]);
+    }
+
     // Corrected dates must survive the maintenance recount on restart.
     await keepMaintenanceInStep(existing, { mot_expiry, insurance_expiry, road_tax_expiry, inspection_frequency_weeks });
     const [[updated]] = await db.query(`SELECT * FROM vehicles WHERE id = ?`, [id]);
@@ -1079,7 +1086,7 @@ exports.updateVehicle = async (req, res) => {
       entityType: "vehicle",
       entityId: id,
       entityLabel: updated.registration_number,
-      details: { changes: buildChangeSet(existing, updated, ["registration_number", "fleet_code", "make", "model", "model_name", "truck_type", "status", "fuel_type", "capacity_tonnes", "mot_expiry", "insurance_expiry", "road_tax_expiry", "permit_expiry", "pollution_expiry", "fitness_expiry", "odometer_reading", "next_service_due", "current_location", "company_name", "inspection_frequency_weeks"]) }
+      details: { changes: buildChangeSet(existing, updated, ["registration_number", "fleet_code", "make", "model", "model_name", "truck_type", "status", "fuel_type", "capacity_tonnes", "mot_expiry", "insurance_expiry", "road_tax_expiry", "permit_expiry", "pollution_expiry", "fitness_expiry", "odometer_reading", "next_service_due", "current_location", "company_name", "inspection_frequency_weeks", "fuel_mpg"]) }
     });
     res.json({ message: "Vehicle updated." });
   } catch (err) {

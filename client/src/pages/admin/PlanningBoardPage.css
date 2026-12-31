@@ -7,7 +7,7 @@
 .pb-page { display: grid; gap: 20px; min-width: 0; color: var(--text); font-size: var(--fs-14); }
 
 .pb-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.pb-head h1 { margin: 0; font-size: 20px; /* same page-title size as every other page */ font-weight: 700; letter-spacing: -0.02em; }
+.pb-head h1 { margin: 0; font-size: var(--fs-20); /* same page-title size as every other page */ font-weight: 700; letter-spacing: -0.02em; }
 .pb-head p { margin: 6px 0 0; color: var(--text-soft); }
 .pb-hint { color: var(--muted); font-size: var(--fs-13); }
 

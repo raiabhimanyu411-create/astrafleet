@@ -34,7 +34,9 @@ export function NotificationCenter({
   title = "Notification Centre",
   eyebrow = "Live feed",
   emptyTitle = "No active notifications",
-  emptyBody = "Everything is clear right now."
+  emptyBody = "Everything is clear right now.",
+  // Alerts → Updates shows news only (tester review): open problems are already under Needs Action.
+  newsOnly = false
 }) {
   const navigate = useNavigate();
   const [data, setData] = useState({ count: 0, notifications: [] });
@@ -51,14 +53,15 @@ export function NotificationCenter({
     const params = paramKey && paramValue ? { [paramKey]: paramValue } : {};
     return subscribeNotifications(fetchUrl, params, ({ data: body, error: loadError }) => {
       if (body) {
-        setData({ count: body.count || 0, notifications: body.notifications || [] });
+        const list = (body.notifications || []).filter(item => !newsOnly || !item.alertKey);
+        setData({ count: newsOnly ? list.filter(item => !item.isRead).length : body.count || 0, notifications: list });
         setError("");
       } else if (loadError) {
         setError("Notifications could not be loaded.");
       }
       setLoading(false);
     });
-  }, [fetchUrl, paramKey, paramValue]);
+  }, [fetchUrl, paramKey, paramValue, newsOnly]);
 
   const counts = useMemo(() => ({
     all: data.notifications.length,
@@ -172,8 +175,8 @@ export function NotificationCenter({
             ["all", "All"],
             ["unread", "Unread"],
             ["priority", "Priority"],
-            ["danger", "Urgent"]
-          ].map(([key, label]) => (
+            !newsOnly && ["danger", "Urgent"]
+          ].filter(Boolean).map(([key, label]) => (
             <button className={`notification-filter-btn${filter === key ? " active" : ""}`} key={key} onClick={() => setFilter(key)} type="button">
               {asLabel(label)}<span>{counts[key]}</span>
             </button>

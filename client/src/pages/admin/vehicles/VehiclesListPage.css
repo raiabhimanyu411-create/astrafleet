@@ -6,23 +6,23 @@
 
 .vehicles-page-shell,
 .vh-panel-backdrop {
-  --mx-border: #E0E0E0;
-  --mx-border-strong: #D1D1D1;
+  --mx-border: var(--border);
+  --mx-border-strong: var(--border-strong);
   --mx-surface: #FFFFFF;
-  --mx-surface-2: #FAFAFA;
-  --mx-surface-3: #F5F5F5;
-  --mx-text: #242424;
-  --mx-text-2: #424242;
-  --mx-text-3: #616161;
-  --mx-brand: #0F6CBD;
-  --mx-brand-hover: #115EA3;
-  --mx-brand-tint: #EAF3FC;
-  --mx-success: #1A7F37;
-  --mx-success-tint: #E9F7EC;
-  --mx-warning: #B45309;
-  --mx-warning-tint: #FFF9F5;
-  --mx-danger: #C62828;
-  --mx-danger-tint: #FDECEC;
+  --mx-surface-2: var(--surface-2);
+  --mx-surface-3: var(--surface-3);
+  --mx-text: var(--text);
+  --mx-text-2: var(--text-soft);
+  --mx-text-3: var(--muted);
+  --mx-brand: var(--primary);
+  --mx-brand-hover: var(--primary-hover);
+  --mx-brand-tint: var(--primary-soft);
+  --mx-success: var(--success);
+  --mx-success-tint: var(--success-soft);
+  --mx-warning: var(--warning);
+  --mx-warning-tint: var(--warning-soft);
+  --mx-danger: var(--danger);
+  --mx-danger-tint: var(--danger-soft);
   --mx-plate: #FFD200;
   --mx-shadow-2: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 2px rgba(0, 0, 0, 0.1);
   --mx-shadow-28: 0 14px 28px rgba(0, 0, 0, 0.18), 0 0 8px rgba(0, 0, 0, 0.12);
@@ -41,7 +41,7 @@
   background: var(--mx-surface);
   color: var(--mx-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -86,7 +86,7 @@
   background: var(--mx-surface);
   color: var(--mx-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .vh-input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; }
@@ -101,7 +101,7 @@
   background: none;
   color: var(--mx-brand);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   cursor: pointer;
 }
@@ -114,7 +114,7 @@
   padding: 8px 12px;
   border-left: 3px solid currentColor;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .vh-note.banner { margin-bottom: 12px; font-weight: 600; }
@@ -134,7 +134,7 @@
   background: var(--mx-plate);
   color: #111;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -167,7 +167,7 @@
   background: transparent;
   color: var(--mx-text-3);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 500;
   cursor: pointer;
 }
@@ -192,7 +192,7 @@
   border-radius: 999px;
   background: var(--mx-surface-3);
   color: var(--mx-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   line-height: 18px;
   text-align: center;
@@ -230,13 +230,13 @@
 .vh-summary-card span {
   overflow: hidden;
   color: var(--mx-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.vh-summary-card strong { font-size: 16px; font-weight: 700; }
+.vh-summary-card strong { font-size: var(--fs-16); font-weight: 700; }
 .vh-summary-card:hover { background: var(--mx-surface-2); }
 .vh-summary-card.success { border-left-color: var(--mx-success); }
 .vh-summary-card.info { border-left-color: var(--mx-brand); }
@@ -287,7 +287,7 @@
   background: transparent;
   color: var(--mx-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .vh-segmented {
@@ -306,7 +306,7 @@
   background: transparent;
   color: var(--mx-text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   cursor: pointer;
 }
@@ -317,7 +317,7 @@
   box-shadow: var(--mx-shadow-2);
 }
 
-.vh-count { margin-left: auto; color: var(--mx-text-3); font-size: 12px; white-space: nowrap; }
+.vh-count { margin-left: auto; color: var(--mx-text-3); font-size: var(--fs-12); white-space: nowrap; }
 
 .vh-disclaimer {
   margin: 0;
@@ -325,7 +325,7 @@
   border-bottom: 1px solid var(--mx-border);
   background: var(--mx-surface-2);
   color: var(--mx-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .vh-table-shell { overflow-x: auto; }
@@ -333,7 +333,7 @@
 .vh-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .vh-table th {
@@ -341,7 +341,7 @@
   border-bottom: 1px solid var(--mx-border);
   background: var(--mx-surface-2);
   color: var(--mx-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0;
   text-align: left;
@@ -360,9 +360,9 @@
 .vh-table tbody tr { cursor: pointer; }
 .vh-table tbody tr:hover { background: var(--mx-surface-2); }
 .vh-table tbody tr:last-child td { border-bottom: 0; }
-.vh-table td small { display: block; color: var(--mx-text-3); font-size: 12px; white-space: nowrap; }
+.vh-table td small { display: block; color: var(--mx-text-3); font-size: var(--fs-12); white-space: nowrap; }
 .vh-cell-main { display: block; white-space: nowrap; }
-.vh-open-cell { width: 1%; color: var(--mx-text-3); font-size: 16px; }
+.vh-open-cell { width: 1%; color: var(--mx-text-3); font-size: var(--fs-16); }
 
 .vh-location {
   max-width: 220px;
@@ -376,7 +376,7 @@
   border-radius: 4px;
   background: var(--mx-brand-tint);
   color: var(--mx-brand);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -410,7 +410,7 @@
   border-radius: 999px;
   background: var(--mx-surface-3);
   color: var(--mx-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -437,7 +437,7 @@
   border-radius: 4px;
   background: transparent;
   color: var(--mx-text-2);
-  font-size: 20px;
+  font-size: var(--fs-20);
   line-height: 1;
   cursor: pointer;
 }
@@ -488,9 +488,9 @@
   border-bottom: 1px solid var(--mx-border);
 }
 
-.vh-panel-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
-.vh-panel-head h2 .vh-plate { font-size: 14px; padding: 3px 10px; }
-.vh-panel-head p { margin: 6px 0 0; color: var(--mx-text-3); font-size: 12px; }
+.vh-panel-head h2 { margin: 0; font-size: var(--fs-16); font-weight: 600; }
+.vh-panel-head h2 .vh-plate { font-size: var(--fs-14); padding: 3px 10px; }
+.vh-panel-head p { margin: 6px 0 0; color: var(--mx-text-3); font-size: var(--fs-12); }
 .vh-head-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 .vh-panel-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
@@ -512,8 +512,8 @@
 .vh-figures.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .vh-figures div { min-width: 0; padding: 10px 12px; }
 .vh-figures div + div { border-left: 1px solid var(--mx-border); }
-.vh-figures dt { color: var(--mx-text-3); font-size: 12px; font-weight: 600; }
-.vh-figures dd { margin: 2px 0 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
+.vh-figures dt { color: var(--mx-text-3); font-size: var(--fs-12); font-weight: 600; }
+.vh-figures dd { margin: 2px 0 0; overflow-wrap: anywhere; font-size: var(--fs-14); font-weight: 600; }
 .vh-figures dd.warning { color: var(--mx-warning); }
 .vh-figures dd.danger { color: var(--mx-danger); }
 
@@ -523,8 +523,8 @@
   border-top: 1px solid var(--mx-border);
 }
 
-.vh-section h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
-.vh-section h3 small { color: var(--mx-text-3); font-size: 12px; font-weight: 500; }
+.vh-section h3 { margin: 0 0 12px; font-size: var(--fs-13); font-weight: 600; }
+.vh-section h3 small { color: var(--mx-text-3); font-size: var(--fs-12); font-weight: 500; }
 
 .vh-section-head {
   display: flex;
@@ -533,7 +533,7 @@
   gap: 8px;
 }
 
-.vh-save-state { color: var(--mx-text-3); font-size: 12px; }
+.vh-save-state { color: var(--mx-text-3); font-size: var(--fs-12); }
 
 .vh-fields {
   display: grid;
@@ -544,8 +544,8 @@
 .vh-field {
   align-content: start; display: grid; gap: 4px; min-width: 0; }
 .vh-field.wide { grid-column: 1 / -1; }
-.vh-field > span { color: var(--mx-text-2); font-size: 12px; font-weight: 600; }
-.vh-field > small { font-size: 12px; }
+.vh-field > span { color: var(--mx-text-2); font-size: var(--fs-12); font-weight: 600; }
+.vh-field > small { font-size: var(--fs-12); }
 
 .vh-dates {
   margin: 0;
@@ -564,12 +564,12 @@
 }
 
 .vh-dates li + li { border-top: 1px solid var(--mx-border); }
-.vh-dates strong { display: block; font-size: 12px; font-weight: 600; }
-.vh-dates small { display: block; color: var(--mx-text-3); font-size: 12px; }
-.vh-dates-end { text-align: right; font-size: 12px; }
+.vh-dates strong { display: block; font-size: var(--fs-12); font-weight: 600; }
+.vh-dates small { display: block; color: var(--mx-text-3); font-size: var(--fs-12); }
+.vh-dates-end { text-align: right; font-size: var(--fs-12); }
 .vh-date { width: 160px; flex: none; }
 
-.vh-hint { margin: 8px 0 0; color: var(--mx-text-3); font-size: 12px; }
+.vh-hint { margin: 8px 0 0; color: var(--mx-text-3); font-size: var(--fs-12); }
 
 .vh-panel-foot {
   display: flex;
@@ -639,5 +639,27 @@
   .vh-date { width: 140px; }
 }
 
-.vh-input.invalid { border-color: var(--danger, #c62828); }
-.vh-field-error { color: var(--danger, #c62828); font-size: var(--fs-12, 12px); font-style: normal; }
+.vh-input.invalid { border-color: var(--danger, var(--danger)); }
+.vh-field-error { color: var(--danger, var(--danger)); font-size: var(--fs-12, 12px); font-style: normal; }
+
+/* Phone (tester review): two lines per truck (plate + name, then fleet code), and "Clear Filters" only
+   appears once a filter is on, beside the count, instead of standing alone. */
+@media (max-width: 640px) {
+  .vh-asset { flex-direction: row; align-items: center; gap: 8px; }
+  .vh-asset .vh-plate { flex: none; }
+  .vh-asset strong { max-width: 140px; }
+  .vh-toolbar > .vh-btn.subtle:disabled { display: none; }
+  .vh-segmented { flex: 1 1 auto; }
+  .vh-count { width: auto; margin-left: auto; }
+}
+
+/* The Fleet / Compliance / Workshop switch is as tall as the search box and list beside it. */
+.vh-segmented { height: var(--af-control-h, 36px); box-sizing: border-box; align-items: stretch; }
+.vh-segmented button { height: auto; }
+
+/* Side panel: a quick look at the truck (read only). Changes are made on the edit page, one Save button. */
+.vh-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 0; }
+.vh-facts div { min-width: 0; }
+.vh-facts dt { color: var(--mx-text-3); font-size: var(--fs-12); font-weight: 600; }
+.vh-facts dd { margin: 2px 0 0; color: var(--mx-text); font-size: var(--fs-14); overflow-wrap: anywhere; }
+@media (max-width: 640px) { .vh-facts { grid-template-columns: minmax(0, 1fr); } }

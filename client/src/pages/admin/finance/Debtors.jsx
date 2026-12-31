@@ -3,6 +3,7 @@ import { getStatement } from "../../../api/adminApi";
 import { usePrint } from "../../../components/PrintSheet";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { StatementDoc, StatementTable } from "../billing/InvoiceDocs";
+import { PopupClose } from "../../../components/PopupClose";
 
 const SHOWN = 20;
 
@@ -41,13 +42,12 @@ export function DebtorsTable({ debtors, search, onOpenInvoices }) {
       </div>
       {list.length > rows && <div className="finance-more"><span>Showing {rows} of {list.length}</span><button className="header-action-button" type="button" onClick={() => setRows(count => count + 100)}>Show More</button></div>}
       {statement && (
-        <div className="modal-backdrop" role="presentation">
+        <div className="modal-backdrop af-side" role="presentation">
           <div className="reason-modal statement-modal" role="dialog" aria-modal="true" aria-labelledby="statement-title">
-            <div className="section-head"><div><span className="card-label">Statement, {statement.date}</span><h2 id="statement-title">{statement.client}</h2></div></div>
+            <div className="section-head"><div><span className="card-label">Statement, {statement.date}</span><h2 id="statement-title">{statement.client}</h2></div><PopupClose onClick={() => setStatement(null)} /></div>
             <p className="reason-modal-body">Owes {statement.owed}, of this {statement.late} is overdue.{statement.phone && ` Phone ${statement.phone}.`}{statement.email && ` Email ${statement.email}.`}</p>
             <div className="finance-table-shell"><StatementTable statement={statement} className="finance-table" /></div>
             <div className="reason-modal-footer">
-              <button className="header-action-button" type="button" onClick={() => setStatement(null)}>Close</button>
               <button className="af-submit-btn" type="button" onClick={() => print()}>Print / Save PDF</button>
             </div>
           </div>

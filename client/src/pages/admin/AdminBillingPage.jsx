@@ -6,12 +6,15 @@ import { DeleteReasonModal } from "../../components/DeleteReasonModal";
 import { StateNotice } from "../../components/StateNotice";
 import { StatusPill } from "../../components/StatusPill";
 import { usePanelData } from "../../hooks/usePanelData";
+import { TitleActions } from "../../components/PanelLayout";
+import { MoreMenu } from "../../components/MoreMenu";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { MarkSentModal } from "./billing/BillingModals";
 import { ReadyToInvoice } from "./billing/ReadyToInvoice";
 import { exportCsv } from "../../utils/csv";
 import { apiErrorMessage } from "../../utils/apiError";
 import { zeroTone } from "../../utils/zeroTone";
+import { DateInput } from "../../components/DateInput";
 
 function matchesDate(itemDate, from, to) {
   if (from && itemDate < from) return false;
@@ -49,6 +52,7 @@ export function AdminBillingPage() {
       if (queue === "ready" && !(inv.podVerified && inv.status === "draft")) return false;
       if (queue === "pod" && (inv.podVerified || !inv.tripCode)) return false;
       if (queue === "risk" && !["overdue", "hold"].includes(inv.status)) return false;
+      if (queue === "owed" && (["draft", "paid"].includes(inv.status) || !(Number(inv.balanceAmountValue) > 0))) return false;
       if (!matchesDate(inv[dateKind], dateFrom, dateTo)) return false;
       if (!query) return true;
       return (
@@ -162,13 +166,15 @@ export function AdminBillingPage() {
       highlights={[]}
       className="billing-page-shell"
     >
-      <div className="finance-command-bar">
-        <button className="header-action-button" type="button" onClick={() => refetch(false)}>Refresh</button>
-        <button className="header-action-button" type="button" onClick={exportInvoices}>Export CSV</button>
+      <TitleActions>
+        <MoreMenu items={[
+          { label: "Refresh", onClick: () => refetch(false) },
+          { label: "Export CSV", onClick: exportInvoices }
+        ]} />
         <button className="af-submit-btn" type="button" onClick={() => navigate("/admin/billing/new")}>
           + Create Invoice
         </button>
-      </div>
+      </TitleActions>
 
       <StateNotice loading={loading} error={error} />
 
@@ -180,10 +186,14 @@ export function AdminBillingPage() {
       )}
 
       <section className="billing-command-strip" aria-label="Billing summary">
-        {[...(data?.amountSummary || []), ...workflow].map(item => (
+        {/* Four numbers (tester review), each one filters the list below. */}
+        {[
+          ...(data?.amountSummary || []).filter(item => item.label === "Outstanding").map(item => ({ ...item, queue: "owed" })),
+          ...workflow.filter(item => item.label !== "Draft")
+        ].map(item => (
           <button className={`billing-command-item ${zeroTone(item.value, item.tone)}`} key={item.label} type="button" onClick={() => {
             setQueue("");
-            if (item.label === "Draft") setStatus("draft");
+            if (item.queue === "owed") { setStatus(""); setPod(""); setQueue("owed"); }
             if (item.label === "Ready to send") { setStatus(""); setPod(""); setQueue("ready"); }
             if (item.label === "POD needed") { setStatus(""); setPod(""); setQueue("pod"); }
             if (item.label === "Payment risk") { setStatus(""); setPod(""); setQueue("risk"); }
@@ -226,8 +236,8 @@ export function AdminBillingPage() {
           <option value="dueDate">Due Date</option>
           <option value="issuedAt">Issued Date</option>
         </select>
-        <label className="filter-date"><span>{dateKind === "dueDate" ? "Due From" : "Issued From"}</span><input className="af-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} /></label>
-        <label className="filter-date"><span>To</span><input className="af-input" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} /></label>
+        <label className="filter-date"><span>{dateKind === "dueDate" ? "Due From" : "Issued From"}</span><DateInput className="af-input" value={dateFrom} onChange={e => setDateFrom(e.target.value)} /></label>
+        <label className="filter-date"><span>To</span><DateInput className="af-input" value={dateTo} onChange={e => setDateTo(e.target.value)} /></label>
         {hasFilters && <button className="header-action-button" type="button" onClick={clearFilters}>Clear Filters</button>}
       </section>
 

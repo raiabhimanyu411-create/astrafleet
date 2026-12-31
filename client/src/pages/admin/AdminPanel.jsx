@@ -14,7 +14,7 @@ import { subscribeNotifications } from "../../utils/notificationsFeed";
 // The four "today" cards. Three of them filter the Today's Jobs list below; Trucks Free opens Vehicles.
 const TODAY_CARDS = [
   { key: "jobs", label: "Jobs Today", hint: "Planned today or on the road", icon: "M4 6.5h12v9H4zM7.5 6.5V4.5h5v2M4 10h12", filter: "all" },
-  { key: "needsCover", label: "Need a Driver or Truck", hint: "No driver or no truck yet", clear: "Every Job Has a Driver and Truck", icon: "M10 4a3 3 0 1 0 0 6a3 3 0 1 0 0-6M4.5 16.5c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5", filter: "needsCover", flag: true },
+  { key: "needsCover", label: "Need a Driver or Truck", hint: "No driver, truck or trailer yet", clear: "Every Job Has a Driver and Truck", icon: "M10 4a3 3 0 1 0 0 6a3 3 0 1 0 0-6M4.5 16.5c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5", filter: "needsCover", flag: true },
   { key: "late", label: "Running Late Today", hint: "Behind plan", clear: "Nothing Running Late", icon: "M10 3.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M10 6.5v4M10 13.5v.2", filter: "late", flag: true },
   { key: "trucksFree", label: "Trucks Free", hint: "Free and road-legal now", icon: "M2.5 6h9v7h-9zM11.5 8.5h3l2.5 2.5v2h-5.5M5 15.5a1.5 1.5 0 1 0 0-.01M14 15.5a1.5 1.5 0 1 0 0-.01", to: "/admin/vehicles" }
 ];
@@ -55,7 +55,7 @@ function TodayCard({ card, value, active, onPick }) {
   const body = (
     <>
       <span className="ov-kpi-top">
-        <span className="ov-kpi-label">{card.label}</span>
+        <span className="ov-kpi-label" title={card.label}>{card.label}</span>
         <span className="ov-kpi-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d={card.icon} /></svg></span>
       </span>
       <strong className="ov-kpi-value">{value}</strong>
@@ -256,9 +256,8 @@ export function AdminPanel() {
       <div className="ov-page">
         <header className="ov-head">
           <div className="ov-head-text">
-            <p className="ov-head-date">{ukDateLabel.format(now)} · UK Time</p>
             <h1>{greeting(now)}{firstName ? `, ${firstName}` : ""}</h1>
-            <p className="ov-head-summary">{summaryParts.join(" · ")}</p>
+            <p className="ov-head-summary"><span className="ov-head-date">{ukDateLabel.format(now)}</span> · {summaryParts.join(" · ")}</p>
           </div>
           <div className="ov-head-actions">
             <button className={`ov-sync${offline ? " failed" : ""}`} type="button" onClick={() => refetch(false)}
@@ -276,7 +275,7 @@ export function AdminPanel() {
               </select>
             </label>
             <Link className="ov-btn" to="/admin/tracking">Live Map</Link>
-            <Link className="ov-btn" to="/admin/trips">Dispatch</Link>
+            <Link className="ov-btn" to="/admin/jobs?tab=day">Day Plan</Link>
             <Link className="ov-btn primary" to="/admin/jobs/new">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
               New Job
@@ -343,6 +342,7 @@ export function AdminPanel() {
                             <span className="ov-assets">
                               {job.driver ? <span>{job.driver}</span> : <span className="ov-missing">No Driver</span>}
                               {job.truck ? <span>{job.truck}</span> : <span className="ov-missing">No Truck</span>}
+                              {job.trailerMissing && <span className="ov-missing">No Trailer</span>}
                             </span>
                           </td>
                           <td className="ov-status-cell">
@@ -440,7 +440,7 @@ export function AdminPanel() {
                     <dd>{displayValue(money.unpaidAmount)}</dd>
                   </div>
                   <div>
-                    <dt>Overdue</dt>
+                    <dt>Overdue <small>past the due date</small></dt>
                     <dd className={money.overdueCount ? "ov-negative" : ""}>{money.overdueCount}</dd>
                   </div>
                 </dl>

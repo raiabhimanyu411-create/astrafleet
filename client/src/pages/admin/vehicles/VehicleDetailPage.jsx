@@ -1,4 +1,5 @@
 import { asLabel } from "../../../utils/titleCase";
+import { formatMiles, milesToKm } from "../../../utils/distance";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -12,8 +13,13 @@ import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { confirmDialog, promptDialog, toast } from "../../../components/AppDialog";
 import { askRepairDetails } from "../../../utils/defectRepair";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { DateInput } from "../../../components/DateInput";
 
+const isBlank = value => value == null || ["", "—", "-"].includes(String(value).trim());
+
+// Empty fields are not shown (tester review: the page was 2,297px, much of it dashes).
 function DetailField({ label, value, tone }) {
+  if (isBlank(value)) return null;
   return (
     <div className="fl-field">
       <span className="fl-field-label">{asLabel(label)}</span>
@@ -26,7 +32,10 @@ function DetailField({ label, value, tone }) {
   );
 }
 
-function ExpiryField({ label, expiry, tone, daysLeft, lastDone, source }) {
+// Legal dates (MOT, insurance, road tax, safety inspection) always show: a missing one is itself a warning.
+// Optional certificates show only when one is recorded.
+function ExpiryField({ label, expiry, tone, daysLeft, lastDone, source, optional = false }) {
+  if (optional && isBlank(expiry)) return null;
   const suffix = daysLeft !== null
     ? daysLeft < 0
       ? ` (expired ${Math.abs(daysLeft)}d ago)`
@@ -141,7 +150,7 @@ export function VehicleDetailPage() {
     e.preventDefault();
     setSavingMaint(true);
     try {
-      await addMaintenance(id, maintForm);
+      await addMaintenance(id, { ...maintForm, mileage: milesToKm(maintForm.mileage) });
       setShowMaintForm(false);
       setMaintForm(emptyMaint);
       load();
@@ -236,7 +245,7 @@ export function VehicleDetailPage() {
           <>
             {/* Header */}
             <div className="content-card" style={{ marginBottom: 14 }}>
-              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginBottom: 18, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
                 <div>
                   <span className="card-label">Vehicle Profile</span>
                   <h2 style={{ margin: "6px 0 4px", fontSize: "1.3rem" }}>{data.registrationNumber}</h2>
@@ -247,14 +256,14 @@ export function VehicleDetailPage() {
                     {/* A blocked truck shows one status, "Do not dispatch", never "available" beside it. */}
                     {data.complianceTone === "danger" && ["available", "planned"].includes(data.status) ? (
                       <span title={(data.dispatchBlockers || []).join("\n") || undefined}>
-                        <StatusPill tone="danger">Do Not Dispatch</StatusPill>
+                        <StatusPill tone="danger">Not Road-Legal</StatusPill>
                       </span>
                     ) : (
                       <>
                         <StatusPill tone={data.statusTone}>{data.status.replace("_", " ")}</StatusPill>
                         <span title={(data.dispatchBlockers || []).join("\n") || undefined}>
                           <StatusPill tone={data.complianceTone}>
-                            {data.complianceTone === "danger" ? "Do Not Dispatch" : data.complianceTone === "warning" ? "Expiry Soon" : "Compliance OK"}
+                            {data.complianceTone === "danger" ? "Not Road-Legal" : data.complianceTone === "warning" ? "Expiry Soon" : "Compliance OK"}
                           </StatusPill>
                         </span>
                       </>
@@ -276,17 +285,6 @@ export function VehicleDetailPage() {
                   ))}
                 </div>
               </div>
-              <div className="detail-grid">
-                <DetailField label="Make"              value={data.make} />
-                <DetailField label="Model"             value={data.model} />
-                <DetailField label="Type"              value={data.truckType} />
-                <DetailField label="Fuel Type"         value={data.fuelType} />
-                <DetailField label="Capacity"          value={data.capacityTonnes ? `${data.capacityTonnes} tonnes` : "—"} />
-                <DetailField label="Odometer"          value={data.odometerReading ? `${Number(data.odometerReading).toLocaleString("en-GB")} km` : "—"} />
-                <DetailField label="Year"              value={data.yearOfManufacture} />
-                <DetailField label="Colour"            value={data.colour} />
-                <div className="detail-wide"><DetailField label="Current Location" value={data.currentLocation} /></div>
-              </div>
             </div>
 
             {/* UK Compliance */}
@@ -302,13 +300,34 @@ export function VehicleDetailPage() {
               </div>
               <div className="detail-grid">
                 <ExpiryField label="MOT Expiry"       expiry={data.mot.expiry}       tone={data.mot.tone}       daysLeft={data.mot.daysLeft} lastDone={data.mot.lastDone} source={data.mot.source} />
-                <ExpiryField label="Fitness Expiry"   expiry={data.fitness?.expiry}  tone={data.fitness?.tone}  daysLeft={data.fitness?.daysLeft} />
+                <ExpiryField label="Fitness Expiry"   expiry={data.fitness?.expiry}  tone={data.fitness?.tone}  daysLeft={data.fitness?.daysLeft} optional />
                 <ExpiryField label="Insurance Expiry" expiry={data.insurance.expiry} tone={data.insurance.tone} daysLeft={data.insurance.daysLeft} lastDone={data.insurance.lastDone} source={data.insurance.source} />
-                <ExpiryField label="Permit Expiry"    expiry={data.permit?.expiry}   tone={data.permit?.tone}   daysLeft={data.permit?.daysLeft} />
-                <ExpiryField label="Pollution Expiry" expiry={data.pollution?.expiry} tone={data.pollution?.tone} daysLeft={data.pollution?.daysLeft} />
+                <ExpiryField label="Permit Expiry"    expiry={data.permit?.expiry}   tone={data.permit?.tone}   daysLeft={data.permit?.daysLeft} optional />
+                <ExpiryField label="Pollution Expiry" expiry={data.pollution?.expiry} tone={data.pollution?.tone} daysLeft={data.pollution?.daysLeft} optional />
                 <ExpiryField label="Road Tax Expiry"  expiry={data.roadTax.expiry}   tone={data.roadTax.tone}   daysLeft={data.roadTax.daysLeft} lastDone={data.roadTax.lastDone} source={data.roadTax.source} />
                 <ExpiryField label="Safety Inspection Due" expiry={data.safetyInspection.inspectionDue} tone={data.safetyInspection.inspectionDaysLeft === null ? "danger" : data.safetyInspection.inspectionDaysLeft < 0 ? "danger" : data.safetyInspection.inspectionDaysLeft < 14 ? "warning" : "success"} daysLeft={data.safetyInspection.inspectionDaysLeft} source={data.safetyInspection.inspectionDueRaw ? "Maintenance, Compliance" : "Not recorded. Add it in Maintenance, Compliance"} />
-                <ExpiryField label="Next Service Due" expiry={data.nextServiceDue}   tone={data.nextServiceTone} daysLeft={null} />
+                <ExpiryField label="Next Service Due" expiry={data.nextServiceDue}   tone={data.nextServiceTone} daysLeft={null} optional />
+              </div>
+            </div>
+
+            {/* Truck details after status and dates (tester review). */}
+            <div className="content-card" style={{ marginBottom: 14 }}>
+              <div className="section-head">
+                <div>
+                  <span className="card-label">Details</span>
+                  <h2 style={{ margin: "4px 0 0", fontSize: "var(--fs-16)" }}>{[data.make, data.model].filter(value => !isBlank(value)).join(" ") || data.truckType}</h2>
+                </div>
+              </div>
+              <div className="detail-grid">
+                <DetailField label="Make"              value={data.make} />
+                <DetailField label="Model"             value={data.model} />
+                <DetailField label="Type"              value={data.truckType} />
+                <DetailField label="Fuel Type"         value={data.fuelType} />
+                <DetailField label="Capacity"          value={data.capacityTonnes ? `${data.capacityTonnes} tonnes` : "—"} />
+                <DetailField label="Odometer"          value={data.odometerReading ? formatMiles(data.odometerReading) : "—"} />
+                <DetailField label="Year"              value={data.yearOfManufacture} />
+                <DetailField label="Colour"            value={data.colour} />
+                <div className="detail-wide"><DetailField label="Current Location" value={data.currentLocation} /></div>
               </div>
             </div>
 
@@ -340,7 +359,7 @@ export function VehicleDetailPage() {
                     </label>
                     <label className="af-field">
                       <span className="af-label">Expiry Date <span style={{ color: "#C62828" }}>*</span></span>
-                      <input className="af-input" type="date" value={docForm.expiry_date} onChange={e => setDocForm(p => ({ ...p, expiry_date: e.target.value }))} required />
+                      <DateInput className="af-input" value={docForm.expiry_date} onChange={e => setDocForm(p => ({ ...p, expiry_date: e.target.value }))} required />
                     </label>
                   </div>
                   <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
@@ -396,7 +415,7 @@ export function VehicleDetailPage() {
                   <div className="af-grid-3" style={{ gap: 12 }}>
                     <label className="af-field">
                       <span className="af-label">Service Date <span style={{ color: "#C62828" }}>*</span></span>
-                      <input className="af-input" type="date" max={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" })} value={maintForm.service_date} onChange={e => setMaintForm(p => ({ ...p, service_date: e.target.value }))} required />
+                      <DateInput className="af-input" max={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" })} value={maintForm.service_date} onChange={e => setMaintForm(p => ({ ...p, service_date: e.target.value }))} required />
                     </label>
                     <label className="af-field">
                       <span className="af-label">Service Type <span style={{ color: "#C62828" }}>*</span></span>
@@ -414,12 +433,12 @@ export function VehicleDetailPage() {
                       <input className="af-input" type="number" placeholder="0.00" step="0.01" min="0" value={maintForm.cost_gbp} onChange={e => setMaintForm(p => ({ ...p, cost_gbp: e.target.value }))} />
                     </label>
                     <label className="af-field">
-                      <span className="af-label">Mileage at Service</span>
-                      <input className="af-input" type="number" placeholder="E.g. 85000" value={maintForm.mileage} onChange={e => setMaintForm(p => ({ ...p, mileage: e.target.value }))} />
+                      <span className="af-label">Mileage at Service (Miles)</span>
+                      <input className="af-input" type="number" placeholder="E.g. 52000" value={maintForm.mileage} onChange={e => setMaintForm(p => ({ ...p, mileage: e.target.value }))} />
                     </label>
                     <label className="af-field">
                       <span className="af-label">Next Due</span>
-                      <input className="af-input" type="date" value={maintForm.next_due_date} onChange={e => setMaintForm(p => ({ ...p, next_due_date: e.target.value }))} />
+                      <DateInput className="af-input" value={maintForm.next_due_date} onChange={e => setMaintForm(p => ({ ...p, next_due_date: e.target.value }))} />
                     </label>
                   </div>
                   <div className="af-field" style={{ marginTop: 12 }}>
@@ -477,7 +496,7 @@ export function VehicleDetailPage() {
                   <div className="af-grid-3" style={{ gap: 12 }}>
                     <label className="af-field">
                       <span className="af-label">Inspection Date <span style={{ color: "#C62828" }}>*</span></span>
-                      <input className="af-input" type="date" max={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" })} value={inspForm.inspection_date} onChange={e => setInspForm(p => ({ ...p, inspection_date: e.target.value }))} required />
+                      <DateInput className="af-input" max={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" })} value={inspForm.inspection_date} onChange={e => setInspForm(p => ({ ...p, inspection_date: e.target.value }))} required />
                     </label>
                     <label className="af-field">
                       <span className="af-label">Type</span>
@@ -499,7 +518,7 @@ export function VehicleDetailPage() {
                     </label>
                     <label className="af-field">
                       <span className="af-label">Next Inspection Due</span>
-                      <input className="af-input" type="date" value={inspForm.next_due} onChange={e => setInspForm(p => ({ ...p, next_due: e.target.value }))} />
+                      <DateInput className="af-input" value={inspForm.next_due} onChange={e => setInspForm(p => ({ ...p, next_due: e.target.value }))} />
                     </label>
                   </div>
                   <div className="af-field" style={{ marginTop: 12 }}>

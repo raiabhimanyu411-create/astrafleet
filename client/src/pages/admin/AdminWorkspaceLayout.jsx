@@ -4,11 +4,11 @@ import { getMySession, logout } from "../../api/authApi";
 import { ChangePasswordDialog } from "../../components/ChangePasswordDialog";
 import { NotificationBell } from "../../components/NotificationBell";
 import { PanelLayout } from "../../components/PanelLayout";
+import { UrgentAlertsButton } from "../../components/UrgentAlertsButton";
 import { clearAuthSession, getAuthSession, saveAuthSession } from "../../utils/authSession";
 
 export const adminMenu = [
   { to: "/admin",           label: "Overview",      end: true, icon: "overview" },
-  { to: "/admin/planning",  label: "Planning Board", icon: "board",         group: "Operations" },
   { to: "/admin/jobs",      label: "Jobs",           icon: "jobs",          group: "Operations" },
   { to: "/admin/trips",     label: "Dispatch",       icon: "dispatch",      group: "Operations" },
   { to: "/admin/tracking",  label: "Live Tracking",  icon: "tracking",      group: "Operations" },
@@ -38,8 +38,9 @@ const menuAccessKey = {
   "/admin/alerts": "alerts"
 };
 
-// pageOwnsBell: the page puts the notification bell in its own header (no separate bell-only row on top).
-export function AdminWorkspaceLayout({ badge, title, description, highlights, hideHeaderIntro = false, pageOwnsBell = false, className = "", children }) {
+// The urgent-alerts button and the bell always sit in the same top-right corner, on the title's line
+// (PanelLayout.css), so no page carries its own bell.
+export function AdminWorkspaceLayout({ badge, title, description, highlights, hideHeaderIntro = false, className = "", children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [session, setSession] = useState(() => getAuthSession());
@@ -89,12 +90,16 @@ export function AdminWorkspaceLayout({ badge, title, description, highlights, hi
       });
     return () => { cancelled = true; };
   }, [isEmployee, location.pathname, navigate, session?.role]);
+  // Dispatch moved into Jobs → Day Plan. Its menu entry stays only for an employee who has the old
+  // Dispatch access but no Jobs access (until the access script gives them Jobs).
+  const hasJobs = session?.role !== "employee" || session.accessModules?.includes("jobs");
+  const menu = adminMenu.filter((item) => !(item.to === "/admin/trips" && hasJobs));
   const visibleMenu = session?.role === "employee"
     ? [
         { to: "/admin/home", label: "My Dashboard", end: true, icon: "home" },
-        ...adminMenu.filter((item) => session.accessModules?.includes(menuAccessKey[item.to]))
+        ...menu.filter((item) => session.accessModules?.includes(menuAccessKey[item.to]))
       ]
-    : adminMenu;
+    : menu;
 
   async function handleLogout() {
     try {
@@ -116,9 +121,15 @@ export function AdminWorkspaceLayout({ badge, title, description, highlights, hi
       menu={visibleMenu}
       roleLabel={isEmployee ? "Employee Workspace" : "Admin Workspace"}
       scopeNote={null}
+      search
       account={{ name: session?.name, role: isEmployee ? "Employee" : "Administrator", onLogout: handleLogout, onChangePassword: isEmployee ? () => setPasswordOpen(true) : null }}
-      headerContent={!isEmployee && !pageOwnsBell
-        ? <NotificationBell fetchUrl="/api/admin/notifications" viewAllTo="/admin/alerts?tab=updates" />
+      headerContent={!isEmployee
+        ? (
+          <>
+            <UrgentAlertsButton />
+            <NotificationBell fetchUrl="/api/admin/notifications" viewAllTo="/admin/alerts?tab=updates" />
+          </>
+        )
         : null}
       className={className}
     >

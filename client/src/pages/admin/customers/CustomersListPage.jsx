@@ -1,7 +1,8 @@
 import { asLabel } from "../../../utils/titleCase";
+import { TitleActions } from "../../../components/PanelLayout";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { deleteCustomer, getCustomers, removeCustomer, updateCustomerInline } from "../../../api/customerApi";
+import { deleteCustomer, getCustomers, removeCustomer } from "../../../api/customerApi";
 import { StateNotice } from "../../../components/StateNotice";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import "./CustomersListPage.css";
@@ -33,20 +34,20 @@ function blank(value) {
   return value === "—" ? "" : value ?? "";
 }
 
-// One box in the panel. It saves when you leave it; a value that is refused stays in the box with the reason under it.
-function PanelField({ customer, field, label, value, wide, rows, problem, saveOnBlur, ...input }) {
-  const Box = rows ? "textarea" : "input";
+// Read-only rows for the quick-look panel; an empty value is not shown.
+function Facts({ rows }) {
+  const shown = rows.filter(Boolean).filter(([, value]) => blank(value) !== "");
+  if (!shown.length) return <p className="cu-facts-empty">Nothing recorded yet.</p>;
   return (
-    <label className={`cu-field${wide ? " wide" : ""}`}>
-      <span>{asLabel(label)}</span>
-      <Box key={String(value)} className={`cu-input${problem ? " invalid" : ""}`} name={field} rows={rows} defaultValue={value} aria-invalid={Boolean(problem)} onBlur={saveOnBlur(customer, field, value)} {...input} />
-      {problem && <em className="cu-field-error" role="alert">Not saved. {problem}</em>}
-    </label>
+    <dl className="cu-facts">
+      {shown.map(([label, value, wide]) => (
+        <div key={label} className={wide ? "wide" : undefined}><dt>{label}</dt><dd>{value}</dd></div>
+      ))}
+    </dl>
   );
 }
 
-// Edits save field by field on blur, as before; the panel only reshapes the layout.
-function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, saveOnBlur, updateCell, closeAccount, removeAccount, navigate }) {
+function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, closeAccount, removeAccount, navigate }) {
   useEffect(() => {
     function onKey(e) {
       if (e.key === "Escape") onClose();
@@ -55,9 +56,6 @@ function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, 
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const saving = savingCell.startsWith(`${c.id}-`);
-  const unsaved = Object.keys(problems).some(key => key !== "account");
-  const box = (field, label, value, props = {}) => <PanelField customer={c} field={field} label={label} value={value} problem={problems[field]} saveOnBlur={saveOnBlur} {...props} />;
 
   return (
     <div className="cu-panel-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -90,53 +88,44 @@ function CustomerPanel({ customer: c, showMoney, problems, savingCell, onClose, 
           {c.status !== "active" && <p className="cu-note">No new jobs can be booked while this account is {c.status}.</p>}
           {problems.account && <p className="cu-note danger" role="alert">{problems.account}</p>}
 
+          {/* A quick look only: the customer is changed in one place, the edit page, with one Save button (tester review). */}
           <section className="cu-section">
-            <div className="cu-section-head">
-              <h3>Contact and Company</h3>
-              <span className="cu-save-state" aria-live="polite">{saving ? "Saving…" : unsaved ? "Not Everything Is Saved" : "Changes Save Automatically"}</span>
-            </div>
-            <div className="cu-fields">
-              {box("companyName", "Company name", c.companyName || "", { wide: true })}
-              {box("contactName", "Primary contact", blank(c.contactName))}
-              {box("phone", "Phone", blank(c.phone))}
-              {box("email", "Email", blank(c.email), { type: "email" })}
-              {box("postcode", "Postcode", blank(c.postcode))}
-              <label className="cu-field">
-                <span>Account Status</span>
-                <select className="cu-input" value={c.status || "active"} disabled={savingCell === `${c.id}-status`} onChange={e => updateCell(c, "status", e.target.value)}>
-                  <option value="active">Active</option>
-                  <option value="suspended">Suspended</option>
-                  <option value="closed">Closed</option>
-                </select>
-              </label>
-              {box("address", "Company address", blank(c.address), { wide: true, rows: 2 })}
-            </div>
+            <h3>Contact and Company</h3>
+            <Facts rows={[
+              ["Primary Contact", c.contactName],
+              ["Phone", c.phone],
+              ["Email", c.email],
+              ["Postcode", c.postcode],
+              ["Company Address", c.address, true]
+            ]} />
           </section>
 
           <section className="cu-section">
             <h3>Billing and Terms</h3>
-            <div className="cu-fields">
-              {box("paymentTermsDays", "Payment terms (days)", c.paymentTermsDays || 30, { type: "number", min: 1, max: 365 })}
-              {showMoney && box("creditLimitGbp", "Credit limit (£)", c.creditLimitRaw ?? "", { type: "number", min: 0, step: "0.01", placeholder: "No Limit" })}
-              {box("vatNumber", "VAT number", blank(c.vatNumber))}
-              {box("taxDetails", "Tax / reference", blank(c.taxDetails))}
-              {box("billingAddress", "Billing address", blank(c.billingAddress), { wide: true, rows: 2, placeholder: "Same as company address" })}
-            </div>
+            <Facts rows={[
+              ["Payment Terms", c.paymentTermsDays ? `${c.paymentTermsDays} days` : ""],
+              showMoney && ["Credit Limit", c.creditLimitRaw != null && c.creditLimitRaw !== "" ? c.creditLimit : ""],
+              ["VAT Number", c.vatNumber],
+              ["Company or Tax Reference", c.taxDetails],
+              ["Billing Address", c.billingAddress, true]
+            ]} />
           </section>
 
-          <section className="cu-section">
-            <h3>{showMoney ? "Saved Locations and Rates" : "Saved Locations"}</h3>
-            <div className="cu-fields">
-              {box("savedPickupAddresses", "Saved pickup notes", blank(c.savedPickupAddresses), { wide: true, rows: 2 })}
-              {box("savedDropAddresses", "Saved drop notes", blank(c.savedDropAddresses), { wide: true, rows: 2 })}
-              {showMoney && box("rateContract", "Rate contract", blank(c.rateContract), { wide: true, rows: 3 })}
-            </div>
-          </section>
+          {[c.savedPickupAddresses, c.savedDropAddresses, showMoney ? c.rateContract : ""].some(value => blank(value)) && (
+            <section className="cu-section">
+              <h3>{showMoney ? "Saved Locations and Rates" : "Saved Locations"}</h3>
+              <Facts rows={[
+                ["Saved Pickup Notes", c.savedPickupAddresses, true],
+                ["Saved Drop Notes", c.savedDropAddresses, true],
+                showMoney && ["Rate Contract", c.rateContract, true]
+              ]} />
+            </section>
+          )}
         </div>
 
         <footer className="cu-panel-foot">
-          <button className="cu-btn primary" type="button" onClick={() => navigate(`/admin/customers/${c.id}`)}>Open Full Account</button>
-          <button className="cu-btn" type="button" onClick={() => navigate(`/admin/customers/${c.id}/edit`)}>Edit Page</button>
+          <button className="cu-btn primary" type="button" onClick={() => navigate(`/admin/customers/${c.id}/edit`)}>Edit</button>
+          <button className="cu-btn" type="button" onClick={() => navigate(`/admin/customers/${c.id}`)}>Open Customer Page</button>
           {c.status !== "closed" && (
             <button className="cu-btn danger" disabled={savingCell === `${c.id}-close`} type="button" onClick={() => closeAccount(c)}>
               Close Account
@@ -217,33 +206,6 @@ export function CustomersListPage() {
     setSearch("");
     setStatus("");
     setRisk("");
-  }
-
-  async function updateCell(customer, field, value) {
-    const key = `${customer.id}-${field}`;
-    setSavingCell(key);
-    try {
-      await updateCustomerInline(customer.id, { [field]: value });
-      clearProblem(field);
-      await load();
-    } catch (err) {
-      setProblems(current => ({ ...current, [field === "status" ? "account" : field]: apiErrorMessage(err, "Please try again.") }));
-    } finally {
-      setSavingCell(current => (current === key ? "" : current));
-    }
-  }
-
-  function clearProblem(field) {
-    setProblems(({ [field]: _done, account: _account, ...rest }) => rest);
-  }
-
-  function saveOnBlur(customer, field, oldValue) {
-    return e => {
-      const nextValue = e.target.value;
-      if (String(oldValue ?? "") !== String(nextValue ?? "")) {
-        updateCell(customer, field, nextValue);
-      } else if (problems[field]) clearProblem(field);
-    };
   }
 
   async function closeAccount(customer) {
@@ -333,14 +295,14 @@ export function CustomersListPage() {
             </button>
           ))}
         </div>
-        <div className="cu-actions">
+        <TitleActions>
           <button className="cu-btn subtle" type="button" onClick={load}>Refresh</button>
           <button className="cu-btn subtle" type="button" onClick={exportCustomers}>Export</button>
           <button className="cu-btn primary" type="button" onClick={() => navigate("/admin/customers/new")}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
             Add Customer
           </button>
-        </div>
+        </TitleActions>
       </div>
 
       <StateNotice loading={loading && !data} error={error} />
@@ -443,8 +405,6 @@ export function CustomersListPage() {
           problems={problems}
           savingCell={savingCell}
           onClose={() => setOpenId(null)}
-          saveOnBlur={saveOnBlur}
-          updateCell={updateCell}
           closeAccount={closeAccount}
           removeAccount={removeAccount}
           navigate={navigate}

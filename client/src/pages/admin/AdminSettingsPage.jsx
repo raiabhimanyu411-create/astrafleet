@@ -17,8 +17,7 @@ const TABS = [
   { key: "company", label: "Company", groups: ["company", "bank"] },
   { key: "costing", label: "Job Costing", groups: ["costing"] },
   { key: "invoices", label: "Invoices", groups: ["invoices"] },
-  { key: "maintenance", label: "Maintenance", groups: ["reminders", "maintenance"] },
-  { key: "cleanup", label: "Clean Database" }
+  { key: "maintenance", label: "Maintenance", groups: ["reminders", "maintenance"] }
 ];
 const BANK_KEYS = ["company_bank_account_name", "company_bank_sort_code", "company_bank_account_number"];
 
@@ -169,7 +168,9 @@ function LastChanged({ entry }) {
 export function AdminSettingsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = TABS.some((t) => t.key === searchParams.get("tab")) ? searchParams.get("tab") : "account";
+  // Clean Database is no longer a tab of its own (tester review): it sits at the end of Company.
+  const askedTab = searchParams.get("tab") === "cleanup" ? "company" : searchParams.get("tab");
+  const tab = TABS.some((t) => t.key === askedTab) ? askedTab : "account";
   const [groups, setGroups] = useState([]);
   const [defs, setDefs] = useState([]);
   const [saved, setSaved] = useState({});
@@ -399,7 +400,6 @@ export function AdminSettingsPage() {
           </section>
         )}
 
-        {tab === "cleanup" && <CleanDatabaseCard />}
 
         {tabDef.groups && (
           <>
@@ -439,6 +439,11 @@ export function AdminSettingsPage() {
                 </section>
               );
             })}
+            {tab === "company" && !loading && (
+              <div className="st-danger-zone" id="clean-database">
+                <CleanDatabaseCard />
+              </div>
+            )}
           </>
         )}
 

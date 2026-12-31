@@ -15,6 +15,7 @@ import { FormErrorSummary } from "../../../components/FormErrorSummary";
 import { confirmDialog, toast } from "../../../components/AppDialog";
 import { useFormErrors } from "../../../utils/formErrors";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { DateTimeInput } from "../../../components/DateInput";
 
 const Field = FormField;
 
@@ -111,11 +112,11 @@ function RouteRow({ badge, name, address, addressName, list, required, arrival, 
         {error(errors[0])}{tags}
       </div>
       <div>
-        <input className="af-input" type="datetime-local" name={arrivalName} aria-label={`${name}: arrival`} aria-invalid={Boolean(errors[1])} value={arrival} onChange={e => onArrival(e.target.value)} />
+        <DateTimeInput className="af-input" name={arrivalName} aria-label={`${name}: arrival`} aria-invalid={Boolean(errors[1])} value={arrival} onChange={e => onArrival(e.target.value)} />
         {error(errors[1])}{auto(arrival, autoArrival)}
       </div>
       <div>
-        <input className="af-input" type="datetime-local" name={departureName} aria-label={`${name}: departure`} aria-invalid={Boolean(errors[2])} value={departure} onChange={e => onDeparture(e.target.value)} />
+        <DateTimeInput className="af-input" name={departureName} aria-label={`${name}: departure`} aria-invalid={Boolean(errors[2])} value={departure} onChange={e => onDeparture(e.target.value)} />
         {error(errors[2])}{auto(departure, autoDeparture)}
       </div>
       {onRemove ? <button type="button" className="job-goods-remove" aria-label={`Remove ${name}`} title={`Remove ${name}`} onClick={onRemove}>×</button> : <span />}
@@ -746,7 +747,7 @@ export function JobFormPage() {
                   <input className="af-input" type="text" value={fields.load_id} name="load_id" onChange={e => set("load_id", e.target.value)} />
                 </Field>
               </div>
-              <Field label="Dispatcher Notes" hint="For the office. Printed on the trip sheet." error={fieldErrors.dispatcher_notes}>
+              <Field label="Dispatcher Notes" hint="For the office. Printed on the job sheet." error={fieldErrors.dispatcher_notes}>
                   <textarea className="af-input" rows={3} maxLength={2000} style={{ resize: "vertical" }} placeholder="E.g. Ring the site 30 minutes before arrival" value={fields.dispatcher_notes} name="dispatcher_notes" onChange={e => set("dispatcher_notes", e.target.value)} />
                 </Field>
             </div>
@@ -943,7 +944,7 @@ export function JobFormPage() {
                 <Field label="Dock Window (Optional)" hint="The time the site takes the truck, e.g. 07:00–09:00" error={fieldErrors.dock_window}>
                   <input className="af-input" type="text" maxLength={80} placeholder="07:00–09:00" value={fields.dock_window} name="dock_window" onChange={e => set("dock_window", e.target.value)} />
                 </Field>
-                <Field label="Dispatcher Notes" hint="For the office. Printed on the trip sheet." error={fieldErrors.dispatcher_notes}>
+                <Field label="Dispatcher Notes" hint="For the office. Printed on the job sheet." error={fieldErrors.dispatcher_notes}>
                   <textarea className="af-input" rows={3} maxLength={2000} style={{ resize: "vertical" }} placeholder="E.g. Ring the site 30 minutes before arrival" value={fields.dispatcher_notes} name="dispatcher_notes" onChange={e => set("dispatcher_notes", e.target.value)} />
                 </Field>
               </div>

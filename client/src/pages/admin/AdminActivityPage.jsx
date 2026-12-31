@@ -8,10 +8,12 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { titleCase } from "../../utils/titleCase";
 import { ukNow } from "../../utils/ukJobTime";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
+import { TitleActions } from "../../components/PanelLayout";
 import { ActivityPeople, ActivityProfile, CityNote } from "./activity/ActivityPeople";
 import { ActivityRow } from "./activity/ActivityRow";
 import { CHECKS, ROLES, changeText, duration } from "./activity/activityWords";
 import "./AdminActivityPage.css";
+import { DateInput } from "../../components/DateInput";
 
 const PAGE = 100;
 const KINDS = [
@@ -74,6 +76,7 @@ export function AdminActivityPage() {
   const [typed, setTyped] = useState("");
   const [kind, setKind] = useState("");
   const [showViews, setShowViews] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [data, setData] = useState(null);
   const [sessions, setSessions] = useState(null);
@@ -175,8 +178,10 @@ export function AdminActivityPage() {
   const loaded = audit ? data : sessions;
   const hasFilters = Boolean(Object.values(filters).some(Boolean) || typed || kind || showViews || eventId);
 
+  const activeFilters = [filters.person, filters.area, filters.from || filters.to, showViews].filter(Boolean).length;
+
   return (
-    <AdminWorkspaceLayout title="Activity Report" description="Who did what, and when." highlights={[]} hideHeaderIntro className="activity-page-shell">
+    <AdminWorkspaceLayout badge="Activity Report" title="Activity Report" description="Who did what, and when." highlights={[]} hideHeaderIntro className="activity-page-shell">
       <div className="act-tabs" role="tablist" aria-label="Activity report views">
         <button type="button" role="tab" aria-selected={view === "people"} className={view === "people" ? "active" : ""} onClick={() => chooseView("people")}>People</button>
         <button type="button" role="tab" aria-selected={audit} className={audit ? "active" : ""} onClick={() => chooseView("audit")}>Actions</button>
@@ -198,26 +203,38 @@ export function AdminActivityPage() {
         </div>
       )}
 
+      {/* One line: search, a Filters button and Clear (tester review: the filters took two rows). */}
       {view !== "people" && <section className="act-filters" aria-label="Filters">
         <input type="search" className="act-search" value={typed} placeholder={audit ? "Search a name, job number, truck or reason" : "Search a name or email"} aria-label="Search" onChange={(e) => { setTyped(e.target.value); if (eventId) setSearchParams({}); }} />
-        {audit && <label className="act-views"><input type="checkbox" checked={showViews} onChange={(e) => { change({}); setShowViews(e.target.checked); }} /><span>Show Page Views</span></label>}
-        <select aria-label="Person" value={filters.person} onChange={(e) => change({ person: e.target.value })}>
-          <option value="">Everybody</option>
-          {(data?.people || []).map((person) => <option key={person.id} value={person.id}>{person.name}{person.deleted ? " (Deleted)" : person.role ? ` (${titleCase(person.role)})` : ""}</option>)}
-        </select>
-        {audit && (
-          <select aria-label="Section" value={filters.area} onChange={(e) => change({ area: e.target.value })}>
-            <option value="">All Sections</option>
-            {(data?.areas || []).map((area) => <option key={area.key} value={area.key}>{area.label}</option>)}
-          </select>
-        )}
-        <label><span>From</span><input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => change({ from: e.target.value })} /></label>
-        <label><span>To</span><input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => change({ to: e.target.value })} /></label>
-        <button type="button" className="act-btn" onClick={() => change({ from: today(), to: today() })}>Today</button>
-        <button type="button" className="act-btn" onClick={() => change({ from: daysAgo(6), to: today() })}>7 Days</button>
-        <button type="button" className="act-btn" onClick={exportAll} disabled={exporting || !shown.length}>{exporting ? "Exporting…" : "Export CSV"}</button>
+        <button type="button" className={`act-btn${filtersOpen ? " is-open" : ""}`} aria-expanded={filtersOpen} aria-controls="act-filter-panel" onClick={() => setFiltersOpen((open) => !open)}>
+          Filters{activeFilters ? ` (${activeFilters})` : ""} ▾
+        </button>
         <button type="button" className="act-btn plain" onClick={clearAll} disabled={!hasFilters}>Clear</button>
+        {filtersOpen && (
+          <div className="act-filter-panel" id="act-filter-panel">
+            <select aria-label="Person" value={filters.person} onChange={(e) => change({ person: e.target.value })}>
+              <option value="">Everybody</option>
+              {(data?.people || []).map((person) => <option key={person.id} value={person.id}>{person.name}{person.deleted ? " (Deleted)" : person.role ? ` (${titleCase(person.role)})` : ""}</option>)}
+            </select>
+            {audit && (
+              <select aria-label="Section" value={filters.area} onChange={(e) => change({ area: e.target.value })}>
+                <option value="">All Sections</option>
+                {(data?.areas || []).map((area) => <option key={area.key} value={area.key}>{area.label}</option>)}
+              </select>
+            )}
+            <label><span>From</span><DateInput value={filters.from} max={filters.to || undefined} onChange={(e) => change({ from: e.target.value })} /></label>
+            <label><span>To</span><DateInput value={filters.to} min={filters.from || undefined} onChange={(e) => change({ to: e.target.value })} /></label>
+            <button type="button" className="act-btn" onClick={() => change({ from: today(), to: today() })}>Today</button>
+            <button type="button" className="act-btn" onClick={() => change({ from: daysAgo(6), to: today() })}>7 Days</button>
+            {audit && <label className="act-views"><input type="checkbox" checked={showViews} onChange={(e) => { change({}); setShowViews(e.target.checked); }} /><span>Show Page Views</span></label>}
+          </div>
+        )}
       </section>}
+      {view !== "people" && (
+        <TitleActions>
+          <button type="button" className="header-action-button" onClick={exportAll} disabled={exporting || !shown.length}>{exporting ? "Exporting…" : "Export CSV"}</button>
+        </TitleActions>
+      )}
 
       {view !== "people" && <StateNotice loading={!loaded && !error} error={error} />}
 

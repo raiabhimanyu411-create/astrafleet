@@ -198,14 +198,14 @@ export function TrackingVehicleDetailPage() {
                 <div className="section-head">
                   <div>
                     <span className="card-label">Assignment</span>
-                    <h2>Trip and Driver</h2>
+                    <h2>Job and Driver</h2>
                   </div>
                 </div>
                 <div className="detail-grid">
                   <DetailBlock label="Driver" value={vehicle.driver?.name} />
                   <DetailBlock label="Phone" value={vehicle.driver?.phone} />
-                  <DetailBlock label="Trip" value={vehicle.trip?.code} />
-                  <DetailBlock label="Trip Status" value={vehicle.trip?.status} />
+                  <DetailBlock label="Job" value={vehicle.trip?.code} />
+                  <DetailBlock label="Job Status" value={vehicle.trip?.status} />
                   <div className="detail-wide"><DetailBlock label="Lane" value={vehicle.trip?.lane} /></div>
                   <DetailBlock label="Departure" value={vehicle.trip?.departure} />
                   <DetailBlock label="ETA" value={vehicle.trip && `${vehicle.trip.eta}${vehicle.trip.etaLabel ? ` at ${vehicle.trip.etaLabel}` : ""}${vehicle.trip.etaBasis === "gps" ? ` (by GPS${vehicle.trip.etaMiles != null ? `, ${vehicle.trip.etaMiles} mi to go` : ""}${vehicle.trip.etaLate ? ", late" : ""})` : vehicle.trip.etaBasis === "driver" ? ` (driver's own time${vehicle.trip.etaLate ? ", late" : ""})` : ""}`} />
@@ -269,7 +269,7 @@ export function TrackingVehicleDetailPage() {
                     <select className="af-select" value={fields.status} onChange={e => set("status", e.target.value)}>
                       <option value="available">Available</option>
                       <option value="planned">Planned</option>
-                      <option value="in_transit">In Transit</option>
+                      <option value="in_transit">On the Road</option>
                       <option value="maintenance">Maintenance</option>
                       <option value="stopped">Stopped</option>
                     </select>
@@ -300,7 +300,7 @@ export function TrackingVehicleDetailPage() {
                     {saving ? "Saving..." : "Save"}
                   </button>
                   {vehicle.trip?.id && (
-                    <button className="header-action-button" type="button" onClick={() => navigate(`/admin/trips/${vehicle.trip.id}`)}>
+                    <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${vehicle.trip.id}`)}>
                       Open Trip
                     </button>
                   )}

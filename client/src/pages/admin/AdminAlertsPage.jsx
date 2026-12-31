@@ -47,7 +47,7 @@ function AlertRow({ item, busy, onHandle, onClose }) {
 export function AdminAlertsPage() {
   const { data, error, loading, refetch } = usePanelData("/api/admin/alerts");
   const [params, setParams] = useSearchParams();
-  // "Needs action" for everybody; "All updates" (what the bell shows, with the news) for admins.
+  // "Needs action" for everybody; "Updates" (news only: ETA changes, expenses, deletes) for admins.
   const isAdmin = getAuthSession()?.role === "admin";
   const tab = isAdmin && params.get("tab") === "updates" ? "updates" : "action";
   const view = ["urgent", "todo", "handled", "closed"].includes(params.get("view")) ? params.get("view") : "";
@@ -94,14 +94,14 @@ export function AdminAlertsPage() {
     <AdminWorkspaceLayout badge="Alerts" title="Alerts" hideHeaderIntro description="What needs somebody now." highlights={[]} className="alerts-page-shell">
       {isAdmin && (
         <div className="alerts-page-tabs" role="tablist" aria-label="Alerts views">
-          {[["action", "Needs action"], ["updates", "All updates"]].map(([key, label]) => (
+          {[["action", "Needs action"], ["updates", "Updates"]].map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} onClick={() => setParams(key === "updates" ? { tab: "updates" } : {}, { replace: true })}>{asLabel(label)}</button>
           ))}
         </div>
       )}
 
       {tab === "updates" ? (
-        <NotificationCenter fetchUrl="/api/admin/notifications" title="All Updates" eyebrow="Notifications" emptyBody="No updates right now." />
+        <NotificationCenter fetchUrl="/api/admin/notifications" title="Updates" eyebrow="News" emptyBody="No news right now. Problems to fix are under Needs Action." newsOnly />
       ) : (<>
         <StateNotice loading={loading} error={error} />
         {data && (<>

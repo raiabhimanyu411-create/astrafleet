@@ -2,12 +2,13 @@ import { asLabel } from "../../../utils/titleCase";
 import { useState } from "react";
 import { addInvoiceCredit, updateInvoiceStatus } from "../../../api/adminApi";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { PopupClose } from "../../../components/PopupClose";
 
 function Modal({ title, record, children, onCancel, onConfirm, confirm, busy, error }) {
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div className="modal-backdrop af-side" role="presentation">
       <form className="reason-modal" role="dialog" aria-modal="true" aria-labelledby="billing-modal-title" onSubmit={event => { event.preventDefault(); onConfirm(); }}>
-        <div className="section-head"><h2 id="billing-modal-title">{asLabel(title, 14)}</h2></div>
+        <div className="section-head"><h2 id="billing-modal-title">{asLabel(title, 14)}</h2>{!busy && <PopupClose onClick={onCancel} />}</div>
         <p className="reason-modal-record">{record}</p>
         {children}
         {error && <p className="billing-modal-error" role="alert">{error}</p>}

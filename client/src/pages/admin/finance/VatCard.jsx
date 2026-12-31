@@ -4,6 +4,7 @@ import { getVatTotal } from "../../../api/adminApi";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { exportCsv } from "../../../utils/csv";
 import { ukNow } from "../../../utils/ukJobTime";
+import { DateInput } from "../../../components/DateInput";
 
 // The calendar quarter of a day, or the one before it.
 function quarter(day, back = 0) {
@@ -30,8 +31,8 @@ export function VatCard() {
     <article className="content-card">
       <div className="section-head"><div><span className="card-label">VAT</span><h2>VAT Charged to Customers</h2></div></div>
       <div className="vat-dates">
-        <label className="filter-date"><span>From</span><input className="af-input" type="date" value={dates.from} onChange={event => setDates(prev => ({ ...prev, from: event.target.value }))} /></label>
-        <label className="filter-date"><span>To</span><input className="af-input" type="date" value={dates.to} onChange={event => setDates(prev => ({ ...prev, to: event.target.value }))} /></label>
+        <label className="filter-date"><span>From</span><DateInput className="af-input" value={dates.from} onChange={event => setDates(prev => ({ ...prev, from: event.target.value }))} /></label>
+        <label className="filter-date"><span>To</span><DateInput className="af-input" value={dates.to} onChange={event => setDates(prev => ({ ...prev, to: event.target.value }))} /></label>
         <button className="header-action-button" type="button" onClick={() => setDates(quarter(today))}>This Quarter</button>
         <button className="header-action-button" type="button" onClick={() => setDates(quarter(today, 1))}>Last Quarter</button>
       </div>

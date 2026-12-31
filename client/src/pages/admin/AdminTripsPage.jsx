@@ -159,7 +159,6 @@ export function AdminTripsPage() {
         <div className="dp-actions">
           <button className="dp-btn subtle" type="button" onClick={() => refetch(false)}>Refresh</button>
           <button className="dp-btn subtle" type="button" onClick={exportTrips} disabled={!trips.length}>Export</button>
-          <button className="dp-btn" type="button" onClick={() => navigate("/admin/planning")}>Planning Board</button>
           <button className="dp-btn primary" type="button" onClick={() => navigate("/admin/trips/assign")}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
             Assign Trip
@@ -236,7 +235,7 @@ export function AdminTripsPage() {
                     <td className="dp-actions-col" onClick={(event) => event.stopPropagation()}>
                       <div className="dp-row-actions">
                         {trip.status === "planned" && (trip.assignmentGap || trip.complianceIssues?.length > 0) ? (
-                          <button className="dp-btn" type="button" onClick={() => navigate(`/admin/planning?day=${String(trip.departureRaw || "").slice(0, 10)}`)}>Assign</button>
+                          <button className="dp-btn" type="button" onClick={() => navigate(`/admin/trips/${trip.id}/edit`)}>Assign</button>
                         ) : next ? (
                           <button className="dp-btn" type="button" disabled={busyId === trip.id} onClick={() => moveTo(trip, next[0], next[1])}>{next[1]}</button>
                         ) : null}

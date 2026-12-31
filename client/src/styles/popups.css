@@ -1,0 +1,115 @@
+/* ── One popup style (tester review, Dec 2026) ────────────────────────────────────────────────────
+   Before: side panels, centre boxes and Maintenance's own popups, some closed with a cross and some
+   with a "Close" button. Now two kinds only:
+   - A form (add, edit, report, record a payment, see a record) opens as a SIDE PANEL from the right,
+     the same as the Customers, Vehicles, Drivers and Employees panels.
+   - A question (are you sure, give a reason) stays a SMALL BOX in the centre (AppDialog, delete reason).
+   Every popup closes with the same cross at its top right (PopupClose) and with Esc where the page
+   already listens for it.
+   "html body" makes these win over page CSS that loads later (pages are loaded on demand). */
+
+html body :is(.relay-modal-overlay, .maintenance-modal-backdrop, .modal-backdrop.af-side) {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.32);
+  backdrop-filter: none;
+}
+
+html body :is(
+  .relay-modal-overlay > .relay-modal,
+  .relay-modal-overlay > .rjd-modal,
+  .relay-modal-overlay > .jobs-import-modal,
+  .maintenance-modal-backdrop > .maintenance-modal,
+  .maintenance-modal-backdrop > .maintenance-drawer,
+  .modal-backdrop.af-side > .reason-modal
+) {
+  display: flex;
+  flex-direction: column;
+  width: min(600px, 100%);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.18);
+  animation: af-side-in 0.18s ease-out both;
+}
+
+/* Forms with a wide table or a full record get more room, still from the right. */
+html body .maintenance-modal-backdrop > .maintenance-modal:not(.compact) { width: min(820px, 100%); }
+html body .relay-modal-overlay > .relay-chat-modal { width: min(760px, 100%); }
+/* Upload CSV: a normal panel for "Choose CSV"; it widens only once there are rows to check. */
+html body .relay-modal-overlay > .jobs-import-modal { width: min(560px, 100%); }
+html body .relay-modal-overlay > .jobs-import-modal:has(.jobs-import-grid-wrap) { width: min(1200px, 100%); }
+
+/* A panel's middle scrolls; its title and buttons stay in view. */
+html body :is(.relay-modal, .rjd-modal) > :is(.relay-modal-body, .rjd-modal-body) { flex: 1 1 auto; overflow-y: auto; }
+html body .relay-modal > .relay-modal-footer,
+html body .jobs-import-modal > .jobs-import-actions { margin-top: auto; }
+html body .jobs-import-modal > .jobs-import-grid-wrap { flex: 1 1 auto; }
+
+@keyframes af-side-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body :is(.relay-modal-overlay, .maintenance-modal-backdrop, .modal-backdrop.af-side) > * { animation: none; }
+}
+
+/* The one close button: a cross, top right, 32px (44px on a phone). */
+.af-popup-close {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-soft, var(--text-soft));
+  font: inherit;
+  font-size: var(--fs-20);
+  line-height: 1;
+  cursor: pointer;
+}
+.af-popup-close:hover { background: var(--surface-2, #F3F4F6); color: var(--text, var(--text)); }
+.af-popup-close:focus-visible { outline: 2px solid var(--primary, var(--primary)); outline-offset: 2px; }
+.af-popup-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@media (max-width: 900px) { .af-popup-close { width: 44px; height: 44px; } }
+
+/* The older crosses inside panels look the same as the shared one. */
+html body :is(.rjd-modal-close, .jobs-import-head > button, .inventory-editor-head > button) {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-soft, var(--text-soft));
+  font-size: var(--fs-16);
+  cursor: pointer;
+}
+
+/* Phone: a side panel is the whole screen. */
+@media (max-width: 640px) {
+  html body :is(
+    .relay-modal-overlay > *,
+    .maintenance-modal-backdrop > *,
+    .modal-backdrop.af-side > .reason-modal
+  ) { width: 100% !important; }
+}
+
+/* Jobs panels: the cross sits in the header's top right corner. */
+html body .relay-modal-header { position: relative; padding-right: 56px; }
+html body .relay-modal-header > .af-popup-close { position: absolute; top: 12px; right: 12px; }
+html body .maintenance-modal > .section-head,
+html body .reason-modal > .section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }

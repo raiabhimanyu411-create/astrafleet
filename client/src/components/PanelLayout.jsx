@@ -1,7 +1,9 @@
 import { asLabel } from "../utils/titleCase";
 import { statusLabel } from "./StatusPill";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { NavLink } from "react-router-dom";
+import { GlobalSearch } from "./GlobalSearch";
 import "./PanelLayout.css";
 
 const defaultScopeNote = {
@@ -9,6 +11,15 @@ const defaultScopeNote = {
   title: "Admin + Driver Only",
   description: "Two-panel setup for fleet operations and driver execution."
 };
+
+// A page's own buttons (Refresh, Export, New …) go on the title line, just left of the corner
+// (urgent alerts + bell): <TitleActions>…</TitleActions> anywhere inside the page.
+const TitleActionsSlot = createContext(null);
+
+export function TitleActions({ children }) {
+  const slot = useContext(TitleActionsSlot);
+  return slot ? createPortal(children, slot) : null;
+}
 
 function AstraLogo() {
   return (
@@ -73,17 +84,13 @@ export function PanelLayout({
   hideHeaderIntro = false,
   scopeNote = defaultScopeNote,
   account = null,
+  search = false,
   className = "",
   children
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [titleActionsSlot, setTitleActionsSlot] = useState(null);
   const sidebarRef = useRef(null);
-
-  // Tell GlobalAdminNotifier where the in-page alert slot is (pages mount lazily, after the route changes).
-  useEffect(() => {
-    window.dispatchEvent(new Event("af-page-alerts:change"));
-    return () => window.dispatchEvent(new Event("af-page-alerts:change"));
-  }, []);
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -106,7 +113,8 @@ export function PanelLayout({
           <AstraLogo />
           <span>AstraFleet</span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <div className="mobile-topbar-actions">
+          {search && <GlobalSearch variant="icon" />}
           {headerContent}
           <button
             className="hamburger-btn"
@@ -142,6 +150,8 @@ export function PanelLayout({
             </span>
           </div>
         </div>
+
+        {search && <GlobalSearch shortcut />}
 
         <nav className={`sidebar-nav${menu.some(item => item.icon) ? " with-icons" : ""}`}>
           {menu.map((item, index) => (
@@ -209,8 +219,6 @@ export function PanelLayout({
 
       {/* Main content */}
       <main className="panel-main">
-        {/* Critical alerts are portalled here by GlobalAdminNotifier, above the page, never over it. */}
-        <div id="af-page-alerts" className="af-page-alerts" />
         {(!hideHeaderIntro || badge || headerContent) && (
           <header
             className={[
@@ -222,7 +230,7 @@ export function PanelLayout({
           >
             {(!hideHeaderIntro || badge) && (
               <div>
-                {!hideHeaderIntro && badge && <span className="section-chip">{badge}</span>}
+                {/* The section name used to sit above the title as a chip; the title is always the first line now. */}
                 {!hideHeaderIntro ? (
                   <>
                     <h1>{asLabel(title, 14)}</h1>
@@ -235,6 +243,7 @@ export function PanelLayout({
               </div>
             )}
 
+            <div className="panel-title-actions" ref={setTitleActionsSlot} />
             {headerContent && (
               <div className="header-actions">{headerContent}</div>
             )}
@@ -252,7 +261,9 @@ export function PanelLayout({
           </section>
         )}
 
-        {children}
+        <TitleActionsSlot.Provider value={titleActionsSlot}>
+          {children}
+        </TitleActionsSlot.Provider>
       </main>
     </div>
   );

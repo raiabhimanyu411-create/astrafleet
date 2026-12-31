@@ -8,7 +8,9 @@ import { withComplianceOverride } from "../../../utils/complianceOverride";
 import { clashFor, describeBooking } from "../../../utils/schedule";
 import { ukNow } from "../../../utils/ukJobTime";
 import { spaceProblem } from "./QuickDispatch";
+import { extractUkPostcode } from "./jobPoints";
 import "./DayPlan.css";
+import { DateInput } from "../../../components/DateInput";
 
 // Day Plan: one day's jobs in one table, in collection-time order. This is where a job is planned, given its
 // driver, truck and trailer, and sent out. A job never moves when it is assigned: the table stays in time order.
@@ -18,7 +20,7 @@ import "./DayPlan.css";
 const KINDS = ["driver", "vehicle", "trailer"];
 const FIELD = { driver: "driver_id", vehicle: "vehicle_id", trailer: "trailer_id" };
 const LIST = { driver: "drivers", vehicle: "vehicles", trailer: "trailers" };
-const STATUS_TEXT = { planned: "Planned", loading: "Loading", active: "On the Road", completed: "Delivered", blocked: "Blocked", failed: "Failed", cancelled: "Cancelled" };
+const STATUS_TEXT = { planned: "Planned", loading: "Loading", active: "On the Road", completed: "Completed", blocked: "Blocked", failed: "Failed", cancelled: "Cancelled" };
 
 const dayKey = (value) => String(value || "").slice(0, 10);
 const timeOf = (value) => String(value || "").slice(11, 16);
@@ -71,7 +73,7 @@ const trailerName = (job, trailers) => (job.trailerCode && job.trailerCode !== "
 function nextStep(job) {
   if (needsCover(job)) return { key: "assign", label: "Assign" };
   if (job.status === "planned") return { key: "loading", label: "Start Loading" };
-  if (job.status === "loading") return { key: "active", label: "Start Trip" };
+  if (job.status === "loading") return { key: "active", label: "Start Job" };
   if (job.status === "active") return { key: "completed", label: "Mark Delivered" };
   return null;
 }
@@ -95,7 +97,7 @@ function Place({ address, label, time, day, done }) {
   const last = parts.at(-1) || "";
   const postcode = (last.match(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i) || [""])[0];
   const town = last.replace(postcode, "").trim() || (parts.length > 1 ? parts.at(-2) : "");
-  const text = [town, postcode.toUpperCase()].filter(Boolean).join(" ");
+  const text = [town, postcode ? extractUkPostcode(postcode) : ""].filter(Boolean).join(" ");
   return (
     <span className={`dp-place${done ? " is-done" : ""}`} title={address || ""}>
       {label && <em>{label}</em>}
@@ -251,7 +253,7 @@ export function DayPlan({ data, loading, onReload, onOpenMissed }) {
     // The server needs the real times: leaving the collection to go on the road, arriving to be delivered.
     // A time the driver app already sent is used as it is.
     if (status === "active" && !job.actualDepartureRaw) {
-      body.actual_departure = await askTime({ title: `Start Trip for ${job.code}`, message: "When did the truck leave the collection?", label: "Departure", confirmLabel: "Start Trip" });
+      body.actual_departure = await askTime({ title: `Start Job ${job.code}`, message: "When did the truck leave the collection?", label: "Departure", confirmLabel: "Start Trip" });
       if (!body.actual_departure) return;
     }
     if (status === "completed") {
@@ -287,7 +289,7 @@ export function DayPlan({ data, loading, onReload, onOpenMissed }) {
           ))}
           <label className={`dp-day dp-other${otherDay ? " is-active" : ""}`}>
             <span>Other Day</span>
-            <input type="date" value={day} aria-label="Other Day" onChange={(event) => event.target.value && setDay(event.target.value)} />
+            <DateInput value={day} aria-label="Other Day" onChange={(event) => event.target.value && setDay(event.target.value)} />
           </label>
         </nav>
       </div>
@@ -317,10 +319,12 @@ export function DayPlan({ data, loading, onReload, onOpenMissed }) {
               const step = nextStep(job);
               const editing = editingId === job.id;
               const busy = busyId === job.id;
+              // White rows; colour only on a small label: red must stop, amber needs work.
               const flags = [
-                job.status === "blocked" && "Blocked",
-                job.complianceIssues?.length > 0 && "Do Not Dispatch",
-                (job.etaRisk || job.missed) && "Late"
+                job.status === "blocked" && { text: "Blocked", tone: "danger" },
+                job.complianceIssues?.length > 0 && { text: "Not Road-Legal", tone: "danger", title: job.complianceIssues.join("\n") },
+                needsCover(job) && { text: "Needs Cover", tone: "warning", title: "A driver, truck or trailer is still missing." },
+                (job.etaRisk || job.missed) && { text: "Late", tone: "warning" }
               ].filter(Boolean);
               const open = ["planned", "loading", "active"].includes(job.status);
               // Delivered needs the proof of delivery, which only the driver app sends.
@@ -346,7 +350,7 @@ export function DayPlan({ data, loading, onReload, onOpenMissed }) {
                     </td>
                     <td data-label="Status">
                       <span className={`dp-status is-${job.status}`}>{STATUS_TEXT[job.status] || job.status}</span>
-                      {flags.map((flag) => <span key={flag} className="dp-flag" title={flag === "Do Not Dispatch" ? job.complianceIssues.join("\n") : undefined}>{flag}</span>)}
+                      {flags.map((flag) => <span key={flag.text} className={`dp-flag is-${flag.tone}`} title={flag.title}>{flag.text}</span>)}
                     </td>
                     <td className="dp-action">
                       {step && !editing && (

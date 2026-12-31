@@ -10,6 +10,7 @@ import { CreditDoc, InvoiceDoc } from "./InvoiceDocs";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { ukNow } from "../../../utils/ukJobTime";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { DateInput } from "../../../components/DateInput";
 
 function DetailBlock({ label, value }) {
   return (
@@ -317,7 +318,7 @@ export function InvoiceDetailPage() {
                 {!["paid", "draft"].includes(invoice.paymentStatus) && (
                   <form className="af-form" onSubmit={handlePayment} style={{ marginTop: 12 }}>
                     <div className="af-cols af-cols-2 tight">
-                      <input className="af-input" type="date" value={payment.payment_date} onChange={e => setPayment(prev => ({ ...prev, payment_date: e.target.value }))} required />
+                      <DateInput className="af-input" value={payment.payment_date} onChange={e => setPayment(prev => ({ ...prev, payment_date: e.target.value }))} required />
                       <input className="af-input" type="number" min="0.01" step="0.01" placeholder="Amount £" value={payment.amount_gbp} onChange={e => setPayment(prev => ({ ...prev, amount_gbp: e.target.value }))} required />
                       <select className="af-select" value={payment.payment_method} onChange={e => setPayment(prev => ({ ...prev, payment_method: e.target.value }))}>
                         <option value="bank_transfer">Bank Transfer</option>

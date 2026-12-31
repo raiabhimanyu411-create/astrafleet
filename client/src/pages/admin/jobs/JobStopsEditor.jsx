@@ -1,4 +1,5 @@
 import { asLabel } from "../../../utils/titleCase";
+import { DateTimeInput } from "../../../components/DateInput";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { getJobDropPod, updateJob } from "../../../api/jobApi";
@@ -65,6 +66,7 @@ function ProofPreview({ title, src, onClose }) {
 }
 
 function SheetInput({ value, onChange, type = "text", ariaLabel }) {
+  if (type === "datetime-local") return <DateTimeInput className="job-sheet-input" aria-label={ariaLabel} value={value || ""} onChange={event => onChange(event.target.value)} />;
   return <input className="job-sheet-input" aria-label={ariaLabel} type={type} value={value || ""} onChange={event => onChange(event.target.value)} />;
 }
 

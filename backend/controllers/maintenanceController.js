@@ -1001,6 +1001,9 @@ const DATE_LABEL_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "2-digit", mon
 const MONEY_FORMAT = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const NUMBER_FORMAT = new Intl.NumberFormat("en-GB");
 const fmtNumber = (value) => NUMBER_FORMAT.format(value);
+// Odometers and service distances are saved in km; office pages show UK miles.
+const KM_PER_MILE = 1.609344;
+const fmtMiles = (km) => `${fmtNumber(Math.round(Number(km) / KM_PER_MILE))} miles`;
 
 function fmtDate(d) {
   if (!d) return "-";
@@ -2441,7 +2444,7 @@ exports.getMaintenancePortal = async (_req, res) => {
         lastServiceRaw: rawDate(v.last_service_date),
         lastServiceType: v.last_service_type || "No service record",
         lastGarage: v.last_garage_name || "-",
-        lastMileage: v.last_mileage ? `${fmtNumber(Number(v.last_mileage))} mi` : "-",
+        lastMileage: v.last_mileage ? fmtMiles(v.last_mileage) : "-",
         nextService: fmtDate(v.next_service_due),
         nextServiceRaw: rawDate(v.next_service_due),
         serviceDaysLeft: serviceDays,
@@ -2641,9 +2644,9 @@ exports.getMaintenancePortal = async (_req, res) => {
         billApprovedAt: fmtDate(j.bill_approved_at),
         vendorInvoiceRef: j.vendor_invoice_ref || "-",
         mileageLabel: j.next_due_mileage_km
-          ? `${fmtNumber(Number(j.next_due_mileage_km))} km next`
+          ? `${fmtMiles(j.next_due_mileage_km)} next`
           : j.completed_mileage_km
-            ? `${fmtNumber(Number(j.completed_mileage_km))} km done`
+            ? `${fmtMiles(j.completed_mileage_km)} done`
             : "-",
         costLabel: fmtAmount(totalCost),
         priority: j.priority,
@@ -2850,7 +2853,7 @@ exports.getMaintenancePortal = async (_req, res) => {
         make: v.model_name,
         inspectionFrequencyWeeks: Math.max(1, Number(v.inspection_frequency_weeks || 6)),
         currentKm,
-        currentKmLabel: currentKm ? `${fmtNumber(currentKm)} km` : "-",
+        currentKmLabel: currentKm ? fmtMiles(currentKm) : "-",
         status: v.status,
         vorReason: v.vor_reason || "",
         vorMarkedAt: fmtDate(v.vor_marked_at),
@@ -2873,7 +2876,7 @@ exports.getMaintenancePortal = async (_req, res) => {
             nextDueRaw: dueDateRaw,
             daysLeft,
             dueLabel: dueLabel(daysLeft),
-            status: type === "Full Service" && kmRemaining !== null && kmRemaining <= 5000 ? "Due by km" : serviceStatus.label,
+            status: type === "Full Service" && kmRemaining !== null && kmRemaining <= 5000 ? "Due by Mileage" : serviceStatus.label,
             tone: type === "Full Service" && kmRemaining !== null && kmRemaining <= 0
               ? "danger"
               : type === "Full Service" && kmRemaining !== null && kmRemaining <= 5000
@@ -2884,7 +2887,7 @@ exports.getMaintenancePortal = async (_req, res) => {
               ? normalizeRoadTaxIntervalMonths(latest?.roadTaxIntervalMonths)
               : null,
             kmRemaining,
-            kmRemainingLabel: kmRemaining === null ? "-" : `${fmtNumber(Number(kmRemaining))} km`,
+            kmRemainingLabel: kmRemaining === null ? "-" : kmRemaining < 0 ? `${fmtMiles(-kmRemaining)} over` : `${fmtMiles(kmRemaining)} left`,
             hasAttachment: Boolean(latest?.hasAttachment),
             documentJobId: latest?.hasAttachment ? latest.id : null,
             documentSubmittedAtRaw: latest?.hasAttachment ? latest.documentSubmittedAtRaw : null,
@@ -3553,7 +3556,7 @@ exports.getMaintenancePortal = async (_req, res) => {
         return {
           vehicle: profile.vehicle,
           currentKm: profile.currentKmLabel,
-          costPerKm: profile.currentKm ? `£${(total / profile.currentKm).toFixed(3)}/km` : "-"
+          costPerKm: profile.currentKm ? `£${(total / (profile.currentKm / KM_PER_MILE)).toFixed(3)} a mile` : "-"
         };
       })
     };
@@ -3697,13 +3700,13 @@ exports.getMaintenancePortal = async (_req, res) => {
       highlights: [
         "Planner rows are generated from vehicles, maintenance logs, inspections, and defects.",
         "Use due filters to separate overdue work, upcoming workshop bookings, and healthy assets.",
-        `UK intervals are supported for brake tests, 6-week inspections, MOT, tacho calibration, road tax, and ${fmtNumber(settingNumber("service_interval_km"))} km full service.`
+        `UK intervals are supported for brake tests, 6-week inspections, MOT, tacho calibration, road tax, and ${fmtMiles(settingNumber("service_interval_km"))} full service.`
       ],
       stats: [
         { label: "Overdue", value: overdue + jobs.filter((job) => job.daysLeft < 0 && !["completed", "cancelled"].includes(job.status)).length, description: "Service, inspection, or job past due.", change: "Immediate action", tone: overdue ? "danger" : "success" },
         { label: "Booked this week", value: jobs.filter((job) => job.status === "booked" && job.daysLeft >= 0 && job.daysLeft <= 7).length, description: "Confirmed workshop bookings.", change: "Workshop", tone: "warning" },
         { label: "Vehicles off road", value: plannerRows.filter((row) => ["maintenance", "stopped"].includes(row.status)).length, description: "Maintenance or stopped status.", change: "Availability", tone: "danger" },
-        { label: "Not road-legal", value: notRoadLegal.length, description: "On the road status but must not be dispatched (MOT, insurance, road tax, PMI or serious defect).", change: "Do not dispatch", tone: notRoadLegal.length ? "danger" : "success", items: notRoadLegal },
+        { label: "Not road-legal", value: notRoadLegal.length, description: "On the road status but must not be dispatched (MOT, insurance, road tax, PMI or serious defect).", change: "Fix before use", tone: notRoadLegal.length ? "danger" : "success", items: notRoadLegal },
         { label: "Monthly spend", value: fmtAmount(monthlySpend), description: "Estimated and actual this month.", change: "Cost control", tone: "neutral" }
       ],
       health: [

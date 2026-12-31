@@ -643,7 +643,7 @@ exports.createInspection = async (req, res) => {
       [value.assetType, value.assetId, value.inspectionDate]
     );
     const warning = Number(earlier?.km || 0) > Number(value.odometerKm || 0)
-      ? `Check the odometer: ${Number(value.odometerKm).toLocaleString("en-GB")} km is lower than ${Number(earlier.km).toLocaleString("en-GB")} km at an earlier inspection.`
+      ? `Check the odometer: ${Math.round(Number(value.odometerKm) / 1.609344).toLocaleString("en-GB")} miles is lower than ${Math.round(Number(earlier.km) / 1.609344).toLocaleString("en-GB")} miles at an earlier inspection.`
       : undefined;
     await connection.commit();
     await logActivity(req, {

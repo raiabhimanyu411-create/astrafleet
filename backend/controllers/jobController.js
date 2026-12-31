@@ -1719,6 +1719,7 @@ exports.getJobById = async (req, res) => {
 
       schedule: {
         collectionArrival: fmtDateTime(j.planned_departure),
+        collectionArrivalRaw: rawDateTime(j.planned_departure),
         actualCollectionArrival: fmtDateTime(pickupPoint.actualArrival),
         collectionDeparture: fmtDateTime(j.loading_done_time),
         plannedDeliveryArrival: fmtDateTime(j.calculated_arrival || j.eta),

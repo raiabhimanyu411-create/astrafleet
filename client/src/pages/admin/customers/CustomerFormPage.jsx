@@ -21,7 +21,7 @@ const Field = FormField;
 
 // Names as they appear on screen, for the error summary.
 const LABELS = {
-  company_name: "Company Name", vat_number: "VAT Number", tax_details: "Tax Details",
+  company_name: "Company Name", vat_number: "VAT Number", tax_details: "Company or Tax Reference",
   contact_name: "Contact Name", phone: "Phone Number", email: "Email Address",
   address: "Full Address", billing_address: "Billing Address", postcode: "Postcode",
   saved_pickup_addresses: "Saved Pickup Addresses", saved_drop_addresses: "Saved Drop Addresses",
@@ -184,11 +184,11 @@ export function CustomerFormPage() {
                     name="vat_number" onChange={e => set("vat_number", e.target.value)}
                   />
                 </Field>
-                <Field label="VAT Number or Company Tax Details" error={errors.tax_details}>
+                <Field label="Company or Tax Reference (Optional)" hint="Company number, EORI or other reference. The VAT number goes in the box above." error={errors.tax_details}>
                   <input
                     className="af-input"
                     type="text"
-                    placeholder="E.g. GB 123 4567 89"
+                    placeholder="E.g. Company No. 01234567"
                     value={fields.tax_details}
                     name="tax_details" onChange={e => set("tax_details", e.target.value)}
                   />

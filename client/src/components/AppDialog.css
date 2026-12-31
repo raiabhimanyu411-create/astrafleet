@@ -121,7 +121,7 @@
 .ad-toast-danger { border-left-color: var(--danger); }
 .ad-toast-success { border-left-color: var(--success); }
 .ad-toast-warning { border-left-color: var(--warning); }
-.ad-toast button { flex: none; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.ad-toast button { flex: none; border: 0; background: none; color: var(--muted); font-size: var(--fs-16); line-height: 1; cursor: pointer; }
 
 @keyframes ad-fade { from { opacity: 0; } }
 @keyframes ad-rise { from { opacity: 0; transform: translateY(6px); } }

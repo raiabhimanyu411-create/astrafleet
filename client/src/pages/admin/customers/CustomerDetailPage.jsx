@@ -77,7 +77,7 @@ export function CustomerDetailPage() {
                 <DetailField label="Phone"           value={data.phone} />
                 <DetailField label="Postcode"        value={data.postcode} />
                 <DetailField label="VAT Number"      value={data.vatNumber} />
-                <DetailField label="Tax Details"     value={data.taxDetails} />
+                <DetailField label="Company or Tax Reference" value={data.taxDetails} />
                 <DetailField label="Payment Terms"   value={`Net ${data.paymentTermsDays} days`} />
                 {data.showMoney && <DetailField label="Credit Limit" value={data.creditLimitGbp != null ? `£${Number(data.creditLimitGbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "No limit"} />}
                 {data.showMoney && <DetailField label="Outstanding" value={`${data.outstanding}${data.overdue ? ` (${data.overdue} overdue)` : ""}${data.overLimit ? " · over the credit limit" : ""}`} />}

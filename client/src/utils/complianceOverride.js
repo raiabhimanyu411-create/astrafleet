@@ -26,16 +26,16 @@ export async function withComplianceOverride(send) {
 }
 
 // State for a pick-list option. A blocked asset never also reads "available": the block comes first.
-//   "Do not dispatch: MOT expired" / "booked Tue 09:00–15:00" / "available"
+//   "Not Road-Legal: MOT expired" / "booked Tue 09:00–15:00" / "available"
 export function assetStateText(asset, clash, statusText) {
   const reasons = asset?.dispatch_blockers || [];
   const booked = clash ? `booked ${describeBooking(clash)}` : "";
-  if (reasons.length) return `Do not dispatch: ${reasons.join(", ")}${booked ? ` · ${booked}` : ""}`;
+  if (reasons.length) return `Not Road-Legal: ${reasons.join(", ")}${booked ? ` · ${booked}` : ""}`;
   return booked || String(statusText || "").replace(/_/g, " ");
 }
 
-// Short label for pick-lists, e.g. " · Do not dispatch: MOT expired".
+// Short label for pick-lists, e.g. " · Not Road-Legal: MOT expired".
 export function dispatchBlockLabel(asset) {
   const reasons = asset?.dispatch_blockers || [];
-  return reasons.length ? ` · Do not dispatch: ${reasons.join(", ")}` : "";
+  return reasons.length ? ` · Not Road-Legal: ${reasons.join(", ")}` : "";
 }

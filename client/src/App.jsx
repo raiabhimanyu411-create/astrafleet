@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import "./App.css";
 import { DialogHost } from "./components/AppDialog";
 import { GlobalAdminNotifier } from "./components/GlobalAdminNotifier";
@@ -18,7 +18,6 @@ const AdminSettingsPage = page(() => import("./pages/admin/AdminSettingsPage"), 
 const AdminMaintenancePage = page(() => import("./pages/admin/AdminMaintenancePage"), "AdminMaintenancePage");
 const AdminPanel = page(() => import("./pages/admin/AdminPanel"), "AdminPanel");
 const RoleHomePage = page(() => import("./pages/admin/RoleHomePage"), "RoleHomePage");
-const PlanningBoardPage = page(() => import("./pages/admin/PlanningBoardPage"), "PlanningBoardPage");
 const AdminTrackingPage = page(() => import("./pages/admin/AdminTrackingPage"), "AdminTrackingPage");
 const AdminTripAssignPage = page(() => import("./pages/admin/AdminTripAssignPage"), "AdminTripAssignPage");
 const AdminTripDetailPage = page(() => import("./pages/admin/AdminTripDetailPage"), "AdminTripDetailPage");
@@ -31,7 +30,6 @@ const CustomersListPage = page(() => import("./pages/admin/customers/CustomersLi
 const JobDetailPage = page(() => import("./pages/admin/jobs/JobDetailPage"), "JobDetailPage");
 const JobFormPage = page(() => import("./pages/admin/jobs/JobFormPage"), "JobFormPage");
 const JobsListPage = page(() => import("./pages/admin/jobs/JobsListPage"), "JobsListPage");
-const DriverDetailPage = page(() => import("./pages/admin/drivers/DriverDetailPage"), "DriverDetailPage");
 const DriverFormPage = page(() => import("./pages/admin/drivers/DriverFormPage"), "DriverFormPage");
 const DriversListPage = page(() => import("./pages/admin/drivers/DriversListPage"), "DriversListPage");
 const VehicleDetailPage = page(() => import("./pages/admin/vehicles/VehicleDetailPage"), "VehicleDetailPage");
@@ -104,6 +102,32 @@ function AdminOrEmployeeRoute({ children }) {
   return <ProtectedRoute role={matched ? undefined : "admin"} moduleKey={matched?.[1]}>{children}</ProtectedRoute>;
 }
 
+// A driver has one place: the side panel on the Drivers page (tester review: the old profile page only repeated it).
+function DriverProfileRedirect() {
+  const { id } = useParams();
+  return <Navigate replace to={`/admin/drivers?driver=${encodeURIComponent(id)}`} />;
+}
+
+// Planning Board and Dispatch now live in Jobs → Day Plan (plan step 4). The old addresses still work:
+// they send people with Jobs access to the same place in Jobs. An employee who has only the old
+// Dispatch access (no Jobs access yet) keeps the old Dispatch pages until the access script runs.
+function hasJobsAccess() {
+  const session = getAuthSession();
+  return session?.role === "admin" || Boolean(session?.accessModules?.includes("jobs"));
+}
+
+function PlanningRedirect() {
+  const { search } = useLocation();
+  const day = new URLSearchParams(search).get("day");
+  return <Navigate replace to={`/admin/jobs?tab=day${day ? `&day=${encodeURIComponent(day)}` : ""}`} />;
+}
+
+function DispatchRoute({ to, children }) {
+  const { id } = useParams();
+  if (hasJobsAccess()) return <Navigate replace to={typeof to === "function" ? to(id) : to} />;
+  return <AdminOrEmployeeRoute>{children}</AdminOrEmployeeRoute>;
+}
+
 function App() {
   return (
     <>
@@ -124,7 +148,7 @@ function App() {
         path="/admin/planning"
         element={(
           <AdminOrEmployeeRoute>
-            <PlanningBoardPage />
+            <PlanningRedirect />
           </AdminOrEmployeeRoute>
         )}
       />
@@ -180,7 +204,7 @@ function App() {
         path="/admin/drivers/:id"
         element={(
           <AdminOrEmployeeRoute>
-            <DriverDetailPage />
+            <DriverProfileRedirect />
           </AdminOrEmployeeRoute>
         )}
       />
@@ -243,33 +267,33 @@ function App() {
       <Route
         path="/admin/trips"
         element={(
-          <AdminOrEmployeeRoute>
+          <DispatchRoute to="/admin/jobs?tab=day">
             <AdminTripsPage />
-          </AdminOrEmployeeRoute>
+          </DispatchRoute>
         )}
       />
       <Route
         path="/admin/trips/assign"
         element={(
-          <AdminOrEmployeeRoute>
+          <DispatchRoute to="/admin/jobs?tab=day">
             <AdminTripAssignPage />
-          </AdminOrEmployeeRoute>
+          </DispatchRoute>
         )}
       />
       <Route
         path="/admin/trips/:id"
         element={(
-          <AdminOrEmployeeRoute>
+          <DispatchRoute to={(id) => `/admin/jobs/${id}`}>
             <AdminTripDetailPage />
-          </AdminOrEmployeeRoute>
+          </DispatchRoute>
         )}
       />
       <Route
         path="/admin/trips/:id/edit"
         element={(
-          <AdminOrEmployeeRoute>
+          <DispatchRoute to={(id) => `/admin/jobs/${id}/edit`}>
             <AdminTripAssignPage />
-          </AdminOrEmployeeRoute>
+          </DispatchRoute>
         )}
       />
       <Route

@@ -24,7 +24,7 @@
 .rh-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px 24px; padding-top: 4px; }
 .rh-head-text { display: grid; gap: 6px; min-width: 0; }
 .rh-eyebrow { margin: 0; color: var(--muted); font-size: var(--fs-13); font-weight: 500; }
-.rh-head h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
+.rh-head h1 { margin: 0; font-size: var(--fs-28); font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
 .rh-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 0; }
 .rh-summary-note { color: var(--muted); font-size: var(--fs-13); }
 .rh-summary-note + .rh-summary-note::before { content: "·"; margin-right: 12px; color: var(--subtle); }
@@ -119,7 +119,7 @@
 .rh-hero, .rh-chart { min-width: 0; }
 .rh-grid { stroke: var(--border); stroke-dasharray: 2 4; }
 .rh-baseline { stroke: var(--border-strong); }
-.rh-axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.rh-axis { fill: var(--muted); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
 .rh-axis-x.is-current { fill: var(--text); font-weight: 600; }
 .rh-bar { fill: #A9CBEE; transition: fill 0.12s; }
 .rh-bar.is-current { fill: var(--primary); }
@@ -255,7 +255,7 @@ a.rh-row:hover, a.rh-barrow:hover { background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) { .rh-skel { animation: none; } }
 
 @media (max-width: 640px) {
-  .rh-head h1 { font-size: 24px; }
+  .rh-head h1 { font-size: var(--fs-20); }
   .rh-hero { padding: 16px; }
   .rh-hero-value { font-size: 40px; }
   .rh-att { grid-template-columns: 20px minmax(0, 1fr); }
@@ -264,3 +264,23 @@ a.rh-row:hover, a.rh-barrow:hover { background: var(--surface-2); }
   .rh-kpi { padding: 14px; }
   .rh-kpi-value { font-size: var(--fs-20); }
 }
+
+/* One frame (Dec 2026 review): title on line one at the shared height and size; the date and role
+   line goes under it; the corner (urgent alerts + bell) keeps its room on the right. */
+.rh-head { padding: 0 var(--af-corner, 64px) 0 0; align-items: flex-start; }
+.rh-head-text { gap: 4px; }
+.rh-head h1 { font-size: var(--fs-20); line-height: 26px; font-weight: 800; letter-spacing: -0.03em; }
+.rh-view select, .rh-sync { height: 36px; }
+.rh-head-actions .rh-back-overview { display: inline-flex; align-items: center; height: 36px; }
+@media (max-width: 900px) { .rh-head { padding-right: 0; } .rh-head h1 { font-size: var(--fs-20); } }
+
+/* Boxes in one row are the same height (no holes): rows stretch, lists fill their box, the
+   "see more" link sits at the bottom. */
+.rh-top { align-items: stretch; }
+.rh-top > .rh-section { grid-template-rows: auto minmax(0, 1fr); }
+.rh-top > .rh-section > .rh-attention, .rh-top > .rh-section > .rh-clear { height: 100%; box-sizing: border-box; }
+.rh-top > .rh-section > .rh-clear { align-items: flex-start; }
+.rh-panels { align-items: stretch; }
+.rh-panel { display: flex; flex-direction: column; }
+.rh-panel > .rh-panel-more { margin-top: auto; }
+.rh-panel-head { min-height: 52px; box-sizing: border-box; }

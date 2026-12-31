@@ -8,6 +8,8 @@ import { getSettingsDefaults } from "../../../api/settingsApi";
 import { FormField } from "../../../components/FormField";
 import { FormErrorSummary } from "../../../components/FormErrorSummary";
 import { useFormErrors } from "../../../utils/formErrors";
+import { DateInput } from "../../../components/DateInput";
+import { getAuthSession } from "../../../utils/authSession";
 
 const LABELS = {
   invoice_no: "Invoice Number", trip_id: "Linked Job", client_name: "Client Name",
@@ -32,11 +34,12 @@ function validateInvoice(fields, netAmount, vatRate) {
   if (fields.payment_status !== "draft") {
     const later = " A sent invoice needs it (save as Draft to fill it in later).";
     if (!text("customer_address")) errors.customer_address = "Enter the customer billing address." + later;
-    if (!text("supplier_name")) errors.supplier_name = "Enter the supplier legal name." + later;
-    if (!text("supplier_address")) errors.supplier_address = "Enter the supplier address." + later;
+    // Your company details come from Settings → Company (tester review), not typed on every invoice.
+    if (!text("supplier_name")) errors.supplier_name = "Your company's legal name is missing. Add it in Settings → Company." + later;
+    if (!text("supplier_address")) errors.supplier_address = "Your company's address is missing. Add it in Settings → Company." + later;
     if (!text("service_description")) errors.service_description = "Describe the service being invoiced." + later;
     if (!fields.supply_date && !errors.supply_date) errors.supply_date = "Enter the supply / tax point date." + later;
-    if (vatRate > 0 && !text("supplier_vat_number")) errors.supplier_vat_number = "Enter the supplier VAT number. It is required when VAT is charged.";
+    if (vatRate > 0 && !text("supplier_vat_number")) errors.supplier_vat_number = "Your company's VAT number is missing. Add it in Settings → Company. It is required when VAT is charged.";
   }
   return errors;
 }
@@ -92,6 +95,7 @@ export function InvoiceFormPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const isAdmin = getAuthSession()?.role === "admin";
 
   const [formData, setFormData] = useState({ trips: [] });
   const [fields, setFields] = useState(empty);
@@ -101,6 +105,27 @@ export function InvoiceFormPage() {
   const { errors } = formErrors;
   // The saved invoice when it has been sent: what it says is locked, except boxes that were empty.
   const [sentAs, setSentAs] = useState(null);
+  // Back from Settings (opened in a new tab): take the company details again, unless the invoice is sent.
+  useEffect(() => {
+    if (sentAs) return undefined;
+    function refreshCompany() {
+      getSettingsDefaults()
+        .then(r => {
+          const company = r.data?.company;
+          if (!company) return;
+          setFields(prev => ({
+            ...prev,
+            supplier_name: company.legalName || "",
+            supplier_address: company.address || "",
+            supplier_vat_number: company.vatNumber || "",
+            bank_details: company.bankDetails || ""
+          }));
+        })
+        .catch(() => {});
+    }
+    window.addEventListener("focus", refreshCompany);
+    return () => window.removeEventListener("focus", refreshCompany);
+  }, [sentAs]);
   const locked = key => Boolean(sentAs && String(sentAs[key] ?? "").trim());
   const [warnings, setWarnings] = useState([]);
   const [submitting, setSubmitting] = useState(false);
@@ -295,6 +320,18 @@ export function InvoiceFormPage() {
             {sentAs && <p className="billing-locked-note">This invoice has been sent, so what it says is locked. You can change the PO reference, due date, payment terms, POD and notes. For a wrong amount use Credit note on the invoice.</p>}
             <div className="af-section">
               <p className="af-section-title">Invoice Details</p>
+              {/* Your company (name, address, VAT, bank) comes from Settings → Company: one place to keep it right.
+                  A sent invoice keeps the details it was sent with. */}
+              <div className={`invoice-from${errors.supplier_name || errors.supplier_address || errors.supplier_vat_number ? " has-error" : ""}`}>
+                <div>
+                  <span className="fl-field-label">From</span>
+                  {fields.supplier_name
+                    ? <p><strong>{fields.supplier_name}</strong>{fields.supplier_vat_number && <> · VAT {fields.supplier_vat_number}</>}<br /><span className="invoice-from-muted">{[fields.supplier_address, fields.bank_details].filter(Boolean).join(" · ").replace(/\n/g, ", ")}</span></p>
+                    : <p className="invoice-from-missing">Your company details are not in Settings yet.</p>}
+                  {[errors.supplier_name, errors.supplier_address, errors.supplier_vat_number].filter(Boolean).map(message => <p key={message} className="af-field-error" role="alert">{message}</p>)}
+                </div>
+                {!sentAs && isAdmin && <a className="header-action-button" href="/admin/settings?tab=company" target="_blank" rel="noreferrer">Change in Settings</a>}
+              </div>
               <div className="af-grid-3">
                 <Field label="Invoice Number" error={errors.invoice_no}>
                   <input className="af-input" value={fields.invoice_no} readOnly={locked("invoice_no")} name="invoice_no" onChange={e => set("invoice_no", e.target.value.toUpperCase())} placeholder="E.g. INV-5001" required />
@@ -319,20 +356,11 @@ export function InvoiceFormPage() {
                 <Field label="Customer VAT Number" hint="Required where applicable" error={errors.customer_vat_number}>
                   <input className="af-input" value={fields.customer_vat_number || ""} readOnly={locked("customer_vat_number")} name="customer_vat_number" onChange={e => set("customer_vat_number", e.target.value.toUpperCase())} placeholder="GB 123 4567 89" />
                 </Field>
-                <Field label="Supplier Legal Name" error={errors.supplier_name}>
-                  <input className="af-input" value={fields.supplier_name || ""} readOnly={locked("supplier_name")} name="supplier_name" onChange={e => set("supplier_name", e.target.value)} required={fields.payment_status !== "draft"} />
-                </Field>
-                <Field label="Supplier Address" error={errors.supplier_address}>
-                  <textarea className="af-input" value={fields.supplier_address || ""} readOnly={locked("supplier_address")} name="supplier_address" onChange={e => set("supplier_address", e.target.value)} placeholder="Registered Business Address" required={fields.payment_status !== "draft"} />
-                </Field>
-                <Field label="Supplier VAT Number" error={errors.supplier_vat_number}>
-                  <input className="af-input" value={fields.supplier_vat_number || ""} readOnly={locked("supplier_vat_number")} name="supplier_vat_number" onChange={e => set("supplier_vat_number", e.target.value.toUpperCase())} placeholder="GB 123 4567 89" />
-                </Field>
                 <Field label="Service Description" error={errors.service_description}>
                   <textarea className="af-input" value={fields.service_description || ""} readOnly={locked("service_description")} name="service_description" onChange={e => set("service_description", e.target.value)} required={fields.payment_status !== "draft"} />
                 </Field>
                 <Field label="Supply / Tax Point Date" error={errors.supply_date}>
-                  <input className="af-input" type="date" value={fields.supply_date || ""} readOnly={locked("supply_date")} name="supply_date" onChange={e => set("supply_date", e.target.value)} required={fields.payment_status !== "draft"} />
+                  <DateInput className="af-input" value={fields.supply_date || ""} readOnly={locked("supply_date")} name="supply_date" onChange={e => set("supply_date", e.target.value)} required={fields.payment_status !== "draft"} />
                 </Field>
                 <Field label="Customer PO Reference" error={errors.purchase_order_ref}>
                   <input className="af-input" value={fields.purchase_order_ref || ""} name="purchase_order_ref" onChange={e => set("purchase_order_ref", e.target.value)} placeholder="Optional PO / booking reference" />
@@ -352,10 +380,10 @@ export function InvoiceFormPage() {
                   <input className="af-input" value={`£${grossAmount.toFixed(2)}`} readOnly />
                 </Field>
                 <Field label="Issued Date" error={errors.issued_at}>
-                  <input className="af-input" type="date" value={fields.issued_at} readOnly={locked("issued_at")} name="issued_at" onChange={e => set("issued_at", e.target.value)} required />
+                  <DateInput className="af-input" value={fields.issued_at} readOnly={locked("issued_at")} name="issued_at" onChange={e => set("issued_at", e.target.value)} required />
                 </Field>
                 <Field label="Due Date" error={errors.due_date}>
-                  <input className="af-input" type="date" value={fields.due_date} name="due_date" onChange={e => set("due_date", e.target.value)} required />
+                  <DateInput className="af-input" value={fields.due_date} name="due_date" onChange={e => set("due_date", e.target.value)} required />
                 </Field>
                 <Field label="Payment Status" error={errors.payment_status}>
                   <select className="af-select" value={fields.payment_status} disabled={Boolean(sentAs)} name="payment_status" onChange={e => set("payment_status", e.target.value)}>
@@ -390,9 +418,6 @@ export function InvoiceFormPage() {
               <div className="af-grid-3">
                 <Field label="Payment Terms" error={errors.payment_terms}>
                   <input className="af-input" value={fields.payment_terms || ""} name="payment_terms" onChange={e => set("payment_terms", e.target.value)} />
-                </Field>
-                <Field label="Bank / Remittance Details" error={errors.bank_details}>
-                  <textarea className="af-input" value={fields.bank_details || ""} readOnly={locked("bank_details")} name="bank_details" onChange={e => set("bank_details", e.target.value)} placeholder="Account name, sort code and account number" />
                 </Field>
               </div>
               <Field label="Notes" error={errors.notes}>

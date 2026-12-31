@@ -1,4 +1,5 @@
 import { asLabel } from "../../utils/titleCase";
+import { TitleActions } from "../../components/PanelLayout";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addEmployee, deleteEmployee, getEmployees, resetEmployeePassword, updateEmployeeAccess, updateEmployeeDetails } from "../../api/adminApi";
 import { subscribeActivity } from "../../api/realtime";
@@ -542,8 +543,10 @@ export function AdminEmployeesPage() {
             </button>
           ))}
         </div>
-        <button className="emp-btn" type="button" onClick={() => { setLoading(true); load(); }} disabled={loading}>Refresh</button>
-        <button className="emp-btn primary" type="button" onClick={() => setAdding(true)} disabled={!data}>Add Employee</button>
+        <TitleActions>
+          <button className="emp-btn" type="button" onClick={() => { setLoading(true); load(); }} disabled={loading}>Refresh</button>
+          <button className="emp-btn primary" type="button" onClick={() => setAdding(true)} disabled={!data}>Add Employee</button>
+        </TitleActions>
       </div>
 
       <StateNotice loading={loading && !data} error={error} />

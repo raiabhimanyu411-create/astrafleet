@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PopupClose } from "../../../components/PopupClose";
 import { createPortal } from "react-dom";
 import { addJobGoods } from "../../../api/jobApi";
 import { toast } from "../../../components/AppDialog";
@@ -60,7 +61,7 @@ export function AddGoodsModal({ job, onClose, onSaved }) {
   return createPortal(
     <div className="relay-modal-overlay" onClick={onClose}>
       <form className="relay-modal job-add-goods" role="dialog" aria-modal="true" aria-label={`Add order to ${job.code}`} onClick={event => event.stopPropagation()} onSubmit={save} noValidate>
-        <div className="relay-modal-header"><strong>Add Order to {job.code}</strong><span>{running ? "The driver gets the new stops on their phone. Drops already done do not change." : "New goods on this job, for the same or another client."}</span></div>
+        <div className="relay-modal-header"><strong>Add Order to {job.code}</strong><span>{running ? "The driver gets the new stops on their phone. Drops already done do not change." : "New goods on this job, for the same or another client."}</span><PopupClose onClick={onClose} /></div>
         <div className="relay-modal-body">
           <FormField label="Goods" required><input className="af-input" autoFocus maxLength={255} placeholder="E.g. 8 pallets of paper, 4 t" value={form.description} onChange={event => set("description", event.target.value)} /></FormField>
           <div className="af-grid-2">

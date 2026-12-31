@@ -2,19 +2,6 @@
    MAINTENANCE PORTAL
 ════════════════════════════════════════════════════════════ */
 
-.maintenance-page-shell .panel-header {
-  position: relative;
-}
-
-.maintenance-page-shell .panel-header::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  width: min(42%, 460px);
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(14, 165, 233, 0.5));
-}
 
 .maintenance-page-shell .content-card {
   border-color: rgba(203, 213, 225, 0.82);
@@ -47,7 +34,7 @@
   display: block;
   margin-top: 3px;
   color: var(--text);
-  font-size: 1rem;
+  font-size: var(--fs-16);
 }
 
 .maintenance-command-actions {
@@ -93,7 +80,7 @@
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   cursor: pointer;
 }
@@ -147,14 +134,14 @@
 }
 
 .maintenance-command-bar .maintenance-summary-card span {
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1;
   white-space: nowrap;
 }
 
 .maintenance-command-bar .maintenance-summary-card strong {
   margin-top: 0;
-  font-size: 1.05rem;
+  font-size: var(--fs-16);
   line-height: 1;
 }
 
@@ -220,29 +207,29 @@
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-muted, #FAFAFA);
+  background: var(--surface-muted, var(--surface-2));
   cursor: pointer;
 }
 
 .maintenance-stat-panel-item:hover {
-  background: #eff6ff;
+  background: var(--primary-soft);
   border-color: var(--primary);
 }
 
 .maintenance-stat-panel-item strong {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--text);
 }
 
 .maintenance-stat-panel-item span {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
   font-weight: 700;
 }
 
 .maintenance-stat-panel-item p {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 
@@ -263,7 +250,7 @@
 .maintenance-summary-card span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -272,7 +259,7 @@
   display: block;
   margin-top: 5px;
   color: var(--text);
-  font-size: 1.28rem;
+  font-size: var(--fs-20);
   font-weight: 800;
   line-height: 1;
 }
@@ -280,7 +267,7 @@
 .maintenance-summary-card p {
   margin: 5px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.3;
 }
 
@@ -322,7 +309,7 @@
 .maintenance-automation-item span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -331,13 +318,13 @@
   display: block;
   margin-top: 7px;
   color: var(--text);
-  font-size: 0.92rem;
+  font-size: var(--fs-14);
 }
 
 .maintenance-automation-item p {
   margin: 6px 0 10px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.4;
 }
 
@@ -386,12 +373,12 @@
 
 .maintenance-more-tools > summary strong {
   display: block;
-  font-size: 0.92rem;
+  font-size: var(--fs-14);
 }
 
 .maintenance-more-tools > summary span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-more-tools > .content-grid {
@@ -474,7 +461,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   cursor: pointer;
 }
@@ -546,7 +533,7 @@
   min-height: 48px;
   padding: 8px 6px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   text-align: left;
   text-transform: uppercase;
@@ -561,7 +548,7 @@
 .maintenance-year-week-head strong {
   margin-top: 2px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-year-row {
@@ -601,12 +588,12 @@
 
 .maintenance-year-vehicle strong {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-year-vehicle span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 
@@ -628,7 +615,7 @@
   border-radius: 5px;
   background: var(--surface);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   line-height: 1.15;
   white-space: nowrap;
@@ -653,13 +640,13 @@
 .maintenance-year-detail h3 {
   margin: 4px 0;
   color: var(--text);
-  font-size: 1.1rem;
+  font-size: var(--fs-16);
 }
 
 .maintenance-year-detail > p {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-year-detail-list {
@@ -687,13 +674,13 @@
 .maintenance-year-detail-item strong {
   display: block;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-year-detail-item p {
   margin: 2px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-overdue-strip {
@@ -725,21 +712,21 @@
 .maintenance-table-row span,
 .maintenance-detail-grid span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 
 .maintenance-calendar-item strong {
   min-width: 0;
   color: var(--text);
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
 }
 
 .maintenance-calendar-item p {
   grid-column: 2;
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-calendar-grid {
@@ -772,7 +759,7 @@
   display: block;
   margin-bottom: 8px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-calendar-events {
@@ -783,7 +770,7 @@
 
 .maintenance-calendar-events em {
   color: var(--subtle);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-style: normal;
 }
 
@@ -805,7 +792,7 @@
 .maintenance-calendar-chip span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -813,7 +800,7 @@
 .maintenance-calendar-chip p {
   margin: 2px 0 0;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   line-height: 1.25;
 }
@@ -852,7 +839,7 @@
 .maintenance-inventory-item strong {
   display: block;
   color: var(--text);
-  font-size: 0.88rem;
+  font-size: var(--fs-14);
 }
 
 .maintenance-profile-head p,
@@ -860,7 +847,7 @@
 .maintenance-analytics-grid p {
   margin: 3px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-profile-items {
@@ -888,7 +875,7 @@
 .maintenance-profile-item span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
 }
 
@@ -896,13 +883,13 @@
   display: block;
   margin-top: 5px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-profile-item p {
   margin: 4px 0 8px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-profile-item .maintenance-profile-date {
@@ -1032,7 +1019,7 @@
   width: fit-content;
   padding: 2px 7px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   letter-spacing: 0.03em;
 }
@@ -1059,7 +1046,7 @@
 
 .vehicle-detail-item-document small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 
@@ -1088,7 +1075,7 @@
 
 .maintenance-inventory-item > span {
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   font-weight: 800;
   text-align: right;
 }
@@ -1103,24 +1090,24 @@
 }
 .inventory-summary-bar { flex-wrap: wrap; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border: 1px solid #d9e4e8; border-radius: 12px; background: #f8fbfc; }
 .inventory-summary-bar > div { display: flex; gap: 18px; flex-wrap: wrap; }
-.inventory-summary-bar span { color: #56717e; font-size: .7rem; font-weight: 800; }
-.inventory-summary-bar span b { margin-right: 4px; color: var(--success-text); font-size: .88rem; }
+.inventory-summary-bar span { color: #56717e; font-size: var(--fs-12); font-weight: 800; }
+.inventory-summary-bar span b { margin-right: 4px; color: var(--success-text); font-size: var(--fs-14); }
 .inventory-summary-bar span.warning b { color: var(--warning-text); }
 .inventory-summary-bar span.danger b { color: var(--danger); }
-.inventory-add-button { flex: none; min-height: 38px; padding: 0 15px; border: 0; border-radius: 9px; background: var(--primary); color: #fff; font: inherit; font-size: .76rem; font-weight: 900; cursor: pointer; box-shadow: 0 5px 12px var(--primary-ring); }
+.inventory-add-button { flex: none; min-height: 38px; padding: 0 15px; border: 0; border-radius: 9px; background: var(--primary); color: #fff; font: inherit; font-size: var(--fs-12); font-weight: 900; cursor: pointer; box-shadow: 0 5px 12px var(--primary-ring); }
 .inventory-add-button:hover { background: var(--primary-hover); }
 
 .inventory-editor { padding: 15px; border: 1px solid #9fd6d1; border-radius: 13px; background: linear-gradient(145deg, #f7fffe, #f4f9fa); box-shadow: 0 10px 25px rgba(15,118,110,.08); }
 .inventory-editor-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 13px; }
-.inventory-editor-head strong { color: #173947; font-size: .9rem; }
-.inventory-editor-head button { width: 28px; height: 28px; border: 0; border-radius: 7px; background: #e7f1f2; color: #53707b; font-size: 1.15rem; cursor: pointer; }
+.inventory-editor-head strong { color: #173947; font-size: var(--fs-14); }
+.inventory-editor-head button { width: 28px; height: 28px; border: 0; border-radius: 7px; background: #e7f1f2; color: #53707b; font-size: var(--fs-20); cursor: pointer; }
 .inventory-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
 .inventory-form-grid label { display: grid; gap: 5px; }
 .inventory-form-grid label span { color: #607986; font-size: .64rem; font-weight: 900; letter-spacing: .03em; }
-.inventory-form-grid input { width: 100%; min-width: 0; height: 39px; padding: 0 10px; border: 1px solid #cadcdf; border-radius: 8px; outline: none; background: #fff; color: #102c3c; font: inherit; font-size: .78rem; box-sizing: border-box; }
+.inventory-form-grid input { width: 100%; min-width: 0; height: 39px; padding: 0 10px; border: 1px solid #cadcdf; border-radius: 8px; outline: none; background: #fff; color: #102c3c; font: inherit; font-size: var(--fs-12); box-sizing: border-box; }
 .inventory-form-grid input:focus { border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13,148,136,.1); }
 .inventory-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 13px; }
-.inventory-form-actions button { min-height: 36px; padding: 0 14px; border: 1px solid #cadcdf; border-radius: 8px; background: #fff; color: #526d79; font: inherit; font-size: .72rem; font-weight: 900; cursor: pointer; }
+.inventory-form-actions button { min-height: 36px; padding: 0 14px; border: 1px solid #cadcdf; border-radius: 8px; background: #fff; color: #526d79; font: inherit; font-size: var(--fs-12); font-weight: 900; cursor: pointer; }
 .inventory-form-actions button[type="submit"] { border-color: #0f766e; background: #0f766e; color: #fff; }
 .inventory-form-actions button:disabled { cursor: wait; opacity: .65; }
 
@@ -1129,14 +1116,14 @@
 .inventory-row.warning { border-left-color: var(--warning); background: linear-gradient(90deg, var(--warning-soft) 0, #fff 14%); }
 .inventory-row.danger { border-left-color: var(--danger); background: linear-gradient(90deg, var(--danger-soft) 0, #fff 14%); }
 .inventory-item-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.inventory-item-icon { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 9px; background: #e7f5f3; color: #0f766e; font-size: .75rem; font-weight: 900; }
-.inventory-row.warning .inventory-item-icon { background: #fef3c7; color: #b45309; }
+.inventory-item-icon { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 9px; background: #e7f5f3; color: #0f766e; font-size: var(--fs-12); font-weight: 900; }
+.inventory-row.warning .inventory-item-icon { background: #fef3c7; color: var(--warning); }
 .inventory-row.danger .inventory-item-icon { background: var(--danger-soft); color: var(--danger); }
-.inventory-item-main strong { display: block; overflow: hidden; color: #142d3a; font-size: .82rem; text-overflow: ellipsis; white-space: nowrap; }
+.inventory-item-main strong { display: block; overflow: hidden; color: #142d3a; font-size: var(--fs-13); text-overflow: ellipsis; white-space: nowrap; }
 .inventory-item-main p { margin: 3px 0 0; overflow: hidden; color: #718895; font-size: .65rem; text-overflow: ellipsis; white-space: nowrap; }
 .inventory-level { display: grid; justify-items: end; }
 .inventory-level small { color: #8499a3; font-size: .5rem; font-weight: 900; letter-spacing: .08em; }
-.inventory-level strong { color: #153441; font-size: 1.12rem; line-height: 1; }
+.inventory-level strong { color: #153441; font-size: var(--fs-16); line-height: 1; }
 .inventory-level span { color: #81949d; font-size: .55rem; font-weight: 700; }
 .inventory-row-actions { display: flex; align-items: center; gap: 4px; }
 .inventory-row-actions button { height: 30px; min-width: 30px; padding: 0 8px; border: 1px solid #d4e0e4; border-radius: 7px; background: #f8fbfc; color: #496673; font: inherit; font-size: .68rem; font-weight: 900; cursor: pointer; }
@@ -1144,16 +1131,16 @@
 .inventory-row-actions button.delete:hover { border-color: var(--danger-ring); background: var(--danger-soft); color: var(--danger); }
 .inventory-row-actions button:disabled { cursor: not-allowed; opacity: .45; }
 .inventory-empty { display: grid; justify-items: center; padding: 34px 20px; border: 1px dashed #bfd1d6; border-radius: 12px; background: #fafcfd; text-align: center; }
-.inventory-empty > span { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 9px; border-radius: 11px; background: #e8f2f3; color: #66818d; font-size: 1.2rem; }
-.inventory-empty strong { color: #183744; font-size: .86rem; }
-.inventory-empty p { margin: 4px 0 13px; color: #78909b; font-size: .7rem; }
-.inventory-empty button { min-height: 34px; padding: 0 13px; border: 0; border-radius: 8px; background: #0f766e; color: #fff; font: inherit; font-size: .7rem; font-weight: 900; cursor: pointer; }
+.inventory-empty > span { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 9px; border-radius: 11px; background: #e8f2f3; color: #66818d; font-size: var(--fs-20); }
+.inventory-empty strong { color: #183744; font-size: var(--fs-14); }
+.inventory-empty p { margin: 4px 0 13px; color: #78909b; font-size: var(--fs-12); }
+.inventory-empty button { min-height: 34px; padding: 0 13px; border: 0; border-radius: 8px; background: #0f766e; color: #fff; font: inherit; font-size: var(--fs-12); font-weight: 900; cursor: pointer; }
 
 .digital-tyre-monitor {
   overflow: hidden;
   border: 1px solid #bfe3e7;
   border-radius: 18px;
-  background: linear-gradient(145deg, #f8ffff 0%, #eefafa 52%, #f8fbff 100%);
+  background: linear-gradient(145deg, #f8ffff 0%, #eefafa 52%, var(--primary-soft) 100%);
   box-shadow: inset 0 1px 0 #fff, 0 12px 32px rgba(8, 126, 164, 0.09);
 }
 
@@ -1168,15 +1155,15 @@
 }
 
 .digital-tyre-toolbar > div { display: grid; gap: 2px; }
-.digital-tyre-toolbar > div > strong { color: #102c3c; font-size: 1.12rem; }
-.digital-tyre-toolbar > div > small { color: #648091; font-size: 12px; font-weight: 700; }
+.digital-tyre-toolbar > div > strong { color: #102c3c; font-size: var(--fs-16); }
+.digital-tyre-toolbar > div > small { color: #648091; font-size: var(--fs-12); font-weight: 700; }
 
 .digital-live {
   display: flex;
   align-items: center;
   gap: 7px;
   color: #07836f;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 900;
   letter-spacing: 0.12em;
 }
@@ -1191,7 +1178,7 @@
 }
 
 .digital-tyre-toolbar label { display: grid; gap: 4px; min-width: 150px; }
-.digital-tyre-toolbar label span { color: #648091; font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; }
+.digital-tyre-toolbar label span { color: #648091; font-size: var(--fs-12); font-weight: 900; text-transform: uppercase; letter-spacing: .08em; }
 .digital-tyre-toolbar select {
   height: 38px;
   padding: 0 34px 0 11px;
@@ -1201,7 +1188,7 @@
   background: #fff;
   color: #102c3c;
   font: inherit;
-  font-size: .82rem;
+  font-size: var(--fs-13);
   font-weight: 800;
 }
 
@@ -1287,7 +1274,7 @@
   letter-spacing: .08em;
 }
 .digital-axle-heading div { display: grid; }
-.digital-axle-heading strong { color: #17394a; font-size: .78rem; }
+.digital-axle-heading strong { color: #17394a; font-size: var(--fs-12); }
 .digital-axle-heading small { color: #72909f; font-size: .65rem; font-weight: 700; }
 .digital-tyre-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 
@@ -1310,7 +1297,7 @@
 .digital-wheel { display: grid; place-items: center; width: 27px; height: 39px; border: 4px solid #203641; border-radius: 9px; background: #0d2029; box-shadow: inset 0 0 0 2px #45616d, 0 0 0 2px color-mix(in srgb, var(--tyre-state) 25%, transparent); animation: wheel-breathe 2.4s ease-in-out infinite; }
 .digital-wheel span { width: 7px; height: 17px; border-radius: 3px; background: var(--tyre-state); box-shadow: 0 0 8px var(--tyre-state); }
 .digital-tyre-card small { display: block; color: #7b929e; font-size: .55rem; font-weight: 900; letter-spacing: .1em; }
-.digital-tyre-card strong { display: block; color: #102c3c; font-size: 1.08rem; line-height: 1.1; }
+.digital-tyre-card strong { display: block; color: #102c3c; font-size: var(--fs-16); line-height: 1.1; }
 .digital-tyre-card strong em { color: #6f8996; font-size: .56rem; font-style: normal; }
 .digital-tyre-card p { margin: 3px 0 0; color: #72909f; font-size: .62rem; font-weight: 700; }
 .digital-state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tyre-state); box-shadow: 0 0 7px color-mix(in srgb, var(--tyre-state) 75%, transparent); }
@@ -1397,7 +1384,7 @@
 .maintenance-job-card span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -1406,13 +1393,13 @@
   display: block;
   margin-top: 5px;
   color: var(--text);
-  font-size: 0.95rem;
+  font-size: var(--fs-16);
 }
 
 .maintenance-job-card p {
   margin: 4px 0 10px;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
 }
 
 .maintenance-job-card div,
@@ -1452,13 +1439,13 @@
 .maintenance-inspection-row strong {
   display: block;
   color: var(--text);
-  font-size: 0.88rem;
+  font-size: var(--fs-14);
 }
 
 .maintenance-inspection-row span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -1466,7 +1453,7 @@
 .maintenance-inspection-row p {
   margin: 3px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-table-head,
@@ -1486,7 +1473,7 @@
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -1519,14 +1506,14 @@
 .maintenance-table-row strong {
   display: block;
   color: var(--text);
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
   overflow-wrap: anywhere;
 }
 
 .maintenance-table-row p {
   margin: 3px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -1554,7 +1541,7 @@
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   text-decoration: none;
 }
@@ -1567,7 +1554,7 @@
 .maintenance-document-empty {
   display: inline-block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
 }
 
@@ -1602,30 +1589,30 @@
 
 .maintenance-cost-item strong {
   display: block;
-  font-size: 0.88rem;
+  font-size: var(--fs-14);
 }
 
 .maintenance-cost-item p {
   margin: 3px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-cost-item span {
   color: var(--text);
-  font-size: 0.92rem;
+  font-size: var(--fs-14);
   font-weight: 800;
   white-space: nowrap;
 }
 
 .maintenance-compliance-item strong {
   min-width: 0;
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
 }
 
 .maintenance-compliance-item span {
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   font-weight: 800;
   text-align: right;
 }
@@ -1634,7 +1621,7 @@
   grid-column: 2 / 4;
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-modal-backdrop {
@@ -1710,7 +1697,7 @@
 .maintenance-bulk-row strong {
   display: block;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-bulk-row p,
@@ -1718,7 +1705,7 @@
   display: block;
   margin: 3px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-bulk-row > div:last-child {
@@ -1736,7 +1723,7 @@
 .maintenance-rule-note span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
 }
 
@@ -1744,7 +1731,7 @@
   display: block;
   margin-top: 3px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-form-grid.single {
@@ -1796,7 +1783,7 @@
 .maintenance-detail-grid strong {
   display: block;
   margin-top: 4px;
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
 }
 
 .maintenance-drawer-section {
@@ -1808,7 +1795,7 @@
 .maintenance-drawer-section p {
   margin: 8px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.5;
 }
 
@@ -1820,7 +1807,7 @@
 }
 
 .maintenance-job-note {
-  background: var(--surface, #FAFAFA);
+  background: var(--surface, var(--surface-2));
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px 12px;
@@ -1835,19 +1822,19 @@
 }
 
 .maintenance-job-note-header strong {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--text);
 }
 
 .maintenance-job-note-header span {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
   white-space: nowrap;
 }
 
 .maintenance-job-note p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--text);
   line-height: 1.5;
 }
@@ -1869,13 +1856,13 @@
 }
 
 .maintenance-timeline-item strong {
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .maintenance-timeline-item p {
   grid-column: 2;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 @media (max-width: 1080px) {
@@ -2116,7 +2103,7 @@
 }
 
 .schedule-search-count {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
   font-weight: 600;
   white-space: nowrap;
@@ -2132,7 +2119,7 @@
   border-radius: 11px;
   background:
     radial-gradient(circle at 100% 0, rgba(14, 165, 233, .09), transparent 34%),
-    linear-gradient(135deg, #eff6ff, #f2fbfa);
+    linear-gradient(135deg, var(--primary-soft), #f2fbfa);
   margin-bottom: 12px;
 }
 
@@ -2144,13 +2131,13 @@
 
 .schedule-week-summary strong {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 900;
 }
 
 .schedule-week-summary span {
   color: var(--primary-hover);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
 }
 
@@ -2203,7 +2190,7 @@
   border-radius: 4px;
   background: var(--primary-hover);
   color: #fff !important;
-  font-size: 12px !important;
+  font-size: var(--fs-12) !important;
   font-weight: 900 !important;
 }
 
@@ -2211,7 +2198,7 @@
   grid-column: 1 / -1;
   overflow: hidden;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2221,7 +2208,7 @@
 .schedule-week-more {
   align-self: center;
   color: var(--muted) !important;
-  font-size: 12px !important;
+  font-size: var(--fs-12) !important;
   font-weight: 800 !important;
 }
 
@@ -2266,7 +2253,7 @@
   border-spacing: 0;
   table-layout: fixed;
   min-width: 100%;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-family: inherit;
 }
 
@@ -2278,7 +2265,7 @@
 
 .excel-schedule-table th,
 .excel-schedule-table td {
-  border: 1px solid #111827;
+  border: 1px solid var(--text);
   box-sizing: border-box;
   padding: 0;
   white-space: nowrap;
@@ -2318,12 +2305,12 @@
 .excel-month-head {
   top: 0;
   background: #bfdbfe;
-  color: #0F141A;
+  color: var(--text);
   padding: 6px 4px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 900;
   letter-spacing: 0.04em;
-  border-color: #111827;
+  border-color: var(--text);
 }
 
 .excel-date-head {
@@ -2331,22 +2318,22 @@
   background: #dbeafe;
   color: #1e3a8a;
   padding: 3px 2px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 1000;
   min-width: 60px;
   letter-spacing: 0.02em;
-  border-color: #111827;
+  border-color: var(--text);
 }
 
 .excel-week-head {
   top: calc(var(--excel-month-row-h) + var(--excel-date-row-h));
-  background: #eff6ff;
+  background: var(--primary-soft);
   color: var(--primary-hover);
   padding: 4px 2px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 1000;
   min-width: 60px;
-  border-color: #111827;
+  border-color: var(--text);
 }
 
 .excel-date-head.selected-week,
@@ -2362,14 +2349,14 @@
   left: 0;
   z-index: 8 !important;
   background: #bfdbfe;
-  color: #0F141A;
+  color: var(--text);
   padding: 6px 8px;
   text-align: left;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 900;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  border-color: #111827;
+  border-color: var(--text);
   overflow: hidden;
   text-overflow: clip;
 }
@@ -2419,7 +2406,7 @@
   padding: 5px 10px;
   color: #fff;
   font-weight: 900;
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.2;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -2441,15 +2428,15 @@
 }
 
 .excel-vehicle-row:nth-child(even) {
-  background: #FAFAFA;
+  background: var(--surface-2);
 }
 
 .excel-vehicle-row:hover {
-  background: #eff6ff;
+  background: var(--primary-soft);
 }
 
 .excel-trailer-start > td {
-  border-top: 3px solid #5F6B7A;
+  border-top: 3px solid var(--muted);
 }
 
 /* Sticky left cells in vehicle rows */
@@ -2463,7 +2450,7 @@
   height: 46px;
   padding: 0 8px;
   vertical-align: middle;
-  border-color: #E9EBED;
+  border-color: var(--border);
   cursor: pointer;
   line-height: 1.2;
   overflow: hidden;
@@ -2483,7 +2470,7 @@
   min-width: var(--excel-fleet-code-col);
   text-align: center;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
 }
 
@@ -2493,7 +2480,7 @@
   min-width: var(--excel-freq-col);
   text-align: center;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 850;
 }
 
@@ -2503,21 +2490,21 @@
   min-width: var(--excel-make-col);
   text-align: center;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 750;
 }
 
 .excel-reg-cell strong {
   display: block;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 900;
 }
 
 .excel-reg-cell span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   margin-top: 1px;
 }
 
@@ -2533,17 +2520,17 @@
   text-align: center;
   width: var(--excel-week-col);
   min-width: var(--excel-week-col);
-  border-color: #E9EBED;
+  border-color: var(--border);
   cursor: pointer;
   overflow: hidden;
 }
 
 .excel-event-cell:hover {
-  background: #eff6ff;
+  background: var(--primary-soft);
 }
 
 .excel-event-cell.selected-week {
-  background: #fffbeb;
+  background: var(--warning-soft);
 }
 
 .excel-event-chip {
@@ -2553,7 +2540,7 @@
   padding: 2px 2px;
   border: none;
   border-radius: 3px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   cursor: pointer;
   line-height: 1.3;
@@ -2573,7 +2560,7 @@
   display: inline-block;
   padding: 3px 8px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   letter-spacing: 0.04em;
 }
@@ -2625,7 +2612,7 @@
 .excel-legend-chip.forecast {
   color: #fff;
   background: #424650;
-  border: 1px dashed #C6C6CD;
+  border: 1px dashed var(--border-strong);
 }
 /* ── Completed event popover box ── */
 .completed-chip-popover {
@@ -2646,7 +2633,7 @@
   align-items: center;
   gap: 7px;
   margin-bottom: 8px;
-  border-bottom: 1px solid #E9EBED;
+  border-bottom: 1px solid var(--border);
   padding-bottom: 7px;
 }
 .ccp-badge {
@@ -2654,13 +2641,13 @@
   padding: 2px 7px;
   border-radius: 4px;
   color: #fff;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 900;
   letter-spacing: 0.04em;
   flex-shrink: 0;
 }
 .ccp-title {
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   color: #1e293b;
   line-height: 1.2;
@@ -2672,21 +2659,21 @@
   margin-bottom: 4px;
 }
 .ccp-label {
-  font-size: 12px;
-  color: #5F6B7A;
+  font-size: var(--fs-12);
+  color: var(--muted);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 .ccp-value {
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   color: var(--success);
 }
 .ccp-group-item {
   margin-bottom: 6px;
   padding-bottom: 6px;
-  border-bottom: 1px solid #F4F4F4;
+  border-bottom: 1px solid var(--surface-3);
 }
 .ccp-group-item:last-child {
   margin-bottom: 0;
@@ -2703,12 +2690,12 @@
 }
 .ccp-notes {
   margin-top: 7px;
-  border-top: 1px solid #F4F4F4;
+  border-top: 1px solid var(--surface-3);
   padding-top: 6px;
 }
 .ccp-notes-text {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: #374151;
   line-height: 1.45;
   white-space: pre-wrap;
@@ -2729,7 +2716,7 @@
 
 .excel-chip-doc {
   margin-left: 3px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 /* ── Event Done Modal ── */
@@ -2741,17 +2728,17 @@
   align-items: center;
   gap: 12px;
   padding: 10px 24px 4px;
-  background: var(--surface-alt, #FAFAFA);
+  background: var(--surface-alt, var(--surface-2));
   border-radius: var(--radius-sm, 6px);
   margin: 0 24px 8px;
-  font-size: 0.85rem;
+  font-size: var(--fs-14);
 }
 .event-done-next-due span {
   color: var(--text-muted);
 }
 .event-done-next-due strong {
   color: var(--text);
-  font-size: 0.95rem;
+  font-size: var(--fs-16);
 }
 
 /* ── Breakdown Modal ── */
@@ -2764,7 +2751,7 @@
   display: inline-block;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2789,7 +2776,7 @@
 }
 
 .maintenance-documents-vault { grid-column: 1 / -1; }
-.maintenance-documents-help { color: #5F6B7A; font-size: 13px; margin: 12px 0; }
+.maintenance-documents-help { color: var(--muted); font-size: var(--fs-13); margin: 12px 0; }
 
 .maintenance-document-card {
   display: flex;
@@ -2812,22 +2799,22 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #F4F4F4;
+  background: var(--surface-3);
   cursor: pointer;
 }
 .maintenance-document-thumbnail:hover { border-color: var(--primary); }
 .maintenance-document-thumbnail:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
 .maintenance-document-thumbnail img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
-.maintenance-thumbnail-status { color: #5F6B7A; font-size: 12px; text-align: center; }
-.maintenance-thumbnail-caption { position: absolute; bottom: 0; left: 0; right: 0; padding: 6px; background: #E9EBED; color: #414D5C; font-size: 12px; font-weight: 700; }
+.maintenance-thumbnail-status { color: var(--muted); font-size: var(--fs-12); text-align: center; }
+.maintenance-thumbnail-caption { position: absolute; bottom: 0; left: 0; right: 0; padding: 6px; background: var(--border); color: var(--text-soft); font-size: var(--fs-12); font-weight: 700; }
 .maintenance-document-details { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
-.maintenance-document-details > strong { font-size: 14px; }
-.maintenance-document-details > span { font-size: 13px; font-weight: 700; }
-.maintenance-document-details > p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
+.maintenance-document-details > strong { font-size: var(--fs-14); }
+.maintenance-document-details > span { font-size: var(--fs-13); font-weight: 700; }
+.maintenance-document-details > p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--fs-13); }
 .maintenance-document-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
-.maintenance-document-facts span { display: grid; gap: 2px; min-width: 150px; padding: 8px 10px; border-radius: 7px; background: #FAFAFA; color: var(--text); font-size: 13px; }
-.maintenance-document-facts b { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
-.maintenance-paperwork-guidance { grid-column: 1 / -1; margin: 0; padding: 10px 12px; border-radius: 8px; background: #eff6ff; color: #1e40af; font-size: 13px; }
+.maintenance-document-facts span { display: grid; gap: 2px; min-width: 150px; padding: 8px 10px; border-radius: 7px; background: var(--surface-2); color: var(--text); font-size: var(--fs-13); }
+.maintenance-document-facts b { color: var(--muted); font-size: var(--fs-12); font-weight: 700; text-transform: uppercase; }
+.maintenance-paperwork-guidance { grid-column: 1 / -1; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--primary-soft); color: #1e40af; font-size: var(--fs-13); }
 .maintenance-document-details > .finance-row-actions { grid-column: 1 / -1; flex-wrap: wrap; }
 @media (max-width: 600px) {
   .maintenance-document-card { align-items: flex-start; gap: 12px; padding: 12px; }
@@ -2844,17 +2831,17 @@
 ═══════════════════════════════════════════════════════════════════════════ */
 
 .maintenance-page-shell {
-  --mx-border: #E0E0E0;
-  --mx-border-strong: #D1D1D1;
+  --mx-border: var(--border);
+  --mx-border-strong: var(--border-strong);
   --mx-surface: #FFFFFF;
-  --mx-surface-2: #FAFAFA;
-  --mx-surface-3: #F5F5F5;
-  --mx-text: #242424;
-  --mx-text-2: #424242;
-  --mx-text-3: #616161;
-  --mx-brand: #0F6CBD;
-  --mx-brand-hover: #115EA3;
-  --mx-brand-tint: #EAF3FC;
+  --mx-surface-2: var(--surface-2);
+  --mx-surface-3: var(--surface-3);
+  --mx-text: var(--text);
+  --mx-text-2: var(--text-soft);
+  --mx-text-3: var(--muted);
+  --mx-brand: var(--primary);
+  --mx-brand-hover: var(--primary-hover);
+  --mx-brand-tint: var(--primary-soft);
   --mx-shadow-2: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 2px rgba(0, 0, 0, 0.1);
   --mx-shadow-28: 0 14px 28px rgba(0, 0, 0, 0.18), 0 0 8px rgba(0, 0, 0, 0.12);
 }
@@ -2880,14 +2867,14 @@
 
 .maintenance-page-shell .maintenance-command-bar .maintenance-summary-card span {
   color: var(--mx-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
 }
 
 .maintenance-page-shell .maintenance-command-bar .maintenance-summary-card strong {
-  font-size: 1.15rem;
+  font-size: var(--fs-20);
   font-weight: 700;
 }
 
@@ -2899,7 +2886,7 @@
   min-width: 0;
   padding: 0 12px;
   border-radius: 4px;
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
   font-weight: 600;
   box-shadow: none;
   transform: none;
@@ -2927,10 +2914,10 @@
 
 .maintenance-page-shell .maintenance-command-actions .header-action-button.danger {
   border-color: var(--mx-border-strong);
-  color: #C62828;
+  color: var(--danger);
 }
 
-.maintenance-page-shell .maintenance-command-actions .header-action-button.danger:hover { background: #FDECEC; }
+.maintenance-page-shell .maintenance-command-actions .header-action-button.danger:hover { background: var(--danger-soft); }
 
 /* Tabs: Fluent tab list with an underline indicator */
 .maintenance-page-shell .maintenance-view-tabs {
@@ -2954,7 +2941,7 @@
   border-radius: 4px 4px 0 0;
   background: transparent;
   color: var(--mx-text-3);
-  font-size: 0.9rem;
+  font-size: var(--fs-14);
   font-weight: 500;
   box-shadow: none;
   transform: none;
@@ -2990,15 +2977,15 @@
 
 /* ── Schedule toolbar (also used in full screen, outside the page shell) ── */
 .excel-schedule-view {
-  --mx-border: #E0E0E0;
-  --mx-border-strong: #D1D1D1;
-  --mx-surface-2: #FAFAFA;
-  --mx-surface-3: #F5F5F5;
-  --mx-text: #242424;
-  --mx-text-2: #424242;
-  --mx-text-3: #616161;
-  --mx-brand: #0F6CBD;
-  --mx-brand-tint: #EAF3FC;
+  --mx-border: var(--border);
+  --mx-border-strong: var(--border-strong);
+  --mx-surface-2: var(--surface-2);
+  --mx-surface-3: var(--surface-3);
+  --mx-text: var(--text);
+  --mx-text-2: var(--text-soft);
+  --mx-text-3: var(--muted);
+  --mx-brand: var(--primary);
+  --mx-brand-tint: var(--primary-soft);
 }
 
 .excel-schedule-view .schedule-search-bar {
@@ -3016,10 +3003,10 @@
 .excel-schedule-view .schedule-search-bar .header-action-button {
   height: 32px;
   border: 1px solid var(--mx-border-strong);
-  border-bottom-color: #616161;
+  border-bottom-color: var(--muted);
   border-radius: 4px;
   background: #fff;
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
   font-weight: 400;
   box-shadow: none;
 }
@@ -3053,7 +3040,7 @@
   border: 0;
   background: none !important;
   color: var(--mx-text-2) !important;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -3068,13 +3055,13 @@
 .excel-legend-sample {
   width: 18px;
   height: 10px;
-  border: 1px solid #616161;
+  border: 1px solid var(--muted);
   border-left-width: 3px;
   border-radius: 2px;
-  background: #F5F5F5;
+  background: var(--surface-3);
 }
 
-.excel-legend-sample.completed { border-color: #1A7F37; background: #E9F7EC; }
+.excel-legend-sample.completed { border-color: var(--success); background: var(--success-soft); }
 .excel-legend-sample.forecast { border-style: dashed; border-left-style: solid; background: transparent; }
 .excel-legend-divider { width: 1px; height: 16px; background: var(--mx-border); }
 
@@ -3102,13 +3089,13 @@
 
 .excel-schedule-view .excel-schedule-table {
   --excel-reg-col: 116px;
-  --excel-fleet-code-col: 84px;
+  --excel-fleet-code-col: 96px;
   --excel-freq-col: 92px;
-  --excel-make-col: 150px;
-  --excel-week-col: 78px;
+  --excel-make-col: 138px;
+  --excel-week-col: 84px;
   --excel-month-row-h: 30px;
   --excel-date-row-h: 38px;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
 }
 
 .excel-schedule-view .excel-schedule-table th,
@@ -3128,7 +3115,7 @@
   padding: 0 8px;
   background: var(--mx-surface-2);
   color: var(--mx-text);
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   letter-spacing: 0;
   text-align: left;
@@ -3138,7 +3125,7 @@
   padding: 4px 2px;
   background: var(--mx-surface-2);
   color: var(--mx-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.15;
@@ -3147,7 +3134,7 @@
 .excel-schedule-view .excel-date-head small {
   display: block;
   color: var(--mx-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 400;
 }
 
@@ -3163,7 +3150,7 @@
   padding: 0 12px;
   background: var(--mx-surface-2);
   color: var(--mx-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0;
   text-align: left;
@@ -3179,7 +3166,7 @@
   padding: 0 12px;
   background: var(--mx-surface-3);
   color: var(--mx-text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -3206,7 +3193,7 @@
 .excel-schedule-view .excel-make-cell {
   padding: 0 12px;
   color: var(--mx-text-2);
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   font-weight: 400;
   text-align: left;
   text-transform: none;
@@ -3216,7 +3203,7 @@
 
 .excel-schedule-view .excel-reg-cell strong {
   color: var(--mx-brand);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -3229,7 +3216,7 @@
 
 /* Event chips: tinted fill, accent edge, readable text */
 .excel-schedule-view .excel-event-chip {
-  --chip-accent: #616161;
+  --chip-accent: var(--muted);
   display: block;
   width: 100%;
   margin: 2px 0;
@@ -3239,7 +3226,7 @@
   border-radius: 3px;
   background: color-mix(in srgb, var(--chip-accent) 11%, #fff);
   color: color-mix(in srgb, var(--chip-accent) 82%, #000);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: 0;
@@ -3261,9 +3248,9 @@
 /* The type accent is set inline, so overdue overrides the colours themselves, not the variable. */
 .excel-schedule-view .excel-event-chip.overdue,
 .excel-schedule-view .excel-event-chip.overdue:hover {
-  border-left-color: #C50F1F;
-  background: #FDECEC;
-  color: #C62828;
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
   box-shadow: inset 0 0 0 1px #EEACB2;
 }
 
@@ -3271,35 +3258,35 @@
   border: 1px dashed color-mix(in srgb, var(--chip-accent) 55%, #fff);
   border-left: 3px solid color-mix(in srgb, var(--chip-accent) 70%, #fff);
   background: #fff;
-  color: color-mix(in srgb, var(--chip-accent) 75%, #424242);
+  color: color-mix(in srgb, var(--chip-accent) 75%, var(--text-soft));
   font-weight: 500;
   box-shadow: none;
 }
 
 .excel-schedule-view .excel-event-chip.completed {
-  --chip-accent: #1A7F37;
+  --chip-accent: var(--success);
   border: 0;
-  border-left: 3px solid #1A7F37;
-  background: #E9F7EC !important;
+  border-left: 3px solid var(--success);
+  background: var(--success-soft) !important;
   color: #0E700E !important;
   box-shadow: none;
 }
 
 .excel-schedule-view .excel-event-chip.vor {
-  --chip-accent: #C50F1F;
-  background: #C50F1F;
+  --chip-accent: var(--danger);
+  background: var(--danger);
   color: #fff;
 }
 
 /* Hover card for completed work */
 .completed-chip-popover {
-  border: 1px solid #E0E0E0;
+  border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
 }
 
-.ccp-label { color: #616161; font-weight: 500; text-transform: none; letter-spacing: 0; }
-.ccp-value { color: #242424; font-weight: 600; }
+.ccp-label { color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0; }
+.ccp-value { color: var(--text); font-weight: 600; }
 
 /* ── Vehicle dialog (Fluent dialog) ── */
 .maintenance-modal-backdrop { background: rgba(0, 0, 0, 0.4); backdrop-filter: none; }
@@ -3315,32 +3302,32 @@
 .vehicle-detail-modal > .section-head {
   align-items: flex-start;
   padding-bottom: 16px;
-  border-bottom: 1px solid #E0E0E0;
+  border-bottom: 1px solid var(--border);
 }
 
 .vehicle-detail-modal > .section-head .card-label {
-  color: #616161;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: var(--fs-12);
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
 }
 
-.vehicle-detail-modal > .section-head h2 { margin-top: 2px; color: #242424; font-size: 1.4rem; font-weight: 600; }
-.vehicle-detail-modal > .section-head .finance-empty { margin-top: 2px; color: #616161; font-size: 0.86rem; }
+.vehicle-detail-modal > .section-head h2 { margin-top: 2px; color: var(--text); font-size: var(--fs-20); font-weight: 600; }
+.vehicle-detail-modal > .section-head .finance-empty { margin-top: 2px; color: var(--muted); font-size: var(--fs-14); }
 
 .vehicle-detail-modal .header-action-button {
   height: 32px;
-  border: 1px solid #D1D1D1;
+  border: 1px solid var(--border-strong);
   border-radius: 4px;
   background: #fff;
-  color: #242424;
-  font-size: 0.86rem;
+  color: var(--text);
+  font-size: var(--fs-14);
   font-weight: 600;
   box-shadow: none;
 }
 
-.vehicle-detail-modal .header-action-button:hover { background: #F5F5F5; }
+.vehicle-detail-modal .header-action-button:hover { background: var(--surface-3); }
 
 .vehicle-detail-items {
   grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
@@ -3355,7 +3342,7 @@
   gap: 2px;
   min-height: 0;
   padding: 12px;
-  border: 1px solid #E0E0E0;
+  border: 1px solid var(--border);
   border-radius: 6px;
   background: #fff;
   box-shadow: none;
@@ -3364,43 +3351,43 @@
 }
 
 .vehicle-detail-items .maintenance-profile-item:hover {
-  border-color: #C7C7C7;
-  background: #FAFAFA;
+  border-color: var(--border-strong);
+  background: var(--surface-2);
   box-shadow: none;
   transform: none;
 }
 
 .vehicle-detail-items .maintenance-profile-item.active {
-  border-color: #0F6CBD;
+  border-color: var(--primary);
   background: #F5F9FE;
-  box-shadow: inset 0 0 0 1px #0F6CBD;
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
 
-.vehicle-detail-items .maintenance-profile-item > strong { margin: 6px 0 4px; color: #242424; font-size: 0.92rem; font-weight: 600; }
+.vehicle-detail-items .maintenance-profile-item > strong { margin: 6px 0 4px; color: var(--text); font-size: var(--fs-14); font-weight: 600; }
 
 .vehicle-detail-items .maintenance-profile-item > p {
   margin: 0;
-  color: #616161;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: var(--fs-12);
   line-height: 1.5;
 }
 
-.vehicle-detail-items .maintenance-profile-item .maintenance-profile-date { color: #242424; font-weight: 600; }
+.vehicle-detail-items .maintenance-profile-item .maintenance-profile-date { color: var(--text); font-weight: 600; }
 
 .vehicle-detail-items .maintenance-profile-item .status-pill {
   width: auto;
   margin-top: 8px;
   padding: 1px 8px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .vehicle-detail-items .vehicle-detail-item-code {
-  --chip-accent: #616161;
+  --chip-accent: var(--muted);
   padding: 1px 6px;
   border-radius: 3px;
   background: color-mix(in srgb, var(--chip-accent) 12%, #fff);
   color: color-mix(in srgb, var(--chip-accent) 85%, #000);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -3408,25 +3395,25 @@
 .vehicle-detail-items .vehicle-detail-item-document { justify-items: start; margin-top: 6px; }
 .vehicle-detail-items .vehicle-detail-item-doc-link { margin-top: 0; font-size: 12px; font-weight: 600; text-decoration: none; }
 .vehicle-detail-items .vehicle-detail-item-doc-link:hover { text-decoration: underline; }
-.vehicle-detail-items .vehicle-detail-item-document small { color: #707070; font-size: 12px; font-weight: 400; text-align: left; }
+.vehicle-detail-items .vehicle-detail-item-document small { color: #707070; font-size: var(--fs-12); font-weight: 400; text-align: left; }
 
-.vehicle-detail-done-form { margin-top: 20px; padding-top: 20px; border-top: 1px solid #E0E0E0; }
-.vehicle-detail-done-form h3 { color: #242424; font-size: 1.05rem; font-weight: 600; }
+.vehicle-detail-done-form { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border); }
+.vehicle-detail-done-form h3 { color: var(--text); font-size: var(--fs-16); font-weight: 600; }
 
 /* Fleet checks: same card language as the vehicle dialog */
 .maintenance-page-shell .maintenance-profile-card {
-  border: 1px solid #E0E0E0;
+  border: 1px solid var(--border);
   border-radius: 8px;
   background: #fff;
   box-shadow: none;
 }
 
-.maintenance-page-shell .maintenance-profile-head strong { color: #242424; font-weight: 600; }
+.maintenance-page-shell .maintenance-profile-head strong { color: var(--text); font-weight: 600; }
 
 .maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item {
   gap: 2px;
   padding: 10px 12px;
-  border: 1px solid #E0E0E0;
+  border: 1px solid var(--border);
   border-radius: 6px;
   background: #fff;
   box-shadow: none;
@@ -3435,29 +3422,29 @@
 }
 
 .maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item:hover {
-  border-color: #C7C7C7;
-  background: #FAFAFA;
+  border-color: var(--border-strong);
+  background: var(--surface-2);
   box-shadow: none;
   transform: none;
 }
 
 .maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > span:not(.status-pill) {
-  color: #616161;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: var(--fs-12);
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
 }
 
-.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > strong { color: #242424; font-size: 0.9rem; font-weight: 600; }
-.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > p { color: #616161; font-size: 12px; }
+.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > strong { color: var(--text); font-size: var(--fs-14); font-weight: 600; }
+.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > p { color: var(--muted); font-size: var(--fs-12); }
 
 .maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item .status-pill {
   justify-self: start;
   width: fit-content;
   margin-top: 6px;
   padding: 1px 8px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 /* ═══ Stronger colours (client request): solid chips and badges ═══ */
@@ -3477,7 +3464,7 @@
 .excel-schedule-view .excel-event-chip.overdue,
 .excel-schedule-view .excel-event-chip.overdue:hover {
   border-left-color: #750B1C;
-  background: #C50F1F;
+  background: var(--danger);
   color: #fff;
   box-shadow: none;
 }
@@ -3485,7 +3472,7 @@
 .excel-schedule-view .excel-event-chip.completed,
 .excel-schedule-view .excel-event-chip.completed:hover {
   border-left: 3px solid #0B5A0B;
-  background: #1A7F37 !important;
+  background: var(--success) !important;
   color: #fff !important;
 }
 
@@ -3499,22 +3486,22 @@
   font-weight: 600;
 }
 
-.excel-legend-sample { border-color: #424242; background: #616161; }
-.excel-legend-sample.completed { border-color: #0B5A0B; background: #1A7F37; }
-.excel-legend-sample.forecast { border: 1px dashed #424242; border-left: 3px solid #424242; background: #EBEBEB; }
+.excel-legend-sample { border-color: var(--text-soft); background: var(--muted); }
+.excel-legend-sample.completed { border-color: #0B5A0B; background: var(--success); }
+.excel-legend-sample.forecast { border: 1px dashed var(--text-soft); border-left: 3px solid var(--text-soft); background: #EBEBEB; }
 .excel-schedule-view .excel-legend-chip i { width: 10px; height: 10px; border-radius: 2px; }
 .excel-legend-status,
-.excel-schedule-view .excel-legend-chip { color: #242424 !important; font-weight: 600; }
+.excel-schedule-view .excel-legend-chip { color: var(--text) !important; font-weight: 600; }
 
 /* Grid text a step darker */
 .excel-schedule-view .excel-reg-cell,
 .excel-schedule-view .excel-fleet-code-cell,
 .excel-schedule-view .excel-freq-cell,
-.excel-schedule-view .excel-make-cell { color: #242424; }
+.excel-schedule-view .excel-make-cell { color: var(--text); }
 .excel-schedule-view .excel-fixed-head,
 .excel-schedule-view .excel-date-head,
-.excel-schedule-view .excel-month-head { color: #242424; }
-.excel-schedule-view .excel-date-head small { color: #424242; }
+.excel-schedule-view .excel-month-head { color: var(--text); }
+.excel-schedule-view .excel-date-head small { color: var(--text-soft); }
 .excel-schedule-view .excel-reg-cell strong { color: #0F548C; font-weight: 700; }
 
 /* ═══ Vehicle dialog: stronger colours + aligned cards and form ═══ */
@@ -3525,7 +3512,7 @@
 }
 
 .vehicle-detail-items .maintenance-profile-item { height: 100%; }
-.vehicle-detail-items .maintenance-profile-item > p { color: #424242; }
+.vehicle-detail-items .maintenance-profile-item > p { color: var(--text-soft); }
 .vehicle-detail-items .maintenance-profile-item .maintenance-profile-date { color: #000; }
 
 .vehicle-detail-items .vehicle-detail-item-code {
@@ -3538,21 +3525,21 @@
 .vehicle-detail-items .maintenance-profile-item > p:last-of-type { margin-bottom: 8px; }
 
 .vehicle-detail-modal .status-pill { border: 0; font-weight: 600; }
-.vehicle-detail-modal .status-pill.success { background: #1A7F37; color: #fff; }
-.vehicle-detail-modal .status-pill.danger { background: #C50F1F; color: #fff; }
-.vehicle-detail-modal .status-pill.warning { background: #FFB900; color: #242424; }
-.vehicle-detail-modal .status-pill.neutral { background: #E0E0E0; color: #242424; }
+.vehicle-detail-modal .status-pill.success { background: var(--success); color: #fff; }
+.vehicle-detail-modal .status-pill.danger { background: var(--danger); color: #fff; }
+.vehicle-detail-modal .status-pill.warning { background: #FFB900; color: var(--text); }
+.vehicle-detail-modal .status-pill.neutral { background: var(--border); color: var(--text); }
 
 /* Form: one row height for every control so the three columns line up */
 .vehicle-detail-done-form .event-done-next-due {
   margin: 0 0 16px;
   padding: 10px 12px;
-  border-left: 3px solid #0F6CBD;
+  border-left: 3px solid var(--primary);
   border-radius: 4px;
-  background: #EAF3FC;
+  background: var(--primary-soft);
 }
 
-.vehicle-detail-done-form .event-done-next-due span { color: #424242; }
+.vehicle-detail-done-form .event-done-next-due span { color: var(--text-soft); }
 .vehicle-detail-done-form .event-done-next-due strong { color: #0F548C; }
 
 .vehicle-detail-done-form .maintenance-form-grid {
@@ -3560,16 +3547,16 @@
   gap: 14px 16px;
 }
 
-.vehicle-detail-done-form .af-label { color: #242424; font-size: 12px; font-weight: 600; }
+.vehicle-detail-done-form .af-label { color: var(--text); font-size: var(--fs-12); font-weight: 600; }
 
 .vehicle-detail-done-form .maintenance-form-grid .af-input,
 .vehicle-detail-done-form .maintenance-form-grid .af-select {
   height: 36px;
   padding: 0 10px;
-  border: 1px solid #D1D1D1;
-  border-bottom-color: #616161;
+  border: 1px solid var(--border-strong);
+  border-bottom-color: var(--muted);
   border-radius: 4px;
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
 }
 
 .vehicle-detail-done-form .maintenance-form-grid .af-input[type="file"] {
@@ -3581,17 +3568,17 @@
   height: 72px;
   min-height: 72px;
   padding: 8px 10px;
-  border: 1px solid #D1D1D1;
-  border-bottom-color: #616161;
+  border: 1px solid var(--border-strong);
+  border-bottom-color: var(--muted);
   border-radius: 4px;
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
   resize: vertical;
 }
 
 .vehicle-detail-done-form .maintenance-form-grid .af-input:focus,
 .vehicle-detail-done-form .maintenance-form-grid .af-select:focus,
 .vehicle-detail-done-form .maintenance-form-grid .af-textarea:focus {
-  border-bottom: 2px solid #0F6CBD;
+  border-bottom: 2px solid var(--primary);
   outline: none;
   box-shadow: none;
 }
@@ -3600,12 +3587,12 @@
   align-self: end;
   min-height: 72px;
   padding: 10px 12px;
-  border: 1px solid #E0E0E0;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: #FAFAFA;
+  background: var(--surface-2);
 }
 
-.vehicle-detail-done-form .maintenance-rule-note span { color: #424242; font-size: 12px; font-weight: 600; }
+.vehicle-detail-done-form .maintenance-rule-note span { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; }
 
 /* Footer: right-aligned, separated from the form */
 .vehicle-detail-done-form > .finance-command-bar {
@@ -3615,7 +3602,7 @@
   margin-top: 20px;
   padding: 16px 0 0;
   border: 0;
-  border-top: 1px solid #E0E0E0;
+  border-top: 1px solid var(--border);
   background: transparent;
   box-shadow: none;
 }
@@ -3624,88 +3611,88 @@
   height: 32px;
   padding: 0 16px;
   border-radius: 4px;
-  background: #0F6CBD;
-  font-size: 0.86rem;
+  background: var(--primary);
+  font-size: var(--fs-14);
   font-weight: 600;
   box-shadow: none;
 }
 
-.vehicle-detail-done-form > .finance-command-bar .header-action-button.danger { color: #C62828; }
+.vehicle-detail-done-form > .finance-command-bar .header-action-button.danger { color: var(--danger); }
 
 /* Fleet checks: same solid status colours as the dialog */
 .maintenance-page-shell .maintenance-profile-items .status-pill { border: 0; font-weight: 600; }
-.maintenance-page-shell .maintenance-profile-items .status-pill.success { background: #1A7F37; color: #fff; }
-.maintenance-page-shell .maintenance-profile-items .status-pill.danger { background: #C50F1F; color: #fff; }
-.maintenance-page-shell .maintenance-profile-items .status-pill.warning { background: #FFB900; color: #242424; }
-.maintenance-page-shell .maintenance-profile-items .status-pill.neutral { background: #E0E0E0; color: #242424; }
-.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > span:first-child { color: #424242; font-weight: 600; }
-.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > p { color: #424242; }
+.maintenance-page-shell .maintenance-profile-items .status-pill.success { background: var(--success); color: #fff; }
+.maintenance-page-shell .maintenance-profile-items .status-pill.danger { background: var(--danger); color: #fff; }
+.maintenance-page-shell .maintenance-profile-items .status-pill.warning { background: #FFB900; color: var(--text); }
+.maintenance-page-shell .maintenance-profile-items .status-pill.neutral { background: var(--border); color: var(--text); }
+.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > span:first-child { color: var(--text-soft); font-weight: 600; }
+.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > p { color: var(--text-soft); }
 
 /* ═══ Readability: firmer weights, one step larger (client request) ═══
    Scale: 13–14px body text at 600, headings/values at 700, nothing below 12px. */
 
 /* Top bar and tabs */
 .maintenance-page-shell .maintenance-command-actions .af-submit-btn,
-.maintenance-page-shell .maintenance-command-actions .header-action-button { font-size: 0.9rem; font-weight: 600; }
-.maintenance-page-shell .maintenance-command-bar .maintenance-summary-card span { color: #242424; font-size: 0.8rem; font-weight: 600; }
-.maintenance-page-shell .maintenance-view-tabs button { color: #424242; font-size: 0.94rem; font-weight: 600; }
+.maintenance-page-shell .maintenance-command-actions .header-action-button { font-size: var(--fs-14); font-weight: 600; }
+.maintenance-page-shell .maintenance-command-bar .maintenance-summary-card span { color: var(--text); font-size: var(--fs-13); font-weight: 600; }
+.maintenance-page-shell .maintenance-view-tabs button { color: var(--text-soft); font-size: var(--fs-16); font-weight: 600; }
 .maintenance-page-shell .maintenance-view-tabs button.active { color: #000; font-weight: 700; }
 
 /* Schedule toolbar */
 .excel-schedule-view .schedule-search-field .af-input,
-.excel-schedule-view .schedule-week-select { color: #242424; font-size: 0.9rem; font-weight: 500; }
+.excel-schedule-view .schedule-week-select { color: var(--text); font-size: var(--fs-14); font-weight: 500; }
 .excel-legend-status,
-.excel-schedule-view .excel-legend-chip { font-size: 12px; font-weight: 600; }
-.excel-schedule-view .schedule-week-summary strong { font-size: 0.92rem; font-weight: 700; }
-.excel-schedule-view .schedule-week-summary span { color: #424242; font-size: 12px; font-weight: 600; }
+.excel-schedule-view .excel-legend-chip { font-size: var(--fs-12); font-weight: 600; }
+.excel-schedule-view .schedule-week-summary strong { font-size: var(--fs-14); font-weight: 700; }
+.excel-schedule-view .schedule-week-summary span { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; }
 
 /* Grid */
 .excel-schedule-view .excel-fixed-head,
-.excel-schedule-view .excel-month-head { color: #000; font-size: 12px; font-weight: 700; }
-.excel-schedule-view .excel-date-head { color: #000; font-size: 0.8rem; font-weight: 700; }
-.excel-schedule-view .excel-date-head small { color: #424242; font-size: 12px; font-weight: 600; }
-.excel-schedule-view .excel-company-row td { color: #000; font-size: 12px; font-weight: 700; }
-.excel-schedule-view .excel-company-row td span { color: #424242; font-weight: 600; }
+.excel-schedule-view .excel-month-head { color: #000; font-size: var(--fs-12); font-weight: 700; }
+.excel-schedule-view .excel-date-head { color: #000; font-size: var(--fs-13); font-weight: 700; }
+.excel-schedule-view .excel-date-head small { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; }
+.excel-schedule-view .excel-company-row td { color: #000; font-size: var(--fs-12); font-weight: 700; }
+.excel-schedule-view .excel-company-row td span { color: var(--text-soft); font-weight: 600; }
 .excel-schedule-view .excel-reg-cell,
 .excel-schedule-view .excel-fleet-code-cell,
 .excel-schedule-view .excel-freq-cell,
-.excel-schedule-view .excel-make-cell { color: #242424; font-size: 0.86rem; font-weight: 600; }
-.excel-schedule-view .excel-reg-cell strong { font-size: 0.9rem; font-weight: 700; }
-.excel-schedule-view .excel-event-chip { font-size: 12px; font-weight: 700; }
+.excel-schedule-view .excel-make-cell { color: var(--text); font-size: var(--fs-14); font-weight: 600; }
+.excel-schedule-view .excel-reg-cell strong { font-size: var(--fs-14); font-weight: 700; }
+.excel-schedule-view .excel-event-chip { font-size: var(--fs-12); font-weight: 700; }
 
 /* Vehicle dialog */
-.vehicle-detail-modal > .section-head .card-label { color: #424242; font-size: 12px; font-weight: 600; }
-.vehicle-detail-modal > .section-head h2 { color: #000; font-size: 1.5rem; font-weight: 700; }
-.vehicle-detail-modal > .section-head .finance-empty { color: #424242; font-size: 0.9rem; font-weight: 600; }
-.vehicle-detail-items .vehicle-detail-item-code { font-size: 12px; font-weight: 700; }
-.vehicle-detail-items .maintenance-profile-item > strong { color: #000; font-size: 0.98rem; font-weight: 700; }
-.vehicle-detail-items .maintenance-profile-item > p { color: #424242; font-size: 12px; font-weight: 600; }
+.vehicle-detail-modal > .section-head .card-label { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; }
+.vehicle-detail-modal > .section-head h2 { color: #000; font-size: var(--fs-20); font-weight: 700; }
+.vehicle-detail-modal > .section-head .finance-empty { color: var(--text-soft); font-size: var(--fs-14); font-weight: 600; }
+.vehicle-detail-items .vehicle-detail-item-code { font-size: var(--fs-12); font-weight: 700; }
+.vehicle-detail-items .maintenance-profile-item > strong { color: #000; font-size: var(--fs-16); font-weight: 700; }
+.vehicle-detail-items .maintenance-profile-item > p { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; }
 .vehicle-detail-items .maintenance-profile-item .maintenance-profile-date { font-weight: 700; }
-.vehicle-detail-modal .status-pill { font-size: 12px; font-weight: 700; }
+.vehicle-detail-modal .status-pill { font-size: var(--fs-12); font-weight: 700; }
 .vehicle-detail-items .vehicle-detail-item-doc-link { font-size: 12px; font-weight: 700; }
-.vehicle-detail-items .vehicle-detail-item-document small { color: #424242; font-size: 12px; font-weight: 500; }
-.vehicle-detail-modal .header-action-button { font-size: 0.9rem; font-weight: 600; }
+.vehicle-detail-items .vehicle-detail-item-document small { color: var(--text-soft); font-size: var(--fs-12); font-weight: 500; }
+.vehicle-detail-modal .header-action-button { font-size: var(--fs-14); font-weight: 600; }
 
-.vehicle-detail-done-form h3 { color: #000; font-size: 1.12rem; font-weight: 700; }
-.vehicle-detail-done-form .section-head .finance-empty { color: #424242; font-size: 0.86rem; font-weight: 500; }
-.vehicle-detail-done-form .event-done-next-due span { font-size: 0.88rem; font-weight: 600; }
-.vehicle-detail-done-form .event-done-next-due strong { font-size: 1rem; font-weight: 700; }
-.vehicle-detail-done-form .af-label { color: #000; font-size: 0.86rem; font-weight: 700; }
+.vehicle-detail-done-form h3 { color: #000; font-size: var(--fs-16); font-weight: 700; }
+.vehicle-detail-done-form .section-head .finance-empty { color: var(--text-soft); font-size: var(--fs-14); font-weight: 500; }
+.vehicle-detail-done-form .event-done-next-due span { font-size: var(--fs-14); font-weight: 600; }
+.vehicle-detail-done-form .event-done-next-due strong { font-size: var(--fs-16); font-weight: 700; }
+.vehicle-detail-done-form .af-label { color: #000; font-size: var(--fs-14); font-weight: 700; }
 .vehicle-detail-done-form .maintenance-form-grid .af-input,
 .vehicle-detail-done-form .maintenance-form-grid .af-select,
-.vehicle-detail-done-form .maintenance-form-grid .af-textarea { color: #000; font-size: 0.9rem; font-weight: 500; }
-.vehicle-detail-done-form .maintenance-rule-note span { color: #242424; font-size: 0.8rem; font-weight: 700; }
+.vehicle-detail-done-form .maintenance-form-grid .af-textarea { color: #000; font-size: var(--fs-14); font-weight: 500; }
+.vehicle-detail-done-form .maintenance-rule-note span { color: var(--text); font-size: var(--fs-13); font-weight: 700; }
 .vehicle-detail-done-form .maintenance-rule-note strong { color: #000; font-weight: 700; }
 .vehicle-detail-done-form > .finance-command-bar .af-submit-btn,
-.vehicle-detail-done-form > .finance-command-bar .header-action-button { font-size: 0.9rem; font-weight: 600; }
+.vehicle-detail-done-form > .finance-command-bar .header-action-button { font-size: var(--fs-14); font-weight: 600; }
 
 /* Fleet checks */
-.maintenance-page-shell .maintenance-profile-head strong { color: #000; font-size: 1rem; font-weight: 700; }
-.maintenance-page-shell .maintenance-profile-head p { color: #424242; font-size: 12px; font-weight: 600; }
-.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > span:not(.status-pill) { color: #242424; font-size: 12px; font-weight: 700; }
-.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > strong { color: #000; font-size: 0.96rem; font-weight: 700; }
-.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > p { color: #424242; font-size: 12px; font-weight: 600; }
-.maintenance-page-shell .maintenance-profile-items .status-pill { font-size: 12px; font-weight: 700; }
+.maintenance-page-shell .maintenance-profile-head strong { color: #000; font-size: var(--fs-16); font-weight: 700; }
+.maintenance-page-shell .maintenance-profile-head p { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; }
+.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > span:not(.status-pill) { color: var(--text); font-size: var(--fs-12); font-weight: 700; }
+.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > strong { color: #000; font-size: var(--fs-16); font-weight: 700; }
+.maintenance-page-shell .maintenance-profile-items:not(.vehicle-detail-items) .maintenance-profile-item > p { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; }
+.maintenance-page-shell .maintenance-profile-items .status-pill { font-size: var(--fs-12); font-weight: 700; }
 
 /* Room for the larger text in the fixed columns */
 .excel-schedule-view .excel-schedule-table { --excel-make-col: 176px; --excel-reg-col: 120px; }
@@ -3726,152 +3713,152 @@
 .maintenance-page-shell .content-grid:has(.digital-tyre-monitor) > .content-card { display: flex; flex-direction: column; }
 .maintenance-page-shell .content-grid:has(.digital-tyre-monitor) .inventory-manager { align-content: start; }
 .inventory-empty { padding: 40px 20px; }
-.maintenance-page-shell .content-card .card-label { color: #424242; font-size: 0.8rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.maintenance-page-shell .content-card .section-head h2 { color: #000; font-size: 1.08rem; font-weight: 700; }
+.maintenance-page-shell .content-card .card-label { color: var(--text-soft); font-size: var(--fs-13); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.maintenance-page-shell .content-card .section-head h2 { color: #000; font-size: var(--fs-16); font-weight: 700; }
 
-.inventory-summary-bar { padding: 8px 8px 8px 12px; border: 1px solid #E0E0E0; border-radius: 6px; background: #FAFAFA; }
-.inventory-summary-bar span { color: #242424; font-size: 12px; font-weight: 600; }
-.inventory-summary-bar span b { font-size: 0.95rem; font-weight: 700; }
+.inventory-summary-bar { padding: 8px 8px 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
+.inventory-summary-bar span { color: var(--text); font-size: var(--fs-12); font-weight: 600; }
+.inventory-summary-bar span b { font-size: var(--fs-16); font-weight: 700; }
 .inventory-add-button,
 .inventory-empty button {
   min-height: 32px;
   padding: 0 14px;
   border-radius: 4px;
-  background: #0F6CBD;
-  font-size: 0.88rem;
+  background: var(--primary);
+  font-size: var(--fs-14);
   font-weight: 600;
   box-shadow: none;
 }
 .inventory-add-button:hover,
-.inventory-empty button:hover { background: #115EA3; }
-.inventory-empty { align-content: center; border: 1px dashed #D1D1D1; border-radius: 6px; background: #FAFAFA; }
-.inventory-empty > span { border: 1px solid #E0E0E0; border-radius: 6px; background: #fff; color: #616161; }
-.inventory-empty strong { color: #000; font-size: 0.98rem; font-weight: 700; }
-.inventory-empty p { color: #424242; font-size: 12px; font-weight: 500; }
-.inventory-row { border-color: #E0E0E0; border-radius: 6px; }
-.inventory-item-main strong { color: #000; font-size: 0.9rem; font-weight: 700; }
-.inventory-item-main p { color: #424242; font-size: 12px; font-weight: 500; }
-.inventory-form-grid label span { color: #242424; font-size: 0.8rem; font-weight: 700; letter-spacing: 0; }
-.inventory-form-grid input { height: 36px; border-color: #D1D1D1; border-bottom-color: #616161; border-radius: 4px; font-size: 0.88rem; }
+.inventory-empty button:hover { background: var(--primary-hover); }
+.inventory-empty { align-content: center; border: 1px dashed var(--border-strong); border-radius: 6px; background: var(--surface-2); }
+.inventory-empty > span { border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--muted); }
+.inventory-empty strong { color: #000; font-size: var(--fs-16); font-weight: 700; }
+.inventory-empty p { color: var(--text-soft); font-size: var(--fs-12); font-weight: 500; }
+.inventory-row { border-color: var(--border); border-radius: 6px; }
+.inventory-item-main strong { color: #000; font-size: var(--fs-14); font-weight: 700; }
+.inventory-item-main p { color: var(--text-soft); font-size: var(--fs-12); font-weight: 500; }
+.inventory-form-grid label span { color: var(--text); font-size: var(--fs-13); font-weight: 700; letter-spacing: 0; }
+.inventory-form-grid input { height: 36px; border-color: var(--border-strong); border-bottom-color: var(--muted); border-radius: 4px; font-size: var(--fs-14); }
 
-.digital-tyre-monitor { border: 1px solid #E0E0E0; border-radius: 8px; background: #fff; box-shadow: none; }
-.digital-tyre-toolbar { border-bottom: 1px solid #E0E0E0; background: #FAFAFA; }
-.digital-live { color: #1A7F37; font-size: 0.8rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.digital-tyre-toolbar > div > strong { color: #000; font-size: 1.15rem; font-weight: 700; }
-.digital-tyre-toolbar > div > small { color: #424242; font-size: 12px; font-weight: 600; }
-.digital-tyre-toolbar label span { color: #424242; font-size: 0.8rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.digital-tyre-toolbar select { height: 32px; border: 1px solid #D1D1D1; border-bottom-color: #616161; border-radius: 4px; background: #fff; color: #000; font-size: 0.88rem; font-weight: 600; box-shadow: none; }
+.digital-tyre-monitor { border: 1px solid var(--border); border-radius: 8px; background: #fff; box-shadow: none; }
+.digital-tyre-toolbar { border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.digital-live { color: var(--success); font-size: var(--fs-13); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.digital-tyre-toolbar > div > strong { color: #000; font-size: var(--fs-20); font-weight: 700; }
+.digital-tyre-toolbar > div > small { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; }
+.digital-tyre-toolbar label span { color: var(--text-soft); font-size: var(--fs-13); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.digital-tyre-toolbar select { height: 32px; border: 1px solid var(--border-strong); border-bottom-color: var(--muted); border-radius: 4px; background: #fff; color: #000; font-size: var(--fs-14); font-weight: 600; box-shadow: none; }
 
 .truck-digital-visual {
   min-height: 0;
   padding: 16px 12px 12px;
-  border: 1px solid #E0E0E0;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: #FAFAFA;
+  background: var(--surface-2);
   box-shadow: none;
 }
 .truck-digital-visual::before { display: none; }
 .truck-digital-visual svg { width: 150px; height: 330px; filter: none; }
 .truck-outline { fill: #fff; stroke: #8A8A8A; stroke-width: 1.5; }
 .truck-outline.cab { fill: #F0F0F0; }
-.truck-rail { stroke: #C7C7C7; stroke-width: 2; }
-.truck-axle { stroke: #424242; stroke-width: 3; stroke-linecap: round; }
+.truck-rail { stroke: var(--border-strong); stroke-width: 2; }
+.truck-axle { stroke: var(--text-soft); stroke-width: 3; stroke-linecap: round; }
 .truck-tyre { stroke: rgba(0, 0, 0, 0.25); stroke-width: 1; }
-.truck-tyre.good { fill: #1A7F37; }
+.truck-tyre.good { fill: var(--success); }
 .truck-tyre.warning { fill: #FFB900; }
-.truck-tyre.danger { fill: #C50F1F; }
+.truck-tyre.danger { fill: var(--danger); }
 .truck-tyre.unknown { fill: #BDBDBD; }
-.truck-axle-label { fill: #424242; font-size: 11px; font-weight: 700; }
-.truck-front-label { fill: #616161; font-size: 11px; font-weight: 600; }
+.truck-axle-label { fill: var(--text-soft); font-size: var(--fs-12); font-weight: 700; }
+.truck-front-label { fill: var(--muted); font-size: var(--fs-12); font-weight: 600; }
 .truck-visual-label {
   position: static;
   margin-top: 8px;
   padding: 0;
   border: 0;
   background: none;
-  color: #424242;
-  font-size: 0.8rem;
+  color: var(--text-soft);
+  font-size: var(--fs-13);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
 }
 
-.digital-axle { border: 1px solid #E0E0E0; border-radius: 6px; background: #fff; box-shadow: none; }
-.digital-axle-heading > span { border-radius: 4px; background: #F0F0F0; color: #242424; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
-.digital-axle-heading strong { color: #000; font-size: 0.92rem; font-weight: 700; }
-.digital-axle-heading small { color: #424242; font-size: 0.8rem; font-weight: 600; }
-.digital-tyre-card { border: 1px solid #E0E0E0; border-left: 3px solid #BDBDBD; border-radius: 6px; background: #fff; box-shadow: none; }
-.digital-tyre-card.good { border-left-color: #1A7F37; }
+.digital-axle { border: 1px solid var(--border); border-radius: 6px; background: #fff; box-shadow: none; }
+.digital-axle-heading > span { border-radius: 4px; background: #F0F0F0; color: var(--text); font-size: var(--fs-12); font-weight: 700; letter-spacing: 0; text-transform: none; }
+.digital-axle-heading strong { color: #000; font-size: var(--fs-14); font-weight: 700; }
+.digital-axle-heading small { color: var(--text-soft); font-size: var(--fs-13); font-weight: 600; }
+.digital-tyre-card { border: 1px solid var(--border); border-left: 3px solid #BDBDBD; border-radius: 6px; background: #fff; box-shadow: none; }
+.digital-tyre-card.good { border-left-color: var(--success); }
 .digital-tyre-card.warning { border-left-color: #FFB900; background: #FFFBF0; }
-.digital-tyre-card.danger { border-left-color: #C50F1F; background: #FDECEC; }
-.digital-wheel { border-radius: 6px; background: #424242; box-shadow: none; }
-.digital-tyre-card small { color: #424242; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.digital-tyre-card strong { color: #000; font-size: 1.15rem; font-weight: 700; }
-.digital-tyre-card strong em { color: #424242; font-size: 12px; font-weight: 600; font-style: normal; text-transform: none; }
-.digital-tyre-card p { color: #424242; font-size: 0.8rem; font-weight: 600; }
-.digital-tyre-footer { border-top: 1px solid #E0E0E0; background: #FAFAFA; }
-.digital-tyre-footer > span { color: #242424; font-size: 0.8rem; font-weight: 600; }
-.digital-tyre-footer p { color: #616161; font-size: 12px; }
+.digital-tyre-card.danger { border-left-color: var(--danger); background: var(--danger-soft); }
+.digital-wheel { border-radius: 6px; background: var(--text-soft); box-shadow: none; }
+.digital-tyre-card small { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.digital-tyre-card strong { color: #000; font-size: var(--fs-20); font-weight: 700; }
+.digital-tyre-card strong em { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; font-style: normal; text-transform: none; }
+.digital-tyre-card p { color: var(--text-soft); font-size: var(--fs-13); font-weight: 600; }
+.digital-tyre-footer { border-top: 1px solid var(--border); background: var(--surface-2); }
+.digital-tyre-footer > span { color: var(--text); font-size: var(--fs-13); font-weight: 600; }
+.digital-tyre-footer p { color: var(--muted); font-size: var(--fs-12); }
 
 /* ═══ History & Docs ═══ */
 .maintenance-document-card {
   align-items: flex-start;
   gap: 16px;
   padding: 14px;
-  border: 1px solid #E0E0E0;
+  border: 1px solid var(--border);
   border-radius: 6px;
   background: #fff;
 }
-.maintenance-document-card:hover { border-color: #C7C7C7; }
+.maintenance-document-card:hover { border-color: var(--border-strong); }
 .maintenance-document-thumbnail {
   flex: 0 0 96px;
   width: 96px;
   height: 124px;
   padding: 4px 4px 24px;
-  border: 1px solid #E0E0E0;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: #FAFAFA;
+  background: var(--surface-2);
 }
-.maintenance-thumbnail-status { color: #616161; font-size: 12px; font-weight: 600; }
-.maintenance-thumbnail-caption { padding: 4px; background: #F0F0F0; color: #0F548C; font-size: 12px; font-weight: 700; }
-.maintenance-document-details > strong { color: #000; font-size: 1rem; font-weight: 700; }
-.maintenance-document-details > span { color: #424242; font-size: 12px; font-weight: 600; }
-.maintenance-document-facts { gap: 0; border: 1px solid #E0E0E0; border-radius: 6px; overflow: hidden; }
+.maintenance-thumbnail-status { color: var(--muted); font-size: var(--fs-12); font-weight: 600; }
+.maintenance-thumbnail-caption { padding: 4px; background: #F0F0F0; color: #0F548C; font-size: var(--fs-12); font-weight: 700; }
+.maintenance-document-details > strong { color: #000; font-size: var(--fs-16); font-weight: 700; }
+.maintenance-document-details > span { color: var(--text-soft); font-size: var(--fs-12); font-weight: 600; }
+.maintenance-document-facts { gap: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .maintenance-document-facts span {
   flex: 1 1 140px;
   min-width: 140px;
   padding: 8px 12px;
-  border-right: 1px solid #E0E0E0;
+  border-right: 1px solid var(--border);
   border-radius: 0;
   background: #fff;
   color: #000;
-  font-size: 0.88rem;
+  font-size: var(--fs-14);
   font-weight: 600;
 }
 .maintenance-document-facts span:last-child { border-right: 0; }
-.maintenance-document-facts b { color: #616161; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.maintenance-document-details > p { color: #424242; font-size: 12px; font-weight: 500; }
-.maintenance-documents-help { color: #424242; font-size: 12px; font-weight: 500; }
+.maintenance-document-facts b { color: var(--muted); font-size: var(--fs-12); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.maintenance-document-details > p { color: var(--text-soft); font-size: var(--fs-12); font-weight: 500; }
+.maintenance-documents-help { color: var(--text-soft); font-size: var(--fs-12); font-weight: 500; }
 .maintenance-document-details .header-action-button {
   height: 32px;
-  border: 1px solid #D1D1D1;
+  border: 1px solid var(--border-strong);
   border-radius: 4px;
   background: #fff;
-  color: #242424;
-  font-size: 0.86rem;
+  color: var(--text);
+  font-size: var(--fs-14);
   font-weight: 600;
   box-shadow: none;
 }
-.maintenance-document-details .header-action-button.primary { border-color: #0F6CBD; background: #0F6CBD; color: #fff; }
+.maintenance-document-details .header-action-button.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
 
 /* Document auto-fill */
 .af-autofill-tag {
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: 3px;
-  background: #EAF3FC;
+  background: var(--primary-soft);
   color: #0F548C;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-style: normal;
   font-weight: 700;
   vertical-align: 1px;
@@ -3880,17 +3867,17 @@
 .af-autofill-status {
   margin: 12px 0 0;
   padding: 8px 12px;
-  border-left: 3px solid #616161;
+  border-left: 3px solid var(--muted);
   border-radius: 4px;
-  background: #F5F5F5;
-  color: #242424;
-  font-size: 0.86rem;
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: var(--fs-14);
   font-weight: 600;
 }
 
-.af-autofill-status.reading { border-left-color: #0F6CBD; background: #EAF3FC; color: #0F548C; }
-.af-autofill-status.filled { border-left-color: #1A7F37; background: #E9F7EC; color: #0B5A0B; }
-.af-autofill-status.manual { border-left-color: #B45309; background: #FFF9F5; color: #8A3707; }
+.af-autofill-status.reading { border-left-color: var(--primary); background: var(--primary-soft); color: #0F548C; }
+.af-autofill-status.filled { border-left-color: var(--success); background: var(--success-soft); color: #0B5A0B; }
+.af-autofill-status.manual { border-left-color: var(--warning); background: var(--warning-soft); color: #8A3707; }
 
 .maintenance-rule-note .vehicle-detail-item-doc-link + .vehicle-detail-item-doc-link { margin-left: 12px; }
 .maintenance-rule-note .vehicle-detail-item-doc-link:disabled { color: #616161; cursor: wait; }
@@ -3898,7 +3885,7 @@
 /* ── Sticky view tabs: solid surface so scrolled content never shows through ── */
 .maintenance-page-shell .maintenance-view-tabs {
   z-index: 30;
-  margin-inline: -4px;
+  margin-inline: 0; /* same left and right edges as the boxes below (tester review) */
   padding-inline: 4px;
   background: rgba(255, 255, 255, 0.97);
   box-shadow: 0 1px 0 var(--mx-border), 0 6px 12px -10px rgba(0, 0, 0, 0.25);
@@ -3917,27 +3904,27 @@
 .excel-schedule-view .excel-schedule-table th.excel-fixed-head,
 .excel-schedule-view .excel-schedule-table th.excel-month-head {
   color: var(--mx-text);
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
   font-weight: 700;
 }
 
 .excel-schedule-view .excel-schedule-table th.excel-date-head {
   color: var(--mx-text);
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   font-weight: 700;
 }
 
 .excel-schedule-view .excel-schedule-table th.excel-date-head small {
   color: var(--mx-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
 }
 
-.excel-schedule-view .excel-schedule-table .excel-company-row td { font-size: 12px; font-weight: 700; }
+.excel-schedule-view .excel-schedule-table .excel-company-row td { font-size: var(--fs-12); font-weight: 700; }
 .excel-schedule-view .excel-schedule-table .excel-company-row td span { color: var(--mx-text-2); font-weight: 600; }
 
 .excel-schedule-view .excel-schedule-table .excel-reg-cell strong {
-  font-size: 0.9rem;
+  font-size: var(--fs-14);
   font-weight: 800;
 }
 
@@ -3945,12 +3932,12 @@
 .excel-schedule-view .excel-schedule-table td.excel-freq-cell,
 .excel-schedule-view .excel-schedule-table td.excel-make-cell {
   color: var(--mx-text);
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
   font-weight: 700;
 }
 
 .excel-schedule-view .excel-schedule-table .excel-event-chip {
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 
@@ -3977,9 +3964,9 @@
   border-bottom: 1px solid var(--mx-border);
 }
 
-.mx-records-head h2 { margin: 0; color: var(--mx-text); font-size: 1rem; font-weight: 700; }
-.mx-records-meta { color: var(--mx-text-3); font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
-.mx-records-empty { margin: 0; padding: 16px; color: var(--mx-text-3); font-size: 0.86rem; }
+.mx-records-head h2 { margin: 0; color: var(--mx-text); font-size: var(--fs-16); font-weight: 700; }
+.mx-records-meta { color: var(--mx-text-3); font-size: var(--fs-13); font-weight: 600; white-space: nowrap; }
+.mx-records-empty { margin: 0; padding: 16px; color: var(--mx-text-3); font-size: var(--fs-14); }
 .mx-muted { color: var(--mx-text-3); }
 .mx-warn { color: var(--mx-warning) !important; font-weight: 600; }
 
@@ -3989,7 +3976,7 @@
   border-top: 1px solid var(--mx-border);
   background: var(--mx-surface-2);
   color: var(--mx-text-2);
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
 }
 
 .mx-records-table-shell { overflow-x: auto; }
@@ -3997,7 +3984,7 @@
 .mx-records-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.86rem;
+  font-size: var(--fs-14);
 }
 
 .mx-records-table th {
@@ -4005,7 +3992,7 @@
   border-bottom: 1px solid var(--mx-border);
   background: var(--mx-surface-2);
   color: var(--mx-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   text-align: left;
   white-space: nowrap;
@@ -4021,7 +4008,7 @@
 .mx-records-table tr:last-child td { border-bottom: 0; }
 .mx-records-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mx-records-table td strong { display: block; font-weight: 700; }
-.mx-records-table td small { display: block; color: var(--mx-text-3); font-size: 12px; }
+.mx-records-table td small { display: block; color: var(--mx-text-3); font-size: var(--fs-12); }
 
 /* Insights: three compact columns */
 .mx-insights {
@@ -4031,14 +4018,14 @@
 
 .mx-insights > div { min-width: 0; padding: 12px 16px 14px; }
 .mx-insights > div + div { border-left: 1px solid var(--mx-border); }
-.mx-insights h3 { margin: 0 0 8px; color: var(--mx-text-2); font-size: 0.8rem; font-weight: 700; }
+.mx-insights h3 { margin: 0 0 8px; color: var(--mx-text-2); font-size: var(--fs-13); font-weight: 700; }
 
 .mx-insights p {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   margin: 0 0 4px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .mx-insights p strong { font-weight: 700; }
@@ -4069,8 +4056,8 @@
 }
 
 .mx-timeline-item.defect .mx-timeline-date { background: var(--mx-danger-tint); color: var(--mx-danger); }
-.mx-timeline-date strong { font-size: 1rem; font-weight: 800; }
-.mx-timeline-date small { font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.mx-timeline-date strong { font-size: var(--fs-16); font-weight: 800; }
+.mx-timeline-date small { font-size: var(--fs-12); font-weight: 700; text-transform: uppercase; }
 
 .mx-timeline-body { min-width: 0; }
 
@@ -4082,21 +4069,21 @@
   margin: 0;
 }
 
-.mx-timeline-title strong { color: var(--mx-text); font-size: 0.9rem; font-weight: 700; }
+.mx-timeline-title strong { color: var(--mx-text); font-size: var(--fs-14); font-weight: 700; }
 
 .mx-kind {
   padding: 0 6px;
   border-radius: 4px;
   background: var(--mx-success-tint);
   color: var(--mx-success);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 
 .mx-kind.defect { background: var(--mx-danger-tint); color: var(--mx-danger); }
 
-.mx-timeline-meta { margin: 2px 0 0; color: var(--mx-text-2); font-size: 0.8rem; }
-.mx-timeline-note { margin: 2px 0 0; color: var(--mx-text-3); font-size: 0.8rem; }
+.mx-timeline-meta { margin: 2px 0 0; color: var(--mx-text-2); font-size: var(--fs-13); }
+.mx-timeline-note { margin: 2px 0 0; color: var(--mx-text-3); font-size: var(--fs-13); }
 
 .mx-reg {
   margin-right: 4px;
@@ -4106,12 +4093,12 @@
   background: #FFD200;
   color: #111;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 
 /* Defect workflow: sentence-case step buttons */
-.mx-defect-workflow .section-head h2 { font-size: 1rem; font-weight: 700; }
+.mx-defect-workflow .section-head h2 { font-size: var(--fs-16); font-weight: 700; }
 .mx-defect-workflow .finance-row-actions .header-action-button { text-transform: capitalize; }
 
 @media (max-width: 1100px) {
@@ -4135,10 +4122,10 @@
 
 /* Maintenance items: select all / clear, and the one-item warning */
 .maintenance-bulk-actions { display: inline-flex; align-items: center; gap: 12px; }
-.maintenance-bulk-warning { margin: 0 0 10px; font-size: 13px; }
+.maintenance-bulk-warning { margin: 0 0 10px; font-size: var(--fs-13); }
 
 /* Legend spells out each code (IB = Safety inspection) instead of hiding it in a tooltip. */
-.excel-schedule-view .excel-legend-chip strong { font-weight: 700; color: var(--mx-text-1, #1F2328); }
+.excel-schedule-view .excel-legend-chip strong { font-weight: 700; color: var(--mx-text-1, var(--text)); }
 .excel-schedule-view .excel-legend-chip > span { margin-left: -2px; }
 
 /* Search row on top, legend on its own line below: the spelled-out legend no longer squeezes the search box. */
@@ -4146,7 +4133,7 @@
 .excel-schedule-view .schedule-search-field { flex: 1 1 100%; }
 .excel-schedule-view .schedule-search-field .af-input { flex: 1 1 260px; min-width: 220px; max-width: 420px; }
 .excel-schedule-view .schedule-legend-chips { flex: 1 1 100%; justify-content: flex-start; }
-.maintenance-summary-card .maintenance-summary-split { color: var(--mx-text-2, #3D444D); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.maintenance-summary-card .maintenance-summary-split { color: var(--mx-text-2, var(--text-soft)); font-size: var(--fs-12); font-weight: 500; white-space: nowrap; }
 
 /* The two count cards keep their full text ("4 trucks · 1 trailer"); the buttons wrap instead. */
 .maintenance-command-bar { grid-template-columns: max-content minmax(0, 1fr); }
@@ -4202,11 +4189,11 @@
 /* Annual schedule readability: week/date headers were 11.2px and the event chips 20px tall.
    Headers at least 12.5px, chips at least 26px tall with 13px text so they are easy to read and tap. */
 .excel-schedule-view .excel-date-head,
-.excel-schedule-view .excel-date-head span { font-size: 12.5px; }
+.excel-schedule-view .excel-date-head span { font-size: var(--fs-12); }
 .excel-schedule-view .excel-event-chip {
   min-height: 26px;
   padding: 4px 3px;
-  font-size: 13px;
+  font-size: var(--fs-13);
   line-height: 1.25;
 }
 
@@ -4217,3 +4204,87 @@
   border-radius: 10px;
   background: #FFF8E1;
 }
+
+/* Annual Schedule (tester review): one row height for every truck and one line per label. A week with
+   several items shows the first and a small "+N" beside it. */
+.excel-schedule-view .excel-vehicle-row > td { height: 44px; box-sizing: border-box; }
+.excel-schedule-view .excel-event-cell { white-space: nowrap; }
+.excel-schedule-view .excel-event-chip {
+  display: inline-block;
+  width: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  vertical-align: middle;
+}
+.excel-schedule-view .excel-event-cell { position: relative; }
+.excel-event-more {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  z-index: 1;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 3px;
+  border: 1px solid #fff;
+  border-radius: 999px;
+  background: var(--mx-text-2, var(--text-soft));
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  cursor: pointer;
+}
+.excel-schedule-view :is(.excel-reg-cell, .excel-fleet-code-cell, .excel-freq-cell, .excel-make-cell) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.excel-schedule-view .excel-fixed-head { white-space: nowrap; }
+.excel-schedule-view .excel-event-chip { padding: 2px 4px 2px 5px; }
+.excel-schedule-view .excel-event-cell { padding: 3px 2px; }
+.excel-schedule-view .excel-event-chip { padding: 2px 3px 2px 4px; }
+
+/* Fleet Checks: one row per vehicle, only what is due (tester review). White rows; colour only on the small chip. */
+.fleet-checks .section-head { align-items: flex-start; }
+.fleet-checks-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--text-soft); font-size: var(--fs-13); white-space: nowrap; cursor: pointer; }
+.fleet-checks-list { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.fleet-checks-list li { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.fleet-checks-asset { display: grid; gap: 2px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.fleet-checks-asset strong { font-size: var(--fs-14); }
+.fleet-checks-asset small { color: var(--muted); font-size: var(--fs-12); }
+.fleet-checks-asset:hover strong { color: var(--primary); text-decoration: underline; }
+.fleet-checks-due { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.fleet-check-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-soft); font: inherit; font-size: var(--fs-12); white-space: nowrap; cursor: pointer; }
+.fleet-check-chip b { font-weight: 600; }
+.fleet-check-chip span { overflow: hidden; text-overflow: ellipsis; }
+.fleet-check-chip.danger { border-color: var(--danger-ring); background: var(--danger-soft); color: var(--danger-text); }
+.fleet-check-chip.warning { border-color: var(--warning-ring); background: var(--warning-soft); color: var(--warning-text); }
+.fleet-check-ok { color: var(--success); font-size: var(--fs-13); }
+@media (max-width: 640px) {
+  .fleet-checks-list li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .fleet-checks .section-head { flex-wrap: wrap; }
+  .fleet-check-chip { min-height: 32px; }
+}
+
+/* One row of tabs in two groups (tester review: no tabs inside tabs). The row scrolls sideways on a
+   phone instead of wrapping; the small group names say which tabs are daily work and which are DVSA records. */
+.maintenance-page-shell .maintenance-view-tabs { align-items: center; overflow-x: auto; scrollbar-width: none; }
+.maintenance-page-shell .maintenance-view-tabs::-webkit-scrollbar { display: none; }
+.maintenance-page-shell .maintenance-view-tabs button { flex: none; white-space: nowrap; }
+.maintenance-tab-group {
+  flex: none;
+  padding: 0 4px 0 10px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.maintenance-tab-group:not(:first-child) { margin-left: 8px; border-left: 1px solid var(--mx-border); }
+
+/* DVSA tabs: one short line of counts, no number boxes (at most four boxes on a page). */
+.compliance-flat { display: grid; gap: 14px; }
+.compliance-line { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; color: var(--muted); font-size: var(--fs-13); }
+.compliance-line span.has b { color: var(--danger-text); }
+.compliance-line b { color: var(--text); font-weight: 700; }
+.compliance-flat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.compliance-flat-head h2 { margin: 0; font-size: var(--fs-16); }

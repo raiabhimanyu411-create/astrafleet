@@ -69,8 +69,8 @@ export function JobAlerts({ job, live, busy, podPending, onReset, onReportDelay,
     })),
     ...issues.map(group => ({
       key: group.who, tone: "danger", text: group.items.length === 1
-        ? <><strong>Do Not Dispatch</strong> {group.who}: {group.items[0]}</>
-        : <details><summary><strong>Do Not Dispatch</strong> {group.who}: {group.items.length} Things to Fix</summary><ul>{group.items.map(item => <li key={item}>{item}</li>)}</ul></details>
+        ? <><strong>Not Road-Legal</strong> {group.who}: {group.items[0]}</>
+        : <details><summary><strong>Not Road-Legal</strong> {group.who}: {group.items.length} Things to Fix</summary><ul>{group.items.map(item => <li key={item}>{item}</li>)}</ul></details>
     })),
     !live && job.etaRisk && !blocked && !job.missed && {
       key: "late", tone: "warning", text: worst ? <><strong>{worst.expected ? "Will Be Late" : "Running Late"}</strong> {asLabel(worst.label)}: {fmtDelay(worst.mins)} {worst.expected ? "behind plan by the driver's own arrival time" : "past the planned time, nothing recorded yet"}</> : <><strong>Running Late</strong> The planned time has passed</>,

@@ -5,6 +5,8 @@ import { getTrackingVehiclePath, getTrackingVehicleRoute, updateTrackingVehicle 
 import { getRealtimeSocket } from "../../api/realtime";
 import { StateNotice } from "../../components/StateNotice";
 import { usePanelData } from "../../hooks/usePanelData";
+import { TitleActions } from "../../components/PanelLayout";
+import { MoreMenu } from "../../components/MoreMenu";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import { MOVEMENT_META, TrackingMap } from "./tracking/TrackingMap";
 import "./AdminTrackingPage.css";
@@ -16,7 +18,7 @@ const REFRESH_MS = 30000;
 const VEHICLE_STATUS = [
   { value: "available", label: "Available" },
   { value: "planned", label: "Planned" },
-  { value: "in_transit", label: "In Transit" },
+  { value: "in_transit", label: "On the Road" },
   { value: "maintenance", label: "Maintenance" },
   { value: "stopped", label: "Stopped" }
 ];
@@ -242,35 +244,26 @@ export function AdminTrackingPage() {
       hideHeaderIntro
       className="tracking-page-shell"
     >
-      <div className="tk-command-bar">
-        <div className="tk-live">
-          <span className={`tk-live-dot${autoRefresh ? " on" : ""}`} aria-hidden="true" />
-          <div>
-            <strong>{autoRefresh ? "Live" : "Paused"}</strong>
-            <small>
-              {lastUpdatedAt ? `Updated ${ukClock.format(lastUpdatedAt)}` : "Loading…"}
-              {autoRefresh ? " · refreshes every 30 s" : " · live updates paused"}
-            </small>
-          </div>
-        </div>
-        <div className="tk-gps-health" title="Trucks that reported a position in the last 15 minutes">
-          <span>GPS Fresh</span>
-          <strong>{freshCount} of {allTrucks.length}</strong>
-          <span className="tk-meter"><span style={{ width: `${allTrucks.length ? (freshCount / allTrucks.length) * 100 : 0}%` }} /></span>
-        </div>
-        <div className="tk-actions">
-          <button className="tk-btn subtle" type="button" onClick={() => setAutoRefresh(value => !value)}>
-            {autoRefresh ? "Pause" : "Resume"}
-          </button>
-          <button className="tk-btn subtle" type="button" onClick={() => refetch(false)}>Refresh</button>
-          <button className="tk-btn subtle" type="button" onClick={exportTracking}>Export</button>
-        </div>
-      </div>
+      {/* Title line: live state, Pause and More. The map and list come straight after one thin filter row
+          (tester review: seven number boxes used to sit above the map). */}
+      <TitleActions>
+        <span className={`tk-live-pill${autoRefresh ? " on" : ""}`} title={autoRefresh ? "Refreshes every 30 s" : "Live updates paused"}>
+          <span className="tk-live-dot" aria-hidden="true" />
+          {autoRefresh ? "Live" : "Paused"}{lastUpdatedAt ? ` · ${ukClock.format(lastUpdatedAt)}` : ""}
+        </span>
+        <button className="header-action-button" type="button" onClick={() => setAutoRefresh(value => !value)}>
+          {autoRefresh ? "Pause" : "Resume"}
+        </button>
+        <MoreMenu items={[
+          { label: "Refresh", onClick: () => refetch(false) },
+          { label: "Export", onClick: exportTracking }
+        ]} />
+      </TitleActions>
 
       <StateNotice loading={loading && !data} error={error} />
       {actionError && <p className="tk-note danger" role="alert">{actionError}</p>}
 
-      <div className="tk-summary" aria-label="Fleet movement">
+      <div className="tk-summary tk-chips" aria-label="Fleet movement">
         {summary.map(item => (
           <button
             key={item.key}
@@ -283,6 +276,7 @@ export function AdminTrackingPage() {
             <strong>{item.value}</strong>
           </button>
         ))}
+        <span className="tk-gps-line" title="Trucks that reported a position in the last 15 minutes">GPS fresh {freshCount} of {allTrucks.length}</span>
       </div>
 
       <section className="tk-main" ref={mapRef}>

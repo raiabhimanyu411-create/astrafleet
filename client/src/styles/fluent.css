@@ -36,13 +36,13 @@
 /* ── Page header ──────────────────────────────────────────────────────────── */
 :where(.panel-shell) .panel-header h1 {
   margin: 6px 0 4px;
-  font-size: 20px;
+  font-size: var(--fs-20);
   font-weight: 700;
   letter-spacing: -0.015em;
   color: var(--fl-text);
 }
 
-:where(.panel-shell) .panel-header p { color: var(--fl-text-3); font-size: 13px; }
+:where(.panel-shell) .panel-header p { color: var(--fl-text-3); font-size: var(--fs-13); }
 
 :where(.panel-shell) .section-chip {
   padding: 0;
@@ -50,7 +50,7 @@
   background: none;
   box-shadow: none;
   color: var(--fl-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -67,7 +67,7 @@
 
 :where(.panel-shell) .card-label {
   color: var(--fl-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
 }
 
@@ -93,7 +93,7 @@
 :where(.panel-shell) .section-head h2 {
   margin: 2px 0 0;
   color: var(--fl-text);
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 650;
   letter-spacing: 0;
 }
@@ -101,7 +101,7 @@
 :where(.panel-shell) .af-section-title {
   margin: 0 0 14px;
   color: var(--fl-text);
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 650;
 }
 
@@ -111,11 +111,11 @@
 
 :where(.panel-shell) .af-label {
   color: var(--fl-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
 }
 
-:where(.panel-shell) .af-hint { color: var(--fl-text-3); font-size: 12px; }
+:where(.panel-shell) .af-hint { color: var(--fl-text-3); font-size: var(--fs-12); }
 
 :where(.panel-shell) .af-input,
 :where(.panel-shell) .af-select {
@@ -125,14 +125,14 @@
   border-radius: 6px;
   background: var(--fl-surface);
   color: var(--fl-text);
-  font-size: 13px;
+  font-size: var(--fs-13);
   box-shadow: none;
 }
 
 :where(.panel-shell) textarea.af-input { min-height: 84px; line-height: 1.45; }
 
 :where(.panel-shell) .af-input:hover,
-:where(.panel-shell) .af-select:hover { border-color: #BCC2CB; }
+:where(.panel-shell) .af-select:hover { border-color: var(--border-strong); }
 
 :where(.panel-shell) .af-input:focus,
 :where(.panel-shell) .af-select:focus {
@@ -153,7 +153,7 @@
 
 :where(.panel-shell) .af-actions { gap: 8px; padding-top: 2px; }
 :where(.panel-shell) .af-back-row { margin-bottom: 14px; }
-:where(.panel-shell) .af-back-btn { color: var(--fl-brand); font-size: 12px; }
+:where(.panel-shell) .af-back-btn { color: var(--fl-brand); font-size: var(--fs-12); }
 
 /* ── Buttons ──────────────────────────────────────────────────────────────── */
 :where(.panel-shell) .af-submit-btn {
@@ -164,7 +164,7 @@
   background: var(--fl-brand);
   box-shadow: none;
   color: #fff;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0;
   transform: none;
@@ -187,12 +187,12 @@
   background: var(--fl-surface);
   box-shadow: none;
   color: var(--fl-text);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
 }
 
 :where(.panel-shell) .header-action-button:hover:not(:disabled) {
-  border-color: #BCC2CB;
+  border-color: var(--border-strong);
   background: var(--fl-surface-2);
   box-shadow: none;
   transform: none;
@@ -228,7 +228,7 @@
   border: 0;
   background: var(--fl-surface-3);
   color: var(--fl-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 :where(.panel-shell) .status-pill::before {
@@ -257,7 +257,7 @@
 :where(.panel-shell) .state-card.error { border-color: #F3C9CC; background: var(--fl-danger-tint); }
 :where(.panel-shell) .state-card.error strong { color: var(--fl-danger); }
 :where(.panel-shell) .af-error-summary ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
-:where(.panel-shell) .af-error-summary li { color: var(--fl-text); font-size: 13px; line-height: 1.45; }
+:where(.panel-shell) .af-error-summary li { color: var(--fl-text); font-size: var(--fs-13); line-height: 1.45; }
 :where(.panel-shell) .af-error-link {
   padding: 0; border: 0; background: none; color: var(--fl-danger);
   font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
@@ -285,12 +285,12 @@
 
 :where(.panel-shell) .stat-card strong {
   margin: 6px 0 2px;
-  font-size: 20px;
+  font-size: var(--fs-20);
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
-:where(.panel-shell) .stat-card p { color: var(--fl-text-3); font-size: 12px; }
+:where(.panel-shell) .stat-card p { color: var(--fl-text-3); font-size: var(--fs-12); }
 
 /* ── Detail grids: label / value pairs instead of grey tiles ──────────────── */
 :where(.panel-shell) .detail-grid { gap: 0 24px; }
@@ -306,11 +306,11 @@
 :where(.panel-shell) .detail-grid span {
   margin-bottom: 2px;
   color: var(--fl-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
 }
 
-:where(.panel-shell) .detail-grid strong { color: var(--fl-text); font-size: 13px; font-weight: 600; }
+:where(.panel-shell) .detail-grid strong { color: var(--fl-text); font-size: var(--fs-13); font-weight: 600; }
 
 /* ── List rows ────────────────────────────────────────────────────────────── */
 :where(.panel-shell) .data-rows { gap: 0; }
@@ -330,7 +330,7 @@
 :where(.panel-shell .panel-main) table th {
   background: var(--fl-surface-2);
   color: var(--fl-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
 }
 
@@ -375,7 +375,7 @@
 .panel-shell .dispatch-quick-card span,
 .panel-shell .activity-quick-card span {
   color: var(--fl-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0;
 }
@@ -386,7 +386,7 @@
 .panel-shell .activity-quick-card strong {
   margin: 4px 0 2px;
   color: var(--fl-text);
-  font-size: 20px;
+  font-size: var(--fs-20);
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.01em;
@@ -397,7 +397,7 @@
 .panel-shell .activity-quick-card p {
   /* Wraps instead of cutting the explanation off mid-word ("Gross invoice val…"). */
   color: var(--fl-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.35;
 }
 
@@ -457,7 +457,7 @@
   background: none;
   box-shadow: none;
   color: var(--fl-text-3);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
@@ -515,7 +515,7 @@
 
 .panel-shell .billing-register-head {
   color: var(--fl-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0;
 }
@@ -530,10 +530,18 @@
 .panel-shell .notification-center-item:hover { background: var(--fl-surface-2); }
 .panel-shell .notification-center-item.unread .notification-center-copy strong { font-weight: 700; }
 
-/* Finance: metric strip is read-only; receivables and payouts tables use the full width */
-.panel-shell .finance-metrics .billing-command-item { cursor: default; }
-.panel-shell .finance-metrics .billing-command-item:hover { background: transparent; }
-.panel-shell .finance-stack { grid-template-columns: minmax(0, 1fr); }
+/* Finance (tester review): three numbers, each opens the list it counts; Money In / Money Out / VAT as tabs. */
+.panel-shell .finance-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.panel-shell .finance-metrics .billing-command-item { font: inherit; cursor: pointer; }
+.panel-shell .finance-metrics .billing-command-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.panel-shell .finance-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.panel-shell .finance-tabs { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.panel-shell .finance-tabs button { position: relative; flex: none; min-height: 44px; padding: 0 14px; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-14); font-weight: 500; cursor: pointer; }
+.panel-shell .finance-tabs button:hover { color: var(--text); }
+.panel-shell .finance-tabs button.active { color: var(--text); font-weight: 600; }
+.panel-shell .finance-tabs button.active::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--primary); }
+.panel-shell .finance-vat-grid { align-items: start; }
+@media (max-width: 640px) { .panel-shell .finance-metrics { grid-template-columns: minmax(0, 1fr); } .panel-shell .finance-metrics .billing-command-item { border-right: 0; border-top: 1px solid var(--border); min-height: 0; } }
 
 /* Inputs with a £ prefix keep room for the symbol */
 :where(.panel-shell) .af-input.af-input-prefixed { padding-left: 28px; }
@@ -543,20 +551,20 @@
 .fl-field {
   min-width: 0;
   padding: 10px 0;
-  border-bottom: 1px solid var(--fl-border, #E6E9EE);
+  border-bottom: 1px solid var(--fl-border, var(--border));
 }
 
 .fl-field-label {
   display: block;
   margin-bottom: 2px;
-  color: var(--fl-text-3, #59636E);
-  font-size: 12px;
+  color: var(--fl-text-3, var(--muted));
+  font-size: var(--fs-12);
   font-weight: 600;
 }
 
 .fl-field-value {
-  color: var(--fl-text, #1F2328);
-  font-size: 13px;
+  color: var(--fl-text, var(--text));
+  font-size: var(--fs-13);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -565,11 +573,11 @@
   .panel-shell .billing-command-strip,
   .panel-shell .alerts-command-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel-shell .billing-command-item strong,
-  .panel-shell .alerts-command-item strong { font-size: 16px; }
+  .panel-shell .alerts-command-item strong { font-size: var(--fs-16); }
 }
 
 /* Dispatch: first compliance reason under the "Do not dispatch" chip */
-.panel-shell .dispatch-issue-detail { display: block; max-width: 220px; margin-top: 4px; color: var(--fl-danger); font-size: 12px; line-height: 1.35; }
+.panel-shell .dispatch-issue-detail { display: block; max-width: 220px; margin-top: 4px; color: var(--fl-danger); font-size: var(--fs-12); line-height: 1.35; }
 
 /* Small inline text button (e.g. "Use this" next to a suggested amount) */
 .af-link-btn { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
@@ -603,7 +611,7 @@
 /* Back link on the left, page actions on the right, one row. */
 .panel-shell .af-back-row--actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .panel-shell .af-head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-.panel-shell .af-sub { margin: 4px 0 0; color: var(--text-soft); font-size: 13px; }
+.panel-shell .af-sub { margin: 4px 0 0; color: var(--text-soft); font-size: var(--fs-13); }
 
 /* A field that wraps a .fl-field draws one divider, not two. */
 .panel-shell .detail-grid > div:has(> .fl-field) { padding: 0; border-bottom: 0; }
@@ -651,28 +659,33 @@ body .panel-shell .panel-main :is(.af-submit-btn, .jb-btn, .dp-btn, .cu-btn, .vh
   min-height: 34px;
   padding: 0 12px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
 }
 
 body .panel-shell .panel-main :is(.jb-btn, .dp-btn, .cu-btn, .vh-btn, .dv-btn, .tk-btn, .emp-btn, .pb-btn, .st-btn, .rh-btn, .maintenance-command-actions .header-action-button):not(.primary, .is-primary, .rh-btn-primary, .danger) {
-  border: 1px solid #D0D5DC;
+  border: 1px solid var(--border-strong);
   background: #fff;
-  color: #1F2328;
+  color: var(--text);
 }
 
 body .panel-shell .panel-main :is(.jb-btn, .dp-btn, .cu-btn, .vh-btn, .dv-btn, .tk-btn, .emp-btn, .pb-btn, .st-btn, .rh-btn, .maintenance-command-actions .header-action-button):not(.primary, .is-primary, .rh-btn-primary, .danger):hover:not(:disabled) {
-  background: #F6F8FA;
+  background: var(--bg);
 }
 
 body .panel-shell .panel-main :is(.jb-btn, .dp-btn, .cu-btn, .vh-btn, .dv-btn, .tk-btn, .emp-btn, .maintenance-command-actions .header-action-button).danger {
   border: 1px solid #F0C2C6;
   background: #fff;
-  color: #C62828;
+  color: var(--danger);
 }
 /* The common secondary button: same font and corners (filter-row buttons keep the 42px input height). */
-body .panel-shell .panel-main .header-action-button { border-radius: 6px; font-size: 13px; }
+body .panel-shell .panel-main .header-action-button { border-radius: 6px; font-size: var(--fs-13); }
 /* Summary cards: label, number and note line up from the top in every card. */
 .panel-shell .billing-command-item { display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; }
+
+/* Billing: four numbers in one row (tester review). */
+.panel-shell .billing-page-shell .billing-command-strip,
+.billing-page-shell .billing-command-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 640px) { .billing-page-shell .billing-command-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

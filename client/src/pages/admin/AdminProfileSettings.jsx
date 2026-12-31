@@ -57,7 +57,6 @@ export function AdminProfileSettings() {
     <article className="content-card admin-profile-card">
       <div className="section-head">
         <div>
-          <span className="card-label">Your Account</span>
           <h2>Name, Email and Password</h2>
         </div>
         <StatusPill tone="neutral">{loading ? "Loading" : "Secure"}</StatusPill>

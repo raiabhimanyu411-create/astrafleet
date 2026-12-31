@@ -19,6 +19,10 @@ import { exportCsv } from "../../utils/csv";
 import { useAuthSession } from "../../utils/authSession";
 import { apiErrorMessage } from "../../utils/apiError";
 import { zeroTone } from "../../utils/zeroTone";
+import { DateInput } from "../../components/DateInput";
+import { TitleActions } from "../../components/PanelLayout";
+import { MoreMenu } from "../../components/MoreMenu";
+import { PopupClose } from "../../components/PopupClose";
 
 const emptyPayout = {
   payout_reference: "",
@@ -49,18 +53,6 @@ function matchesDate(itemDate, from, to) {
   return true;
 }
 
-// Plain words for the cards the server sends (the server labels stay as they are).
-const FINANCE_WORDING = {
-  "Total invoices": ["Invoices", "All invoices, drafts included"],
-  Overdue: ["Overdue invoices", "Past the due date, not paid"],
-  "Pending collection": ["Waiting for payment", "Sent, not overdue yet"],
-  Settled: ["Paid invoices", "Fully paid"],
-  "Receivable open": ["Customers owe us", "Sent invoices minus payments and credit notes"],
-  "Payable open": ["We owe suppliers", "Supplier payments not yet made"],
-  "Net cash position": ["Difference", "What we are owed minus what we owe"],
-  "Overdue exposure": ["Overdue amount", "Still owed on overdue invoices"]
-};
-
 export function AdminFinancePage() {
   const { data, error, loading, refetch } = usePanelData("/api/admin/finance");
   const navigate = useNavigate();
@@ -82,6 +74,8 @@ export function AdminFinancePage() {
   const [actionError, setActionError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [tab, setTab] = useState("in");
+  const [payoutFormOpen, setPayoutFormOpen] = useState(false);
 
   const collections = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -116,6 +110,16 @@ export function AdminFinancePage() {
     setActionError("");
   }
 
+  function openNewPayout() {
+    resetForm();
+    setPayoutFormOpen(true);
+  }
+
+  function closePayoutForm() {
+    setPayoutFormOpen(false);
+    resetForm();
+  }
+
   function startEdit(item) {
     setEditingId(item.id);
     setForm({
@@ -129,11 +133,8 @@ export function AdminFinancePage() {
       already_recorded: item.alreadyRecorded
     });
     setActionError("");
-    // The form sits below the lists: bring it into view.
-    window.setTimeout(() => {
-      formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      formRef.current?.querySelector("input")?.focus({ preventScroll: true });
-    }, 0);
+    setPayoutFormOpen(true);
+    window.setTimeout(() => formRef.current?.querySelector("input")?.focus(), 0);
   }
 
   async function handleInvoiceStatus(id, payment_status) {
@@ -162,7 +163,7 @@ export function AdminFinancePage() {
     setDeleting(true);
     try {
       await deletePayout(deleteTarget.id, payload);
-      if (editingId === deleteTarget.id) resetForm();
+      if (editingId === deleteTarget.id) closePayoutForm();
       setDeleteTarget(null);
       refetch(false);
     } catch (err) {
@@ -182,7 +183,7 @@ export function AdminFinancePage() {
       } else {
         await createPayout(form);
       }
-      resetForm();
+      closePayoutForm();
       refetch(false);
     } catch (err) {
       setActionError(apiErrorMessage(err, "Payment could not be saved."));
@@ -199,6 +200,19 @@ export function AdminFinancePage() {
     ]);
   }
 
+  // At most 3 numbers (tester review); each one opens the list it counts.
+  const position = Object.fromEntries((data?.cashPosition || []).map(item => [item.label, item]));
+  const metrics = [
+    { key: "owed", label: "Customers Owe Us", item: position["Receivable open"], note: "Sent invoices not paid yet", onClick: () => { setTab("in"); setInvoiceStatus(""); } },
+    { key: "overdue", label: "Overdue", item: position["Overdue exposure"], note: "Past the due date", tone: "danger", onClick: () => { setTab("in"); setInvoiceStatus("overdue"); } },
+    { key: "suppliers", label: "We Owe Suppliers", item: position["Payable open"], note: "Supplier payments not made", onClick: () => { setTab("out"); setPayoutStatus(""); } }
+  ];
+  const tabs = [
+    { key: "in", label: "Money In" },
+    { key: "out", label: "Money Out" },
+    { key: "vat", label: "VAT and Profit" }
+  ];
+
   return (
     <AdminWorkspaceLayout
       badge={data?.header?.badge || "Finance Management"}
@@ -207,63 +221,78 @@ export function AdminFinancePage() {
       description="What customers owe us, what we owe suppliers, and what is overdue."
       highlights={data?.highlights || []}
     >
-      <div className="finance-command-bar">
-        <button className="header-action-button" type="button" onClick={() => refetch(false)}>Refresh</button>
-        <button className="header-action-button" type="button" onClick={exportFinance}>Export CSV</button>
-      </div>
+      <TitleActions>
+        <MoreMenu items={[
+          { label: "Refresh", onClick: () => refetch(false) },
+          { label: "Export CSV", onClick: exportFinance }
+        ]} />
+        <button className="af-submit-btn" type="button" onClick={openNewPayout}>Add Supplier Payment</button>
+      </TitleActions>
 
       <StateNotice loading={loading} error={error} />
 
-      {actionError && (
+      {actionError && !payoutFormOpen && (
         <div className="state-card error" style={{ marginBottom: 16 }}>
           <span className="state-dot error" />
           <div><strong>Action Error</strong><p>{actionError}</p></div>
         </div>
       )}
 
-      {/* Key numbers as one calm strip; colour only where something needs attention. */}
       <section className="billing-command-strip finance-metrics" aria-label="Finance overview">
-        {[...(data?.stats || []), ...(data?.cashPosition || [])].map((item) => (
-          <div className={`billing-command-item ${zeroTone(item.value, item.tone || "neutral")}`} key={item.label}>
-            <span>{asLabel(FINANCE_WORDING[item.label]?.[0] || item.label)}</span>
-            <strong>{item.value}</strong>
-            <small>{asLabel(FINANCE_WORDING[item.label]?.[1] || item.description)}</small>
-          </div>
+        {metrics.map((metric) => (
+          <button type="button" className={`billing-command-item ${zeroTone(metric.item?.value, metric.tone || metric.item?.tone || "neutral")}`} key={metric.key} onClick={metric.onClick}>
+            <span title={metric.label}>{metric.label}</span>
+            <strong>{metric.item?.value ?? "—"}</strong>
+            <small>{metric.note}</small>
+          </button>
         ))}
       </section>
 
-      <section className="content-card finance-filter-card">
-        <input
-          className="af-input"
-          placeholder="Search invoice, customer, supplier, or lane..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
-        <select aria-label="Invoice status" className="af-select" value={invoiceStatus} onChange={e => setInvoiceStatus(e.target.value)}>
-          <option value="">All Invoice Statuses</option>
-          <option value="draft">Draft</option>
-          <option value="sent">Sent</option>
-          <option value="overdue">Overdue</option>
-          <option value="paid">Paid</option>
-          <option value="hold">On Hold</option>
-        </select>
-        <select aria-label="Supplier payment status" className="af-select" value={payoutStatus} onChange={e => setPayoutStatus(e.target.value)}>
-          <option value="">All Supplier Payments</option>
-          <option value="scheduled">Scheduled</option>
-          <option value="processing">Processing</option>
-          <option value="paid">Paid</option>
-          <option value="hold">Hold</option>
-        </select>
-        <label className="filter-date"><span>Due From</span><input className="af-input" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} /></label>
-        <label className="filter-date"><span>To</span><input className="af-input" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} /></label>
-      </section>
+      <nav className="finance-tabs" role="tablist" aria-label="Finance">
+        {tabs.map((item) => (
+          <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? "active" : ""} onClick={() => setTab(item.key)}>
+            {item.label}
+          </button>
+        ))}
+      </nav>
 
-      <section className="content-grid finance-stack">
+      {tab !== "vat" && (
+        <section className="content-card finance-filter-card">
+          <input
+            className="af-input"
+            placeholder={tab === "in" ? "Search invoice or customer..." : "Search supplier, reference or lane..."}
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+          {tab === "in" ? (
+            <select aria-label="Invoice status" className="af-select" value={invoiceStatus} onChange={e => setInvoiceStatus(e.target.value)}>
+              <option value="">Still Owed</option>
+              <option value="draft">Draft</option>
+              <option value="sent">Sent</option>
+              <option value="overdue">Overdue</option>
+              <option value="paid">Paid</option>
+              <option value="hold">On Hold</option>
+            </select>
+          ) : (
+            <select aria-label="Supplier payment status" className="af-select" value={payoutStatus} onChange={e => setPayoutStatus(e.target.value)}>
+              <option value="">All Supplier Payments</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="processing">Processing</option>
+              <option value="paid">Paid</option>
+              <option value="hold">Hold</option>
+            </select>
+          )}
+          <label className="filter-date"><span>Due From</span><DateInput className="af-input" value={dateFrom} onChange={e => setDateFrom(e.target.value)} /></label>
+          <label className="filter-date"><span>To</span><DateInput className="af-input" value={dateTo} onChange={e => setDateTo(e.target.value)} /></label>
+        </section>
+      )}
+
+      {tab === "in" && (
+      <section className="finance-stack">
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Money In</span>
-              <h2>{invoiceStatus === "paid" ? "Paid Invoices" : invoiceStatus === "draft" ? "Draft invoices, not sent yet" : "Who Owes Us"}</h2>
+                            <h2>{invoiceStatus === "paid" ? "Paid Invoices" : invoiceStatus === "draft" ? "Draft invoices, not sent yet" : "Who Owes Us"}</h2>
             </div>
             {!invoiceStatus && !dateFrom && !dateTo && (
               <div className="finance-switch" role="group" aria-label="Show">
@@ -328,11 +357,15 @@ export function AdminFinancePage() {
           <ShowMore total={collections.length} shown={invoiceRows} onMore={() => setInvoiceRows(count => count + 100)} /></>}
         </article>
 
+      </section>
+      )}
+
+      {tab === "out" && (
+      <section className="finance-stack">
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Money Out</span>
-              <h2>Supplier Payments</h2>
+                            <h2>Supplier Payments</h2>
             </div>
           </div>
 
@@ -377,7 +410,7 @@ export function AdminFinancePage() {
                 ))}
                 {!loading && payouts.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="finance-empty">{search || payoutStatus || dateFrom || dateTo ? "No supplier payments match your filters." : "No supplier payments yet. Add one below."}</td>
+                    <td colSpan={6} className="finance-empty">{search || payoutStatus || dateFrom || dateTo ? "No supplier payments match your filters." : "No supplier payments yet. Use Add Supplier Payment."}</td>
                   </tr>
                 )}
               </tbody>
@@ -386,76 +419,16 @@ export function AdminFinancePage() {
           <ShowMore total={payouts.length} shown={payoutRows} onMore={() => setPayoutRows(count => count + 100)} />
         </article>
       </section>
+      )}
 
-      <section className="content-grid">
+      {tab === "vat" && (
+        <section className="content-grid finance-vat-grid">
+          <VatCard />
         <article className="content-card">
           <div className="section-head">
             <div>
-              <span className="card-label">Money Out</span>
-              <h2>{editingId ? "Edit Supplier Payment" : "Add Supplier Payment"}</h2>
-            </div>
-            {editingId && <button className="header-action-button" type="button" onClick={resetForm}>New Payment</button>}
-          </div>
-
-          <form className="af-form" ref={formRef} onSubmit={handleSubmit}>
-            <div className="af-grid-2">
-              <label className="af-field">
-                <span className="af-label">Reference</span>
-                <input className="af-input" value={form.payout_reference} onChange={e => setForm(prev => ({ ...prev, payout_reference: e.target.value.toUpperCase() }))} placeholder="E.g. PAY-240" required />
-              </label>
-              <label className="af-field">
-                <span className="af-label">Supplier</span>
-                <input className="af-input" value={form.vendor_name} onChange={e => setForm(prev => ({ ...prev, vendor_name: e.target.value }))} placeholder="E.g. Shell or the garage name" required />
-              </label>
-              <label className="af-field">
-                <span className="af-label">Lane Code</span>
-                <input className="af-input" value={form.lane_code} onChange={e => setForm(prev => ({ ...prev, lane_code: e.target.value.toUpperCase() }))} placeholder="E.g. LON-MAN" />
-              </label>
-              <label className="af-field">
-                <span className="af-label">Amount (£)</span>
-                <input className="af-input" type="number" min="0.01" step="0.01" value={form.amount_gbp} onChange={e => setForm(prev => ({ ...prev, amount_gbp: e.target.value }))} required />
-              </label>
-              <label className="af-field">
-                <span className="af-label">Due Date</span>
-                <input className="af-input" type="date" value={form.due_date} onChange={e => setForm(prev => ({ ...prev, due_date: e.target.value }))} required />
-              </label>
-              <label className="af-field">
-                <span className="af-label">Status</span>
-                <select className="af-select" value={form.payout_status} onChange={e => setForm(prev => ({ ...prev, payout_status: e.target.value }))}>
-                  <option value="scheduled">Scheduled</option>
-                  <option value="processing">Processing</option>
-                  <option value="paid">Paid</option>
-                  <option value="hold">Hold</option>
-                </select>
-              </label>
-            </div>
-            <label className="af-field">
-              <span className="af-label">Notes</span>
-              <textarea className="af-input" style={{ minHeight: 76, resize: "vertical" }} value={form.notes} onChange={e => setForm(prev => ({ ...prev, notes: e.target.value }))} placeholder="Anything the team should know about this payment" />
-            </label>
-            <label className="finance-check">
-              <input type="checkbox" checked={form.already_recorded} onChange={e => setForm(prev => ({ ...prev, already_recorded: e.target.checked }))} />
-              <span>This cost is already in Maintenance or a driver's expenses. Do not count it twice in profit.</span>
-            </label>
-            <div className="af-actions">
-              {editingId && (
-                <button className="header-action-button danger" type="button" onClick={() => setDeleteTarget({ id: editingId, reference: form.payout_reference, vendorName: form.vendor_name })}>
-                  Delete
-                </button>
-              )}
-              <button className="af-submit-btn" type="submit" disabled={saving}>
-                {saving ? "Saving..." : editingId ? "Save Changes" : "Add Payment"}
-              </button>
-            </div>
-          </form>
-        </article>
-
-        <div className="finance-side">
-        <article className="content-card">
-          <div className="section-head">
-            <div>
-              <span className="card-label">Profit So Far</span>
-              <h2>Money In Minus Costs, Without VAT</h2>
+              <h2>Profit So Far</h2>
+              <p className="finance-note">Money in minus costs, without VAT.</p>
             </div>
           </div>
           {data?.profit && (
@@ -469,9 +442,73 @@ export function AdminFinancePage() {
           )}
           <p className="finance-note">Driver and staff wages are not included. The same figure is on Overview.</p>
         </article>
-        <VatCard />
+        </section>
+      )}
+
+      {/* Add or change a supplier payment: a side panel, like every other form (tester review). */}
+      {payoutFormOpen && (
+        <div className="modal-backdrop af-side" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !saving) closePayoutForm(); }}>
+          <div className="reason-modal" role="dialog" aria-modal="true" aria-labelledby="payout-form-title">
+            <div className="section-head">
+              <h2 id="payout-form-title">{editingId ? "Edit Supplier Payment" : "Add Supplier Payment"}</h2>
+              <PopupClose onClick={closePayoutForm} />
+            </div>
+            {actionError && <p className="billing-modal-error" role="alert">{actionError}</p>}
+          <form className="af-form" ref={formRef} onSubmit={handleSubmit}>
+                <div className="af-grid-2">
+                  <label className="af-field">
+                    <span className="af-label">Reference</span>
+                    <input className="af-input" value={form.payout_reference} onChange={e => setForm(prev => ({ ...prev, payout_reference: e.target.value.toUpperCase() }))} placeholder="E.g. PAY-240" required />
+                  </label>
+                  <label className="af-field">
+                    <span className="af-label">Supplier</span>
+                    <input className="af-input" value={form.vendor_name} onChange={e => setForm(prev => ({ ...prev, vendor_name: e.target.value }))} placeholder="E.g. Shell or the garage name" required />
+                  </label>
+                  <label className="af-field">
+                    <span className="af-label">Lane Code</span>
+                    <input className="af-input" value={form.lane_code} onChange={e => setForm(prev => ({ ...prev, lane_code: e.target.value.toUpperCase() }))} placeholder="E.g. LON-MAN" />
+                  </label>
+                  <label className="af-field">
+                    <span className="af-label">Amount (£)</span>
+                    <input className="af-input" type="number" min="0.01" step="0.01" value={form.amount_gbp} onChange={e => setForm(prev => ({ ...prev, amount_gbp: e.target.value }))} required />
+                  </label>
+                  <label className="af-field">
+                    <span className="af-label">Due Date</span>
+                    <DateInput className="af-input" value={form.due_date} onChange={e => setForm(prev => ({ ...prev, due_date: e.target.value }))} required />
+                  </label>
+                  <label className="af-field">
+                    <span className="af-label">Status</span>
+                    <select className="af-select" value={form.payout_status} onChange={e => setForm(prev => ({ ...prev, payout_status: e.target.value }))}>
+                      <option value="scheduled">Scheduled</option>
+                      <option value="processing">Processing</option>
+                      <option value="paid">Paid</option>
+                      <option value="hold">Hold</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="af-field">
+                  <span className="af-label">Notes</span>
+                  <textarea className="af-input" style={{ minHeight: 76, resize: "vertical" }} value={form.notes} onChange={e => setForm(prev => ({ ...prev, notes: e.target.value }))} placeholder="Anything the team should know about this payment" />
+                </label>
+                <label className="finance-check">
+                  <input type="checkbox" checked={form.already_recorded} onChange={e => setForm(prev => ({ ...prev, already_recorded: e.target.checked }))} />
+                  <span>This cost is already in Maintenance or a driver's expenses. Do not count it twice in profit.</span>
+                </label>
+                <div className="af-actions">
+                  {editingId && (
+                    <button className="header-action-button danger" type="button" onClick={() => setDeleteTarget({ id: editingId, reference: form.payout_reference, vendorName: form.vendor_name })}>
+                      Delete
+                    </button>
+                  )}
+                  <button className="af-submit-btn" type="submit" disabled={saving}>
+                    {saving ? "Saving..." : editingId ? "Save Changes" : "Add Payment"}
+                  </button>
+                </div>
+              </form>
+          </div>
         </div>
-      </section>
+      )}
+
       <DeleteReasonModal
         open={Boolean(deleteTarget)}
         title="Delete Supplier Payment"

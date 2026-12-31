@@ -3,7 +3,6 @@ import { statusLabel } from "../../components/StatusPill";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { getHome } from "../../api/homeApi";
-import { NotificationBell } from "../../components/NotificationBell";
 import { firstNameOf, useAuthSession } from "../../utils/authSession";
 import { AdminWorkspaceLayout } from "./AdminWorkspaceLayout";
 import "./RoleHomePage.css";
@@ -230,7 +229,7 @@ function Kpi({ kpi }) {
   const body = (
     <>
       <span className="rh-kpi-top">
-        <span className="rh-kpi-label">{asLabel(kpi.label)}</span>
+        <span className="rh-kpi-label" title={asLabel(kpi.label)}>{asLabel(kpi.label)}</span>
         {kpi.icon && <span className={`rh-kpi-icon rh-tone-${kpi.tone || "neutral"}`}><Icon name={kpi.icon} /></span>}
       </span>
       <strong className={`rh-kpi-value ${kpi.tone === "danger" && Number(kpi.value) && !kpi.segments ? "is-danger" : ""} ${kpi.muted ? "is-muted" : ""}`}>{formatValue(kpi.value, kpi.format)}</strong>
@@ -432,12 +431,12 @@ export function RoleHomePage() {
   const dangerCount = (data?.attention || []).filter((item) => item.tone === "danger").length;
 
   return (
-    <AdminWorkspaceLayout title="My Dashboard" description="" highlights={[]} hideHeaderIntro pageOwnsBell className="role-home-shell">
+    <AdminWorkspaceLayout title="My Dashboard" description="" highlights={[]} hideHeaderIntro className="role-home-shell">
       <div className="rh-page">
         <header className="rh-head">
           <div className="rh-head-text">
-            <p className="rh-eyebrow">{ukDate.format(now)}{data?.roleLabel ? ` · ${data.roleLabel}` : ""}</p>
             <h1>{greeting(now)}{firstName ? `, ${firstName}` : ""}</h1>
+            <p className="rh-eyebrow">{ukDate.format(now)}{data?.roleLabel ? ` · ${data.roleLabel}` : ""}</p>
             {data && (
               <p className="rh-summary">
                 {data.attentionTotal === 0
@@ -468,7 +467,6 @@ export function RoleHomePage() {
               <span className="rh-live" aria-hidden="true" />
               {syncedAt ? `Updated ${ukTime.format(syncedAt)}` : "Connecting…"}
             </button>
-            {isAdmin && <NotificationBell fetchUrl="/api/admin/notifications" viewAllTo="/admin/alerts?tab=updates" />}
           </div>
         </header>
 

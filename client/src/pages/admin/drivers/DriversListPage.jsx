@@ -1,4 +1,5 @@
 import { asLabel } from "../../../utils/titleCase";
+import { TitleActions } from "../../../components/PanelLayout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { deleteDriver, getDrivers, setDriverArchived, updateDriverInline } from "../../../api/driverApi";
@@ -45,13 +46,6 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  function saveText(field, current) {
-    return e => {
-      const next = e.target.value.trim();
-      if (next !== String(current ?? "").trim()) onInline(d, field, next);
-    };
-  }
-
   return (
     <div className="dv-panel-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <aside className="dv-panel" role="dialog" aria-modal="true" aria-labelledby="dv-panel-title">
@@ -91,17 +85,20 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
           <section className="dv-section">
             <div className="dv-section-head">
               <h3>Contact</h3>
-              <span className="dv-save-state" aria-live="polite">{busy ? "Saving…" : "Changes Save Automatically"}</span>
             </div>
             <div className="dv-fields">
-              <label className="dv-field">
-                <span>Name</span>
-                <input className="dv-input" defaultValue={d.fullName} disabled={d.archived} onBlur={saveText("fullName", d.fullName)} />
-              </label>
-              <label className="dv-field">
-                <span>Phone</span>
-                <input className="dv-input" type="tel" defaultValue={blank(d.phone)} disabled={d.archived} onBlur={saveText("phone", blank(d.phone))} />
-              </label>
+              {blank(d.phone) && (
+                <div className="dv-field">
+                  <span>Phone</span>
+                  <p className="dv-static"><a href={`tel:${blank(d.phone).replace(/\s+/g, "")}`}>{d.phone}</a></p>
+                </div>
+              )}
+              {blank(d.homeDepot) && (
+                <div className="dv-field">
+                  <span>Home Depot</span>
+                  <p className="dv-static">{d.homeDepot}</p>
+                </div>
+              )}
               <div className="dv-field">
                 <span>Driver App Login</span>
                 <p className="dv-static">
@@ -141,7 +138,6 @@ function DriverPanel({ driver: d, busy, onClose, onInline, onArchive, onDelete, 
 
         <footer className="dv-panel-foot">
           <button className="dv-btn primary" type="button" onClick={() => onMessage(d)}>Message</button>
-          <button className="dv-btn" type="button" onClick={() => navigate(`/admin/drivers/${d.id}`)}>Full Profile</button>
           <button className="dv-btn" type="button" onClick={() => navigate(`/admin/drivers/${d.id}/edit`)}>Edit</button>
           <span className="dv-foot-spacer" />
           <button className="dv-btn" type="button" disabled={busy} onClick={() => onArchive(d, !d.archived)}>
@@ -165,7 +161,9 @@ export function DriversListPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
   const [showArchived, setShowArchived] = useState(false);
-  const [openId, setOpenId] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // /admin/drivers/:id and the top-bar search open a driver as ?driver=<id>.
+  const [openId, setOpenId] = useState(() => Number(searchParams.get("driver")) || null);
   const [busyId, setBusyId] = useState(null);
 
   // Only the first load shows the loading notice; edits refresh quietly.
@@ -196,7 +194,10 @@ export function DriversListPage() {
   }, []);
 
   // The Alerts page links here with ?chat=<driver id>.
-  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const linkedDriver = Number(searchParams.get("driver"));
+    if (linkedDriver) setOpenId(linkedDriver);
+  }, [searchParams]);
   const linkedChat = Number(searchParams.get("chat")) || null;
   useEffect(() => {
     if (!linkedChat) return;
@@ -364,14 +365,14 @@ export function DriversListPage() {
             Messages {unreadTotal > 0 && <span className="dv-tab-count unread">{unreadTotal}</span>}
           </button>
         </div>
-        <div className="dv-actions">
+        <TitleActions>
           <button className="dv-btn subtle" type="button" onClick={load}>Refresh</button>
           {view === "drivers" && <button className="dv-btn subtle" type="button" onClick={exportDrivers}>Export</button>}
           <button className="dv-btn primary" type="button" onClick={() => navigate("/admin/drivers/new")}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
             Add Driver
           </button>
-        </div>
+        </TitleActions>
       </div>
 
       <StateNotice loading={loading && !data} error={error} />

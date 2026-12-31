@@ -27,12 +27,16 @@ import { DayPlan } from "./DayPlan";
 import { JobStopsEditor } from "./JobStopsEditor";
 import { confirmDialog, promptDialog, toast } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { DateInput } from "../../../components/DateInput";
+import { TitleActions } from "../../../components/PanelLayout";
+import { MoreMenu } from "../../../components/MoreMenu";
+import { PopupClose } from "../../../components/PopupClose";
 
 const STATUS_OPTIONS = [
   { value: "", label: "All Statuses" },
   { value: "planned", label: "Planned" },
   { value: "loading", label: "Loading" },
-  { value: "active", label: "Active" },
+  { value: "active", label: "On the Road" },
   { value: "completed", label: "Completed" },
   { value: "blocked", label: "Blocked" },
   { value: "failed", label: "Failed" },
@@ -58,7 +62,7 @@ const SORT_OPTIONS = [
 
 const DRIVER_STATUS_LABEL = {
   offered: "Offered", accepted: "Accepted", arrived_pickup: "At Pickup",
-  loaded: "Loaded", in_transit: "In Transit", arrived_drop: "At Drop",
+  loaded: "Loaded", in_transit: "On the Road", arrived_drop: "At Drop",
   delivered: "Delivered", failed_delivery: "Failed", declined: "Declined"
 };
 
@@ -72,7 +76,7 @@ const JOB_TABS = [
   { key: "day", label: "Day Plan" },
   { key: "upcoming", label: "Upcoming" },
   { key: "overdue", label: "Overdue / Missed" },
-  { key: "intransit", label: "In Transit" },
+  { key: "intransit", label: "On the Road" },
   { key: "completed", label: "Completed" },
   { key: "history", label: "All Jobs" }
 ];
@@ -87,7 +91,7 @@ const TAB_STATUSES = {
 };
 
 const STATUS_LABEL = {
-  planned: "Planned", loading: "Loading", active: "In Transit", completed: "Completed",
+  planned: "Planned", loading: "Loading", active: "On the Road", completed: "Completed",
   blocked: "Blocked", failed: "Failed", cancelled: "Cancelled"
 };
 
@@ -253,7 +257,7 @@ function JobDetailsModal({ job, onClose }) {
       <div className="rjd-modal" onClick={e => e.stopPropagation()}>
         <div className="rjd-modal-head">
           <span className="rjd-modal-title">Job {job.code} Details</span>
-          <button className="rjd-modal-close" type="button" onClick={onClose}>✕</button>
+          <PopupClose onClick={onClose} />
         </div>
 
         <div className="rjd-tabs">
@@ -469,7 +473,6 @@ export function JobsListPage() {
   // null = all weeks (Upcoming used to show only this week, so next week's jobs looked missing).
   const [weekOffset, setWeekOffset] = useState(null);
   const [selectedDate, setSelectedDate] = useState("");
-  const [showUnassignedOnly, setShowUnassignedOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
   const [sortBy, setSortBy] = useState("date_asc");
@@ -556,12 +559,12 @@ export function JobsListPage() {
 
   function clearAllFilters() {
     setSearch(""); setStatusFilter(""); setPriorityFilter("");
-    setAttentionFilter(""); setShowUnassignedOnly(false); setSelectedDate("");
+    setAttentionFilter(""); setSelectedDate("");
   }
 
-  const activeFilterCount = [selectedDate, statusFilter, priorityFilter, attentionFilter, showUnassignedOnly, weekOffset != null]
+  const activeFilterCount = [selectedDate, statusFilter, priorityFilter, attentionFilter, weekOffset != null]
     .filter(Boolean).length;
-  const hasActiveFilters = Boolean(search || statusFilter || priorityFilter || attentionFilter || showUnassignedOnly || selectedDate);
+  const hasActiveFilters = Boolean(search || statusFilter || priorityFilter || attentionFilter || selectedDate);
 
   // The week selector applies to Upcoming and In transit only; it is hidden on the other tabs.
   function jobMatchesDateRange(job, tabId) {
@@ -582,14 +585,13 @@ export function JobsListPage() {
     return (data?.jobs || []).filter(job => {
       if (statusFilter && job.status !== statusFilter) return false;
       if (priorityFilter && job.priority !== priorityFilter) return false;
-      if (showUnassignedOnly && !isAssignmentGap(job)) return false;
       if (!query) return true;
       return [job.code, job.customer, job.driver, job.vehicle, job.trailer,
               job.pickupAddress, job.dropAddress, job.lane, job.routeCode, job.loadType,
               job.reference, job.loadId]
         .some(v => String(v || "").toLowerCase().includes(query));
     });
-  }, [data, search, showUnassignedOnly, statusFilter, priorityFilter]);
+  }, [data, search, statusFilter, priorityFilter]);
 
   const baseFilteredJobs = useMemo(() => {
     const statusSet = new Set(TAB_STATUSES[tab] || []);
@@ -801,25 +803,21 @@ export function JobsListPage() {
               </button>
             ))}
           </div>
-          <div className="jb-actions">
-            <button className="jb-btn subtle" type="button" onClick={load}>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5V6h-2.5" /></svg>
-              Refresh
-            </button>
-            <button className="jb-btn subtle" type="button" onClick={exportJobs}>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 14.5V16h12v-1.5" /></svg>
-              Export
-            </button>
-            <button className="jb-btn subtle" type="button" onClick={() => setShowImport(true)}>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V4m0 0L6.5 7.5M10 4l3.5 3.5M4 14.5V16h12v-1.5" /></svg>
-              Upload CSV
-            </button>
-            <button className="jb-btn primary" type="button" onClick={() => navigate("/admin/jobs/new")}>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-              New Job
-            </button>
-          </div>
         </div>
+        <TitleActions>
+          <button className="jb-btn subtle" type="button" onClick={load}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5V6h-2.5" /></svg>
+            Refresh
+          </button>
+          <MoreMenu className="jb-btn subtle" items={[
+            { label: "Export", onClick: exportJobs },
+            { label: "Upload CSV", onClick: () => setShowImport(true) }
+          ]} />
+          <button className="jb-btn primary" type="button" onClick={() => navigate("/admin/jobs/new")}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+            New Job
+          </button>
+        </TitleActions>
 
         {tab === "day" ? (
           <>
@@ -860,10 +858,9 @@ export function JobsListPage() {
             </button>
           )}
 
-          <input
+          <DateInput
             className="jb-input"
             aria-label="Filter jobs by exact date"
-            type="date"
             value={selectedDate}
             onChange={e => setSelectedDate(e.target.value)}
           />
@@ -879,12 +876,6 @@ export function JobsListPage() {
           <select className="jb-input" aria-label="Sort by" value={sortBy} onChange={e => setSortBy(e.target.value)}>
             {SORT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>Sort: {asLabel(opt.label)}</option>)}
           </select>
-
-          <label className="jb-switch">
-            <input type="checkbox" role="switch" checked={showUnassignedOnly} onChange={() => setShowUnassignedOnly(v => !v)} />
-            <span className="jb-switch-track" aria-hidden="true"><span /></span>
-            Unassigned Only
-          </label>
         </div>
 
         {/* ── Attention filters + result count ── */}
@@ -1099,7 +1090,7 @@ export function JobsListPage() {
                     <span className="jb-flags">
                       {job.priority !== "standard" && <span className={`jb-flag ${PRIORITY_TONE[job.priority] || "neutral"}`}>{job.priority}</span>}
                       {job.missed && <span className="jb-flag danger">Missed</span>}
-                      {job.complianceIssues?.length > 0 && <span className="jb-flag danger" title={job.complianceIssues.join("\n")}>Do Not Dispatch</span>}
+                      {job.complianceIssues?.length > 0 && <span className="jb-flag danger" title={job.complianceIssues.join("\n")}>Not Road-Legal</span>}
                       {hasGap && <span className="jb-flag warning">Assignment Gap</span>}
                       {podPending && <span className="jb-flag warning">POD Pending</span>}
                       {job.hasDriverEtaUpdate && <span className="jb-flag info">Driver ETA {job.etaTime}</span>}
@@ -1369,6 +1360,7 @@ export function JobsListPage() {
             <div className="relay-modal-header">
               <strong>Driver Chat</strong>
               <span>{chatModalJob.code} · {chatModalJob.driver}</span>
+              <PopupClose onClick={() => setChatModalJob(null)} />
             </div>
             <DriverChatWidget
               compact
@@ -1387,6 +1379,7 @@ export function JobsListPage() {
             <div className="relay-modal-header">
               <strong>Report Delay</strong>
               <span>{delayTarget.code} · {delayTarget.customer}</span>
+              <PopupClose onClick={() => setDelayTarget(null)} />
             </div>
             <div className="relay-modal-body">
               <label className="relay-modal-label">Delay Reason</label>
@@ -1425,6 +1418,7 @@ export function JobsListPage() {
             <div className="relay-modal-header">
               <strong>Report Breakdown & Replace Vehicle</strong>
               <span>{replaceTarget.code} · {replaceTarget.customer}</span>
+              <PopupClose onClick={() => setReplaceTarget(null)} />
             </div>
             <div className="relay-modal-body">
               <label className="relay-modal-label">Current Truck</label>

@@ -71,7 +71,7 @@ async function assetRows(openJobs) {
       rows.push({
         key: `${type}-${asset.id}`, version: [...found, ...faults.map(row => row.id), ...(stop ? jobs.map(job => job.id) : [])].join("|"), type: "Trucks",
         tone: inUse || (stop && !offRoad) ? "danger" : "warning",
-        title: `${stop ? "Do not send out" : "Defect"}: ${type === "trailer" ? "trailer " : ""}${asset.name}`,
+        title: `${stop ? "Not road-legal" : "Defect"}: ${type === "trailer" ? "trailer " : ""}${asset.name}`,
         body: `${what}.${inUse ? ` It is on job ${short(jobs.map(job => job.trip_code))}: choose another ${type === "trailer" ? "trailer" : "truck"}.` : ""}`,
         since: !reasons.length && faults.length ? (serious[0] || faults[0]).reported_at : null,
         pages: inUse ? [...TRUCK_PAGES, ...JOB_PAGES] : TRUCK_PAGES,

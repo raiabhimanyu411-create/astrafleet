@@ -1,0 +1,142 @@
+/* One search for the whole TMS. The box sits at the top of the menu (left), the phone top bar has an icon. */
+.gs-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+
+.gs-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  margin: 4px 0 8px;
+  padding: 0 8px 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #B8C4D6;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.gs-trigger:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.gs-trigger:focus-visible { outline: 2px solid #7DB9F2; outline-offset: 2px; }
+.gs-trigger-text { flex: 1; text-align: left; }
+.gs-trigger kbd {
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+  color: #8B9BB4;
+  font: inherit;
+  font-size: 11px;
+}
+
+.gs-trigger-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border, #D0D5DC);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--text, #1F2937);
+  cursor: pointer;
+}
+.gs-trigger-icon .gs-icon { width: 18px; height: 18px; }
+
+.gs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 10vh 16px 16px;
+  background: rgba(16, 24, 40, 0.42);
+}
+.gs-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: 72vh;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  box-shadow: 0 24px 60px rgba(16, 24, 40, 0.28);
+}
+.gs-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--border, #E4E7EC);
+  color: var(--text-muted, #667085);
+}
+.gs-input-row .gs-icon { width: 18px; height: 18px; }
+.gs-input-row input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text, #1F2937);
+  font: inherit;
+  font-size: 16px;
+}
+.gs-close {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border, #D0D5DC);
+  border-radius: 6px;
+  background: var(--surface-2, #F9FAFB);
+  color: var(--text-muted, #667085);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.gs-results { flex: 1; overflow-y: auto; padding: 6px; }
+.gs-hint { margin: 0; padding: 14px 12px; color: var(--text-muted, #667085); font-size: 14px; }
+.gs-error { color: var(--danger-text, #B42318); }
+.gs-group + .gs-group { margin-top: 4px; }
+.gs-group h3 {
+  margin: 0;
+  padding: 8px 12px 4px;
+  color: var(--text-muted, #667085);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.gs-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text, #1F2937);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gs-item.active { background: var(--primary-soft, #EAF3FD); }
+.gs-item-text { display: grid; min-width: 0; }
+.gs-item-text strong { font-size: 14px; font-weight: 600; }
+.gs-item-text small { overflow: hidden; color: var(--text-muted, #667085); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.gs-foot {
+  display: flex;
+  gap: 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border, #E4E7EC);
+  color: var(--text-muted, #667085);
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .gs-backdrop { padding: 0; }
+  .gs-dialog { width: 100%; max-height: 100vh; height: 100%; border-radius: 0; }
+  .gs-foot { display: none; }
+  .gs-item { min-height: 52px; }
+}

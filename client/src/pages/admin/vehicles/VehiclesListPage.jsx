@@ -1,17 +1,20 @@
 import { asLabel } from "../../../utils/titleCase";
+import { TitleActions } from "../../../components/PanelLayout";
+import { kmToMiles, milesToKm } from "../../../utils/distance";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { createTrolley, deleteTrolley, deleteVehicle, getVehicles, updateTrolleyInline, updateVehicleInline } from "../../../api/vehicleApi";
 import { StateNotice } from "../../../components/StateNotice";
 import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import "./VehiclesListPage.css";
 import { confirmDialog, promptDialog } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { DateInput } from "../../../components/DateInput";
 
 const VEHICLE_STATUS = [
   { value: "available", label: "Available", tone: "success" },
   { value: "planned", label: "Planned", tone: "info" },
-  { value: "in_transit", label: "In Transit", tone: "info" },
+  { value: "in_transit", label: "On the Road", tone: "info" },
   { value: "maintenance", label: "In Workshop", tone: "warning" },
   { value: "stopped", label: "Stopped", tone: "danger" }
 ];
@@ -109,19 +112,29 @@ function Problem({ text }) {
   return text ? <em className="vh-field-error" role="alert">Not saved. {text}</em> : null;
 }
 
-function TextField({ label, value, onSave, type = "text", disabled, mono, transform, problem }) {
+function trailerDraft(t) {
+  const shown = value => (value == null || value === "—" ? "" : String(value));
+  return {
+    registrationNumber: shown(t?.registrationNumber),
+    trailerCode: shown(t?.trailerCode),
+    trailerType: shown(t?.trailerType),
+    status: shown(t?.status),
+    capacityTonnes: shown(t?.capacityTonnes),
+    palletSpaces: shown(t?.palletSpaces),
+    currentLocation: shown(t?.currentLocation)
+  };
+}
+
+function DraftField({ label, value, onChange, type = "text", mono, problem }) {
   return (
     <label className="vh-field">
       <span>{asLabel(label)}</span>
       <input
-        key={String(value ?? "")}
         className={`vh-input${mono ? " mono" : ""}${problem ? " invalid" : ""}`}
         aria-invalid={Boolean(problem)}
         type={type}
-        defaultValue={value}
-        disabled={disabled}
-        onChange={transform ? e => { e.target.value = transform(e.target.value); } : undefined}
-        onBlur={e => { if (problem || String(e.target.value).trim() !== String(value ?? "").trim()) onSave(e.target.value.trim()); }}
+        value={value}
+        onChange={e => onChange(e.target.value)}
       />
       <Problem text={problem} />
     </label>
@@ -141,7 +154,7 @@ function fleetBucket(v) {
 // A truck that must not be dispatched never also reads "Available": the block is its status.
 function displayStatus(v) {
   if (["available", "planned"].includes(v.status) && (v.roadLegal === false || v.complianceTone === "danger")) {
-    return { label: "Do Not Dispatch", tone: "danger" };
+    return { label: "Not Road-Legal", tone: "danger" };
   }
   return statusMeta(VEHICLE_STATUS, v.status);
 }
@@ -153,13 +166,12 @@ function trailerBucket(t) {
   return trailerBlocked(t) ? "blocked" : t.status;
 }
 function trailerStatus(t) {
-  return trailerBlocked(t) ? { label: "Do Not Dispatch", tone: "danger" } : statusMeta(TRAILER_STATUS, t?.status);
+  return trailerBlocked(t) ? { label: "Not Road-Legal", tone: "danger" } : statusMeta(TRAILER_STATUS, t?.status);
 }
 
-function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete, navigate }) {
+function VehiclePanel({ vehicle: v, problems, busy, onClose, onDelete, navigate }) {
   usePanelKeys(onClose);
   const status = displayStatus(v);
-  const save = field => value => onInline(v, field, value);
 
   const legalDates = [
     { label: "MOT", date: v.motExpiry, days: v.motDaysLeft, last: v.motLastDone },
@@ -189,12 +201,10 @@ function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete,
         </header>
 
         <div className="vh-panel-body">
-          <dl className="vh-figures">
+          <dl className="vh-figures three">
             <div><dt>Open Jobs</dt><dd>{v.openTrips}</dd></div>
             <div><dt>Total Jobs</dt><dd>{v.totalTrips}</dd></div>
             <div><dt>Open Defects</dt><dd className={v.openDefects ? (v.criticalDefects ? "danger" : "warning") : ""}>{v.openDefects}{v.criticalDefects ? ` (${v.criticalDefects} critical)` : ""}</dd></div>
-            <div><dt>Odometer</dt><dd>{v.odometerReading}</dd></div>
-            <div><dt>Fuel Economy</dt><dd>{v.fuelMpg ? `${v.fuelMpg} mpg` : "Settings average"}</dd></div>
           </dl>
 
           {(v.complianceReasons || []).length > 0 && (
@@ -204,48 +214,19 @@ function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete,
             </div>
           )}
 
+          {/* A quick look only: the truck is changed in one place, its edit page, with one Save button (tester review). */}
           <section className="vh-section">
-            <div className="vh-section-head">
-              <h3>Vehicle</h3>
-              <span className="vh-save-state" aria-live="polite">{busy ? "Saving…" : "Changes Save Automatically"}</span>
-            </div>
-            <div className="vh-fields">
-              <TextField label="Registration" value={v.registrationNumber} mono transform={x => x.toUpperCase()} problem={problems.registrationNumber} onSave={save("registrationNumber")} />
-              <TextField label="Fleet Code" value={v.fleetCode} mono problem={problems.fleetCode} onSave={save("fleetCode")} />
-              <TextField label="Make" value={blank(v.make)} problem={problems.make} onSave={save("make")} />
-              <TextField label="Model" value={blank(v.model)} problem={problems.model} onSave={save("model")} />
-              <label className="vh-field">
-                <span>Type</span>
-                <select className="vh-input" value={v.truckType} onChange={e => onInline(v, "truckType", e.target.value)}>
-                  {!VEHICLE_TYPES.includes(v.truckType) && <option value={v.truckType}>{v.truckType}</option>}
-                  {VEHICLE_TYPES.map(type => <option key={type} value={type}>{asLabel(type)}</option>)}
-                </select>
-              </label>
-              <label className="vh-field">
-                <span>Status</span>
-                <select className="vh-input" value={v.status} onChange={e => onInline(v, "status", e.target.value)}>
-                  {statusChoices(VEHICLE_STATUS, v.status).map(item => <option key={item.value} value={item.value}>{asLabel(item.label)}</option>)}
-                </select>
-                <Problem text={problems.status} />
-              </label>
-              <div className="vh-field wide">
-                <TextField label="Current Location" value={blank(v.currentLocation)} problem={problems.currentLocation} onSave={save("currentLocation")} />
-              </div>
-              <TextField label="Odometer (km)" type="number" value={v.odometerReadingRaw} problem={problems.odometerReading} onSave={save("odometerReading")} />
-              <TextField label="Fuel Economy (mpg, Blank = Settings Average)" type="number" value={v.fuelMpg ?? ""} problem={problems.fuelMpg} onSave={save("fuelMpg")} />
-              <label className="vh-field">
-                <span>Next Service Due</span>
-                <input
-                  key={v.nextServiceDueRaw}
-                  className={`vh-input${problems.nextServiceDue ? " invalid" : ""}`}
-                  type="date"
-                  defaultValue={v.nextServiceDueRaw}
-                  onBlur={e => { if (e.target.value !== v.nextServiceDueRaw) onInline(v, "nextServiceDue", e.target.value); }}
-                />
-                <small className={`vh-tone ${dueTone(v.nextServiceDaysLeft)}`}>{dueText(v.nextServiceDaysLeft)}</small>
-                <Problem text={problems.nextServiceDue} />
-              </label>
-            </div>
+            <h3>Vehicle</h3>
+            <dl className="vh-facts">
+              {[
+                ["Location", blank(v.currentLocation)],
+                ["Odometer", v.odometerReadingRaw ? `${kmToMiles(v.odometerReadingRaw)} mi` : ""],
+                ["Fuel Economy", v.fuelMpg ? `${v.fuelMpg} mpg` : ""],
+                ["Next Service", v.nextServiceDueRaw ? `${v.nextServiceDue} · ${dueText(v.nextServiceDaysLeft)}` : ""]
+              ].filter(([, value]) => value).map(([label, value]) => (
+                <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+              ))}
+            </dl>
           </section>
 
           <section className="vh-section">
@@ -264,37 +245,31 @@ function VehiclePanel({ vehicle: v, problems, busy, onClose, onInline, onDelete,
                 </li>
               ))}
             </ul>
-            <p className="vh-hint">Taken from maintenance records. Add MOT, insurance or tax records in the full profile. These are internal records, not a live DVLA / DVSA check.</p>
+            <p className="vh-hint">Taken from maintenance records (not a live DVLA / DVSA check).</p>
           </section>
 
-          <section className="vh-section">
-            <h3>Other Certificates <small>if applicable</small></h3>
-            <ul className="vh-dates">
-              {optionalDates.map(item => (
-                <li key={item.field}>
-                  <div>
-                    <strong>{asLabel(item.label)}</strong>
-                    <small className={`vh-tone ${item.raw ? dueTone(item.days) : "neutral"}`}>{item.raw ? dueText(item.days) : "Not Recorded"}</small>
-                    <Problem text={problems[item.field]} />
-                  </div>
-                  <input
-                    key={item.raw}
-                    className="vh-input vh-date"
-                    type="date"
-                    aria-label={`${item.label} expiry`}
-                    defaultValue={item.raw}
-                    onBlur={e => { if (e.target.value !== item.raw) onInline(v, item.field, e.target.value); }}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
+          {optionalDates.some(item => item.raw) && (
+            <section className="vh-section">
+              <h3>Other Certificates</h3>
+              <ul className="vh-dates">
+                {optionalDates.filter(item => item.raw).map(item => (
+                  <li key={item.field}>
+                    <div><strong>{asLabel(item.label)}</strong></div>
+                    <div className="vh-dates-end">
+                      <span>{item.raw.split("-").reverse().join("/")}</span>
+                      <small className={`vh-tone ${dueTone(item.days)}`}>{dueText(item.days)}</small>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
 
         {problems.delete && <p className="vh-note danger" role="alert" style={{ margin: "0 24px 12px" }}>{problems.delete}</p>}
         <footer className="vh-panel-foot">
-          <button className="vh-btn primary" type="button" onClick={() => navigate(`/admin/vehicles/${v.id}`)}>Full Profile</button>
-          <button className="vh-btn" type="button" onClick={() => navigate(`/admin/vehicles/${v.id}/edit`)}>Edit All Details</button>
+          <button className="vh-btn primary" type="button" onClick={() => navigate(`/admin/vehicles/${v.id}/edit`)}>Edit</button>
+          <button className="vh-btn" type="button" onClick={() => navigate(`/admin/vehicles/${v.id}`)}>Open Truck Page</button>
           <span className="vh-foot-spacer" />
           <button className="vh-btn danger" type="button" disabled={busy} onClick={() => onDelete(v)}>Delete</button>
         </footer>
@@ -308,7 +283,20 @@ function TrailerPanel({ trailer: t, problems, busy, isNew, onClose, onInline, on
   const [draft, setDraft] = useState({ registration_number: "", trailer_code: "", trailer_type: TRAILER_TYPES[0], capacity_tonnes: "", pallet_spaces: "", status: "available" });
   const [error, setError] = useState("");
   const status = trailerStatus(t);
-  const save = field => value => onInline(t, field, value);
+  const [edit, setEdit] = useState(() => trailerDraft(t));
+  const original = trailerDraft(t);
+  const changedFields = Object.keys(original).filter(key => String(edit[key] ?? "").trim() !== String(original[key] ?? "").trim());
+  const dirty = !isNew && changedFields.length > 0;
+  const change = (field, value) => setEdit(current => ({ ...current, [field]: value }));
+  // Start again from the saved trailer when another one is opened.
+  useEffect(() => { setEdit(trailerDraft(t)); }, [t?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function saveTrailer() {
+    for (const field of changedFields) {
+      const ok = await onInline(t, field, String(edit[field] ?? "").trim());
+      if (!ok) return;
+    }
+  }
 
   async function submit(e) {
     e.preventDefault();
@@ -401,36 +389,36 @@ function TrailerPanel({ trailer: t, problems, busy, isNew, onClose, onInline, on
                   ))}
                 </ul>
               </section>
+              {/* One way to save (tester review): change the boxes, then Save Changes. Nothing saves by itself. */}
               <section className="vh-section">
-                <div className="vh-section-head">
-                  <h3>Trailer</h3>
-                  <span className="vh-save-state" aria-live="polite">{busy ? "Saving…" : "Changes Save Automatically"}</span>
-                </div>
+                <h3>Trailer</h3>
                 <div className="vh-fields">
-                  <TextField label="Registration" value={t.registrationNumber} mono transform={x => x.toUpperCase()} problem={problems.registrationNumber} onSave={save("registrationNumber")} />
-                  <TextField label="Trailer Code" value={t.trailerCode} mono problem={problems.trailerCode} onSave={save("trailerCode")} />
+                  <DraftField label="Registration" mono value={edit.registrationNumber} problem={problems.registrationNumber} onChange={value => change("registrationNumber", value.toUpperCase())} />
+                  <DraftField label="Trailer Code" mono value={edit.trailerCode} problem={problems.trailerCode} onChange={value => change("trailerCode", value)} />
                   <label className="vh-field">
                     <span>Type</span>
-                    <select className="vh-input" value={t.trailerType} onChange={e => onInline(t, "trailerType", e.target.value)}>
-                      {!TRAILER_TYPES.includes(t.trailerType) && <option value={t.trailerType}>{t.trailerType}</option>}
+                    <select className="vh-input" value={edit.trailerType} onChange={e => change("trailerType", e.target.value)}>
+                      {!TRAILER_TYPES.includes(edit.trailerType) && <option value={edit.trailerType}>{edit.trailerType}</option>}
                       {TRAILER_TYPES.map(type => <option key={type} value={type}>{asLabel(type)}</option>)}
                     </select>
                   </label>
                   <label className="vh-field">
                     <span>Status</span>
-                    <select className="vh-input" value={t.status} onChange={e => onInline(t, "status", e.target.value)}>
+                    <select className="vh-input" value={edit.status} onChange={e => change("status", e.target.value)}>
                       {statusChoices(TRAILER_STATUS, t.status).map(item => <option key={item.value} value={item.value}>{asLabel(item.label)}</option>)}
                     </select>
                     <Problem text={problems.status} />
                   </label>
-                  <TextField label="Capacity (Tonnes)" type="number" value={t.capacityTonnes === "—" ? "" : t.capacityTonnes} problem={problems.capacityTonnes} onSave={save("capacityTonnes")} />
-                  <TextField label="Pallet Spaces (26 If Blank)" type="number" value={t.palletSpaces === "—" ? "" : t.palletSpaces} problem={problems.palletSpaces} onSave={save("palletSpaces")} />
-                  <TextField label="Current Location" value={blank(t.currentLocation)} problem={problems.currentLocation} onSave={save("currentLocation")} />
+                  <DraftField label="Capacity (Tonnes)" type="number" value={edit.capacityTonnes} problem={problems.capacityTonnes} onChange={value => change("capacityTonnes", value)} />
+                  <DraftField label="Pallet Spaces (26 If Blank)" type="number" value={edit.palletSpaces} problem={problems.palletSpaces} onChange={value => change("palletSpaces", value)} />
+                  <DraftField label="Current Location" value={edit.currentLocation} problem={problems.currentLocation} onChange={value => change("currentLocation", value)} />
                 </div>
               </section>
             </div>
             {problems.delete && <p className="vh-note danger" role="alert" style={{ margin: "0 24px 12px" }}>{problems.delete}</p>}
             <footer className="vh-panel-foot">
+              <button className="vh-btn primary" type="button" disabled={busy || !dirty} onClick={saveTrailer}>{busy ? "Saving…" : "Save Changes"}</button>
+              {dirty && <button className="vh-btn" type="button" disabled={busy} onClick={() => setEdit(trailerDraft(t))}>Undo Changes</button>}
               <span className="vh-foot-spacer" />
               <button className="vh-btn danger" type="button" disabled={busy} onClick={() => onDelete(t)}>Delete</button>
             </footer>
@@ -443,22 +431,28 @@ function TrailerPanel({ trailer: t, problems, busy, isNew, onClose, onInline, on
 
 export function VehiclesListPage() {
   const navigate = useNavigate();
+  // The top-bar search links a trailer as ?asset=trailers&trailer=<id>.
+  const [searchParams] = useSearchParams();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [assetTab, setAssetTab] = useState("vehicles");
+  const [assetTab, setAssetTab] = useState(() => (searchParams.get("asset") === "trailers" ? "trailers" : "vehicles"));
   const [view, setView] = useState("fleet");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [trailerFilter, setTrailerFilter] = useState("");
   const [openVehicleId, setOpenVehicleId] = useState(null);
-  const [openTrailerId, setOpenTrailerId] = useState(null);
+  const [openTrailerId, setOpenTrailerId] = useState(() => Number(searchParams.get("trailer")) || null);
   const [addingTrailer, setAddingTrailer] = useState(false);
   const [busyId, setBusyId] = useState(null);
   // What was refused, per field of the open panel: { field: message }.
   const [problems, setProblems] = useState({});
+  useEffect(() => {
+    const trailerId = Number(searchParams.get("trailer"));
+    if (trailerId) { setAssetTab("trailers"); setOpenTrailerId(trailerId); }
+  }, [searchParams]);
   useEffect(() => { setProblems({}); }, [openVehicleId, openTrailerId]);
   const clearProblem = field => setProblems(current => { const next = { ...current }; delete next[field]; return next; });
 
@@ -500,14 +494,14 @@ export function VehiclesListPage() {
     { key: "available", label: "Free to Dispatch", value: vehicleCounts.available, tone: "success" },
     { key: "on_job", label: "On a Job", value: vehicleCounts.onJob, tone: "info" },
     { key: "workshop", label: "Off Road", value: vehicleCounts.workshop, tone: vehicleCounts.workshop ? "warning" : "neutral" },
-    { key: "compliance", label: "Do Not Dispatch", value: vehicleCounts.compliance, tone: vehicleCounts.compliance ? "danger" : "neutral" },
+    { key: "compliance", label: "Not Road-Legal", value: vehicleCounts.compliance, tone: vehicleCounts.compliance ? "danger" : "neutral" },
     { key: "defects", label: "Open Defects", value: vehicleCounts.defects, tone: vehicleCounts.defects ? "danger" : "neutral" }
   ];
 
   const trailerCards = [
     { key: "", label: "All Trailers", value: allTrailers.length, tone: "neutral" },
     ...TRAILER_STATUS.map(item => ({ key: item.value, label: item.label, value: allTrailers.filter(t => trailerBucket(t) === item.value).length, tone: item.value === "maintenance" ? "warning" : item.tone })),
-    { key: "blocked", label: "Do Not Dispatch", value: allTrailers.filter(trailerBlocked).length, tone: allTrailers.some(trailerBlocked) ? "danger" : "neutral" }
+    { key: "blocked", label: "Not Road-Legal", value: allTrailers.filter(trailerBlocked).length, tone: allTrailers.some(trailerBlocked) ? "danger" : "neutral" }
   ];
 
   const vehicles = useMemo(() => {
@@ -546,6 +540,7 @@ export function VehiclesListPage() {
     setSearch("");
   }
 
+  // Used by "Mark as Stopped" when a truck with history cannot be deleted.
   async function inlineVehicle(vehicle, field, value) {
     setError("");
     setBusyId(`v-${vehicle.id}`);
@@ -695,7 +690,7 @@ export function VehiclesListPage() {
             Trailers <span className="vh-tab-count">{allTrailers.length}</span>
           </button>
         </div>
-        <div className="vh-actions">
+        <TitleActions>
           <button className="vh-btn subtle" type="button" onClick={load}>Refresh</button>
           <button className="vh-btn subtle" type="button" onClick={exportList}>Export</button>
           {assetTab === "trailers" ? (
@@ -712,7 +707,7 @@ export function VehiclesListPage() {
               </button>
             </>
           )}
-        </div>
+        </TitleActions>
       </div>
 
       <StateNotice loading={loading && !data} error={error} />
@@ -973,7 +968,6 @@ export function VehiclesListPage() {
           problems={problems}
           busy={busyId === `v-${openVehicle.id}`}
           onClose={() => setOpenVehicleId(null)}
-          onInline={inlineVehicle}
           onDelete={removeVehicle}
           navigate={navigate}
         />

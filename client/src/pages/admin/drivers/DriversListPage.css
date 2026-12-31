@@ -39,7 +39,7 @@
   background: var(--mx-surface);
   color: var(--mx-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -85,7 +85,7 @@
   background: var(--mx-surface);
   color: var(--mx-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .dv-input:focus { outline: none; border-bottom: 2px solid var(--mx-brand); }
@@ -98,7 +98,7 @@
   background: none;
   color: var(--mx-brand);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   cursor: pointer;
 }
@@ -111,7 +111,7 @@
   padding: 8px 12px;
   border-left: 3px solid currentColor;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
 }
 
@@ -146,7 +146,7 @@
   background: transparent;
   color: var(--mx-text-3);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 500;
   cursor: pointer;
 }
@@ -171,7 +171,7 @@
   border-radius: 999px;
   background: var(--mx-surface-3);
   color: var(--mx-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   line-height: 18px;
   text-align: center;
@@ -210,13 +210,13 @@
 .dv-summary-card span {
   overflow: hidden;
   color: var(--mx-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.dv-summary-card strong { font-size: 16px; font-weight: 700; }
+.dv-summary-card strong { font-size: var(--fs-16); font-weight: 700; }
 .dv-summary-card:hover { background: var(--mx-surface-2); }
 .dv-summary-card.success { border-left-color: var(--mx-success); }
 .dv-summary-card.info { border-left-color: var(--mx-brand); }
@@ -267,7 +267,7 @@
   background: transparent;
   color: var(--mx-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .dv-switch {
@@ -275,7 +275,7 @@
   align-items: center;
   gap: 8px;
   color: var(--mx-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -305,14 +305,14 @@
 .dv-switch input:checked + .dv-switch-track span { background: #fff; transform: translateX(20px); }
 .dv-switch input:focus-visible + .dv-switch-track { outline: 2px solid var(--mx-brand); outline-offset: 2px; }
 
-.dv-count { margin-left: auto; color: var(--mx-text-3); font-size: 12px; white-space: nowrap; }
+.dv-count { margin-left: auto; color: var(--mx-text-3); font-size: var(--fs-12); white-space: nowrap; }
 
 .dv-table-shell { overflow-x: auto; }
 
 .dv-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .dv-table th {
@@ -320,7 +320,7 @@
   border-bottom: 1px solid var(--mx-border);
   background: var(--mx-surface-2);
   color: var(--mx-text-3);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0;
   text-align: left;
@@ -339,11 +339,11 @@
 .dv-table tbody tr:hover { background: var(--mx-surface-2); }
 .dv-table tbody tr:last-child td { border-bottom: 0; }
 .dv-table tbody tr.archived td { color: var(--mx-text-3); }
-.dv-table td small { display: block; color: var(--mx-text-3); font-size: 12px; }
+.dv-table td small { display: block; color: var(--mx-text-3); font-size: var(--fs-12); }
 .dv-cell-main { display: block; white-space: nowrap; }
 .dv-msg-cell,
 .dv-open-cell { width: 1%; }
-.dv-open-cell { color: var(--mx-text-3); font-size: 16px; }
+.dv-open-cell { color: var(--mx-text-3); font-size: var(--fs-16); }
 
 .dv-tone.success { color: var(--mx-success) !important; }
 .dv-tone.warning { color: var(--mx-warning) !important; font-weight: 600; }
@@ -375,11 +375,11 @@
   border-radius: 50%;
   background: var(--mx-brand-tint);
   color: var(--mx-brand);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 
-.dv-avatar.large { width: 48px; height: 48px; font-size: 14px; }
+.dv-avatar.large { width: 48px; height: 48px; font-size: var(--fs-14); }
 
 .dv-badge {
   display: inline-flex;
@@ -389,7 +389,7 @@
   border-radius: 999px;
   background: var(--mx-surface-3);
   color: var(--mx-text-2);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -417,7 +417,7 @@
   border-radius: 4px;
   background: transparent;
   color: var(--mx-text-2);
-  font-size: 20px;
+  font-size: var(--fs-20);
   line-height: 1;
   cursor: pointer;
 }
@@ -434,7 +434,7 @@
   border-radius: 999px;
   background: var(--mx-danger);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   line-height: 16px;
 }
@@ -484,8 +484,8 @@
 }
 
 .dv-panel-head .dv-person { align-items: flex-start; }
-.dv-panel-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
-.dv-panel-head p { margin: 2px 0 0; color: var(--mx-text-3); font-size: 12px; }
+.dv-panel-head h2 { margin: 0; font-size: var(--fs-16); font-weight: 600; }
+.dv-panel-head p { margin: 2px 0 0; color: var(--mx-text-3); font-size: var(--fs-12); }
 .dv-head-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 .dv-panel-body {
@@ -504,8 +504,8 @@
 
 .dv-figures div { padding: 10px 12px; }
 .dv-figures div + div { border-left: 1px solid var(--mx-border); }
-.dv-figures dt { color: var(--mx-text-3); font-size: 12px; font-weight: 600; }
-.dv-figures dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; }
+.dv-figures dt { color: var(--mx-text-3); font-size: var(--fs-12); font-weight: 600; }
+.dv-figures dd { margin: 2px 0 0; font-size: var(--fs-16); font-weight: 600; }
 .dv-figures dd.danger { color: var(--mx-danger); }
 
 .dv-section {
@@ -514,7 +514,7 @@
   border-top: 1px solid var(--mx-border);
 }
 
-.dv-section h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+.dv-section h3 { margin: 0 0 12px; font-size: var(--fs-13); font-weight: 600; }
 
 .dv-section-head {
   display: flex;
@@ -523,7 +523,7 @@
   gap: 8px;
 }
 
-.dv-save-state { color: var(--mx-text-3); font-size: 12px; }
+.dv-save-state { color: var(--mx-text-3); font-size: var(--fs-12); }
 
 .dv-fields {
   display: grid;
@@ -533,7 +533,7 @@
 
 .dv-fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .dv-field { display: grid; gap: 4px; min-width: 0; }
-.dv-field > span { color: var(--mx-text-2); font-size: 12px; font-weight: 600; }
+.dv-field > span { color: var(--mx-text-2); font-size: var(--fs-12); font-weight: 600; }
 
 .dv-static {
   display: flex;
@@ -544,7 +544,7 @@
   margin: 0;
   padding-top: 6px;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 .dv-docs {
@@ -564,8 +564,8 @@
 }
 
 .dv-docs li + li { border-top: 1px solid var(--mx-border); }
-.dv-docs strong { display: block; font-size: 12px; font-weight: 600; }
-.dv-docs small { display: block; color: var(--mx-text-3); font-size: 12px; }
+.dv-docs strong { display: block; font-size: var(--fs-12); font-weight: 600; }
+.dv-docs small { display: block; color: var(--mx-text-3); font-size: var(--fs-12); }
 .dv-date { width: 160px; flex: none; }
 
 .dv-panel-foot {
@@ -610,7 +610,7 @@
 
 .dv-messages .admin-chat-card > .section-head { padding-bottom: 12px; }
 .dv-messages .admin-chat-card > .section-head .card-label { display: none; }
-.dv-messages .admin-chat-card > .section-head h2 { font-size: 14px; font-weight: 600; }
+.dv-messages .admin-chat-card > .section-head h2 { font-size: var(--fs-14); font-weight: 600; }
 
 .dv-messages .admin-chat-card,
 .dv-messages .admin-chat-card * {
@@ -635,7 +635,7 @@
   border-radius: 4px;
   background: var(--mx-brand);
   box-shadow: none;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 
 /* Shown on phones only, where the Compliance column is hidden (see the media query below). */
@@ -677,9 +677,18 @@
 /* Compliance (shared dispatch rules) */
 .dv-blockers { border-left: 3px solid var(--danger); background: var(--danger-soft); border-radius: 8px; padding: 12px 14px; }
 .dv-blockers h3 { color: var(--danger); }
-.dv-blockers ul { margin: 6px 0 0; padding-left: 18px; color: var(--danger); font-size: 13px; }
-.dv-docs-hint { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.dv-blockers ul { margin: 6px 0 0; padding-left: 18px; color: var(--danger); font-size: var(--fs-13); }
+.dv-docs-hint { margin: 10px 0 0; color: var(--muted); font-size: var(--fs-12); line-height: 1.45; }
 
 /* "Cannot dispatch" badge with its first reason under it (Drivers list). */
 .dv-compliance-blocked { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 220px; }
-.dv-compliance-blocked small { color: #b42318; font-size: 12px; line-height: 1.3; }
+.dv-compliance-blocked small { color: var(--danger); font-size: var(--fs-12); line-height: 1.3; }
+
+/* Messages (tester review): the driver list and the chat end on the same line. Both fill one fixed-height
+   area; the list and the messages scroll inside it. */
+@media (min-width: 901px) {
+  .dv-messages .admin-chat-layout { height: clamp(520px, calc(100vh - 240px), 700px); min-height: 0; align-items: stretch; }
+  .dv-messages .admin-chat-driver-list { max-height: none; min-height: 0; }
+  .dv-messages .admin-chat-thread-wrap { min-height: 0; }
+  .dv-messages .admin-chat-thread { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+}
