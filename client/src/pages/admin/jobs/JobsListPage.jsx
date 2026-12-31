@@ -23,6 +23,7 @@ import { formatUkWall, ukMinutes, ukNow } from "../../../utils/ukJobTime";
 import JobRouteMapModal from "./JobRouteMapModal";
 import "./JobsListPage.css";
 import { ImportJobsModal } from "./ImportJobsModal";
+import { DayPlan } from "./DayPlan";
 import { JobStopsEditor } from "./JobStopsEditor";
 import { confirmDialog, promptDialog, toast } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
@@ -68,6 +69,7 @@ const DRIVER_STATUS_TONE = {
 };
 
 const JOB_TABS = [
+  { key: "day", label: "Day Plan" },
   { key: "upcoming", label: "Upcoming" },
   { key: "overdue", label: "Overdue / Missed" },
   { key: "intransit", label: "In Transit" },
@@ -459,7 +461,7 @@ export function JobsListPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   // "Find a load" on the dashboard opens this page with ?q=<text>.
   const [search, setSearch] = useState(() => searchParams.get("q") || "");
   // Links can open a tab and a chip directly, e.g. ?tab=overdue (missed collection) or ?attention=eta_risk.
@@ -541,6 +543,13 @@ export function JobsListPage() {
     });
   }
 
+  // Day Plan keeps its day in the address (?tab=day&day=YYYY-MM-DD); other tabs clear it.
+  function openTab(key) {
+    setTab(key);
+    setAttentionFilter("");
+    setSearchParams(key === "day" ? { tab: "day" } : key === "upcoming" ? {} : { tab: key }, { replace: true });
+  }
+
   function toggleAttention(key) {
     setAttentionFilter(prev => prev === key ? "" : key);
   }
@@ -603,7 +612,9 @@ export function JobsListPage() {
 
   const tabCounts = useMemo(() => {
     const all = data?.jobs || [];
+    const today = ukNow().slice(0, 10);
     return {
+      day: all.filter(j => String(j.departureRaw || "").slice(0, 10) === today && j.status !== "cancelled").length,
       upcoming: all.filter(j => TAB_STATUSES.upcoming.includes(j.status) && jobMatchesDateRange(j, "upcoming")).length,
       overdue: all.filter(j => TAB_STATUSES.overdue.includes(j.status) && jobMatchesDateRange(j, "overdue")).length,
       intransit: all.filter(j => TAB_STATUSES.intransit.includes(j.status) && jobMatchesDateRange(j, "intransit")).length,
@@ -783,7 +794,7 @@ export function JobsListPage() {
                 type="button"
                 role="tab"
                 aria-selected={tab === item.key}
-                onClick={() => { setTab(item.key); setAttentionFilter(""); }}
+                onClick={() => openTab(item.key)}
               >
                 {asLabel(item.label)}
                 <span className={`jb-tab-count${item.key === "intransit" && tabCounts.intransit ? " live" : ""}`}>{tabCounts[item.key]}</span>
@@ -810,6 +821,12 @@ export function JobsListPage() {
           </div>
         </div>
 
+        {tab === "day" ? (
+          <>
+            <StateNotice loading={false} error={error} />
+            <DayPlan data={data} loading={loading} onReload={load} onOpenMissed={() => openTab("overdue")} />
+          </>
+        ) : (<>
         {/* ── Filters ── */}
         <div className={`jb-filters${filtersOpen ? " open" : ""}`}>
           <label className="jb-search">
@@ -1315,6 +1332,7 @@ export function JobsListPage() {
             );
           })}
         </div>
+        </>)}
         </section>
         {showImport && <ImportJobsModal existingJobs={data?.jobs || []} onClose={() => setShowImport(false)} onComplete={load} />}
       </div>

@@ -28,6 +28,8 @@ const emptyFields = {
   planned_departure: "",
   reference: "",
   load_id: "",
+  dock_window: "",
+  dispatcher_notes: "",
   freight_amount: "",
   planned_charges_gbp: "",
   driver_id: "",
@@ -133,7 +135,8 @@ const LABELS = {
   client_name: "Client Name", goods: "Goods", pickup_address: "Collection Address",
   planned_departure: "Collection Arrival", loading_done_time: "Collection Departure", drop_address: "Delivery Address",
   delivery_arrival_time: "Delivery Arrival", delivery_departure_time: "Delivery Departure",
-  loading_duration_mins: "Loading Duration", unloading_duration_mins: "Unloading Duration", stops: "Extra Stops"
+  loading_duration_mins: "Loading Duration", unloading_duration_mins: "Unloading Duration", stops: "Extra Stops",
+  dock_window: "Dock Window", dispatcher_notes: "Dispatcher Notes"
 };
 
 // Longest loading or unloading time accepted without a second look (a typo in a date can otherwise add days).
@@ -253,6 +256,8 @@ export function JobFormPage() {
             planned_departure: j.form?.planned_departure || "",
             reference: j.load?.reference !== "—" ? j.load?.reference || "" : "",
             load_id: j.load?.loadId !== "—" ? j.load?.loadId || "" : "",
+            dock_window: j.schedule?.dockWindow && j.schedule.dockWindow !== "—" ? j.schedule.dockWindow : "",
+            dispatcher_notes: j.dispatcherNotes && j.dispatcherNotes !== "—" ? j.dispatcherNotes : "",
             freight_amount: j.load?.freight !== "—" ? (j.load?.freight || "").replace("£", "").replace(/,/g, "") : "",
             planned_charges_gbp: j.form?.planned_charges_gbp != null ? String(j.form.planned_charges_gbp) : "",
             driver_id: j.form?.driver_id ? String(j.form.driver_id) : "",
@@ -571,7 +576,7 @@ export function JobFormPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await updateJob(id, { reference: fields.reference, load_id: fields.load_id });
+      await updateJob(id, { reference: fields.reference, load_id: fields.load_id, dispatcher_notes: fields.dispatcher_notes });
       navigate(`/admin/jobs/${id}`);
     } catch (err) {
       formErrors.showServer(err, "Could not save the job.");
@@ -640,6 +645,8 @@ export function JobFormPage() {
       planned_departure: fields.planned_departure || null,
       reference: fields.reference || null,
       load_id: fields.load_id || null,
+      dock_window: fields.dock_window.trim() || null,
+      dispatcher_notes: fields.dispatcher_notes.trim() || null,
       load_type: "general",
       goods: goods.map(line => {
         const { pallets, weightKg } = amountsOf(line);
@@ -729,7 +736,7 @@ export function JobFormPage() {
             <div className="af-section">
               <p className="af-section-title">This Job Is {asLabel(closedStatus)}</p>
               <p className="af-hint" style={{ margin: "0 0 16px" }}>
-                {closedStatus === "completed" ? "Its addresses, times, goods and freight are locked, because they are already used for profit and invoices." : "Set it back to Planned on the Jobs page to change anything else."} The reference and load ID can still be corrected.
+                {closedStatus === "completed" ? "Its addresses, times, goods and freight are locked, because they are already used for profit and invoices." : "Set it back to Planned on the Jobs page to change anything else."} The reference, load ID and dispatcher notes can still be corrected.
               </p>
               <div className="af-grid-2">
                 <Field label="Reference" error={fieldErrors.reference}>
@@ -739,6 +746,9 @@ export function JobFormPage() {
                   <input className="af-input" type="text" value={fields.load_id} name="load_id" onChange={e => set("load_id", e.target.value)} />
                 </Field>
               </div>
+              <Field label="Dispatcher Notes" hint="For the office. Printed on the trip sheet." error={fieldErrors.dispatcher_notes}>
+                  <textarea className="af-input" rows={3} maxLength={2000} style={{ resize: "vertical" }} placeholder="E.g. Ring the site 30 minutes before arrival" value={fields.dispatcher_notes} name="dispatcher_notes" onChange={e => set("dispatcher_notes", e.target.value)} />
+                </Field>
             </div>
             <FormErrorSummary errors={fieldErrors} general={formErrors.general} labels={LABELS} onPick={formErrors.focusField} />
             <div className="af-actions">
@@ -925,6 +935,18 @@ export function JobFormPage() {
                   </p>
                 </details>
               )}
+            </div>
+
+            <div className="af-section">
+              <p className="af-section-title">Dock Window and Dispatcher Notes</p>
+              <div className="af-grid-2">
+                <Field label="Dock Window (Optional)" hint="The time the site takes the truck, e.g. 07:00–09:00" error={fieldErrors.dock_window}>
+                  <input className="af-input" type="text" maxLength={80} placeholder="07:00–09:00" value={fields.dock_window} name="dock_window" onChange={e => set("dock_window", e.target.value)} />
+                </Field>
+                <Field label="Dispatcher Notes" hint="For the office. Printed on the trip sheet." error={fieldErrors.dispatcher_notes}>
+                  <textarea className="af-input" rows={3} maxLength={2000} style={{ resize: "vertical" }} placeholder="E.g. Ring the site 30 minutes before arrival" value={fields.dispatcher_notes} name="dispatcher_notes" onChange={e => set("dispatcher_notes", e.target.value)} />
+                </Field>
+              </div>
             </div>
 
             <FormErrorSummary errors={fieldErrors} general={formErrors.general} labels={LABELS} onPick={formErrors.focusField} />

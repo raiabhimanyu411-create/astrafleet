@@ -13,6 +13,8 @@ import { AdminWorkspaceLayout } from "../AdminWorkspaceLayout";
 import { DelayTag, PointWarnings, PunctualityPill } from "./punctuality";
 import { toast } from "../../../components/AppDialog";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { usePrint } from "../../../components/PrintSheet";
+import { TripSheetDoc } from "./TripSheet";
 
 // Fixed words from the server, not text somebody typed.
 const FIXED_VALUES = new Set(["No postcode given", "No driver assigned", "No vehicle assigned", "No trailer assigned", "No limit", "Custom route"]);
@@ -193,6 +195,7 @@ export function JobDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [data, setData]       = useState(null);
+  const { sheet: tripSheet, print: printTripSheet } = usePrint(data ? `Trip Sheet ${data.code}` : "", data ? <TripSheetDoc job={data} /> : null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState("");
   const [updating, setUpdating] = useState(false);
@@ -328,6 +331,9 @@ export function JobDetailPage() {
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button className="header-action-button" type="button" onClick={() => navigate(`/admin/jobs/${id}/edit`)}>
                 Edit Job
+              </button>
+              <button className="header-action-button" type="button" onClick={() => printTripSheet()}>
+                Print Trip Sheet
               </button>
               <JobMoreMenu
                 items={[
@@ -540,7 +546,12 @@ export function JobDetailPage() {
               </SectionCard>
 
               <SectionCard label="Dispatcher Notes" title="Internal Execution Notes">
+                {data.schedule.dockWindow !== "—" && <DetailField label="Dock Window" value={data.schedule.dockWindow} />}
                 <DetailField label="Notes" value={data.dispatcherNotes} />
+                <button className="header-action-button" type="button" style={{ marginTop: 10 }} onClick={() => navigate(`/admin/jobs/${id}/edit`)}>
+                  {["completed", "cancelled", "failed"].includes(data.status) ? "Change Notes"
+                    : data.dispatcherNotes !== "—" || data.schedule.dockWindow !== "—" ? "Change Notes or Dock Window" : "Add Notes or Dock Window"}
+                </button>
               </SectionCard>
             </div>
 
@@ -845,6 +856,7 @@ export function JobDetailPage() {
         onCancel={() => setShowDeleteModal(false)}
         onConfirm={handleDelete}
       />
+      {tripSheet}
     </AdminWorkspaceLayout>
   );
 }
