@@ -64,8 +64,8 @@ async function complianceSnapshot(today) {
   const vehicleBlocks = await assetBlockers(db, "vehicle", vehicles.map((row) => row.id));
   const trailerBlocks = await assetBlockers(db, "trailer", trailers.map((row) => row.id));
 
-  // Documents running out in the next 30 days (already-expired ones are in the blockers above).
-  const soon = addDays(today, 30);
+  // Documents running out within the "Due soon" days of Settings (already-expired ones are in the blockers above).
+  const soon = addDays(today, require("../controllers/settingsController").settingNumber("due_soon_days"));
   const expiring = [];
   const pushIfSoon = (key, item) => {
     const day = dateOf(key);
@@ -262,17 +262,18 @@ async function transportManagerHome({ today }) {
   const illegalAssets = [...snap.vehicleBlocks.values(), ...snap.trailerBlocks.values()].filter((item) => item.all.some((r) => r !== "Off road (VOR)")).length;
   const overdueInspections = [...snap.vehicleBlocks.values(), ...snap.trailerBlocks.values()].filter((item) => item.inspectionDue).length;
 
+  const soonDays = require("../controllers/settingsController").settingNumber("due_soon_days");
   return {
     attention,
     kpis: [
       { label: "Not road-legal", value: illegalAssets, hint: "Trucks & trailers failing a legal check", tone: illegalAssets ? "danger" : "success", to: "/admin/maintenance" },
-      { label: "Expiring in 30 days", value: snap.expiring.length, tone: snap.expiring.length ? "warning" : "success" },
+      { label: `Expiring in ${soonDays} days`, value: snap.expiring.length, tone: snap.expiring.length ? "warning" : "success" },
       { label: "Safety inspections overdue", value: overdueInspections, tone: overdueInspections ? "danger" : "success", to: "/admin/maintenance" },
       { label: "Overrides (30 days)", value: overrides.length, hint: "Dispatched despite a soft block", tone: overrides.length ? "warning" : "neutral", to: "/admin/activity" }
     ],
     panels: [
       {
-        key: "expiring", title: "Expiring in the next 30 days", empty: "Nothing expires in the next 30 days.",
+        key: "expiring", title: `Expiring in the next ${soonDays} days`, empty: `Nothing expires in the next ${soonDays} days.`,
         rows: snap.expiring.map((item) => ({ primary: `${item.what} · ${item.who}`, secondary: fmtDay(item.date), meta: inDays(today, item.date), tone: daysBetween(today, item.date) <= 7 ? "danger" : "warning", to: item.to }))
       },
       {

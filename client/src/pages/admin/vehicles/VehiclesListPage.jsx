@@ -71,10 +71,12 @@ function dueText(days) {
   return `In ${days} ${days === 1 ? "day" : "days"}`;
 }
 
+// Settings → "Due soon" warning; the vehicle list sends it with every load.
+let dueSoonDays = 30;
 function dueTone(days) {
   if (days === null || days === undefined) return "neutral";
   if (days < 0) return "danger";
-  if (days < 30) return "warning";
+  if (days <= dueSoonDays) return "warning";
   return "success";
 }
 
@@ -464,6 +466,7 @@ export function VehiclesListPage() {
   function load() {
     return getVehicles()
       .then(r => {
+        if (Number.isFinite(Number(r.data?.dueSoonDays))) dueSoonDays = Number(r.data.dueSoonDays);
         setData(r.data);
         setError("");
       })

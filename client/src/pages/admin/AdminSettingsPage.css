@@ -299,3 +299,19 @@
 @media (max-width: 720px) {
   .st-row.st-row-text-setting { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── Tabs, last changed, warnings (Settings in sections) ─────────────────── */
+.st-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--mx-border); }
+.st-tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--mx-text-3); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.st-tabs button:hover { color: var(--mx-text); }
+.st-tabs button.active { border-bottom-color: var(--mx-brand); color: var(--mx-text); }
+.st-tabs button:focus-visible { outline: 2px solid var(--mx-brand); outline-offset: -2px; }
+.st-tab-count { min-width: 18px; padding: 1px 6px; border-radius: 9px; background: #E8A33D; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+.st-last-changed { margin: 0; color: var(--mx-text-3); font-size: 12px; }
+.st-last-changed strong { color: var(--mx-text); font-weight: 600; }
+.st-banner.warning { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-color: #F1D7A6; background: #FFF8EB; color: #7A4B00; }
+.st-old-bank { margin: 0 16px 12px; }
+.st-old-bank pre { margin: 6px 0 0; font: inherit; white-space: pre-wrap; }
+.st-group-error { margin: 0 16px 8px; font-size: 12px; }
+.st-lock { color: var(--mx-text-3); font-size: 11px; }
+.st-savebar-text { display: grid; gap: 4px; }

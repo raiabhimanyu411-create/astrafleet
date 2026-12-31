@@ -126,19 +126,18 @@ export function InvoiceFormPage() {
           setFields(loaded);
           if (invoiceRes.data.locked) setSentAs({ ...loaded, statusLabel: invoiceRes.data.statusLabel });
         } else {
-          // New invoice: next number in the series, your company details from Settings (else the ones
-          // used on the last invoice), the default VAT rate, and a due date from the default terms.
-          const supplier = fdRes.data.supplierDefaults || {};
+          // New invoice: next number in the series, your company details from Settings (an emptied box
+          // stays empty), the default VAT rate, and a due date from the default terms.
           const company = defaults?.company || {};
           const terms = Number(defaults?.invoicePaymentTermsDays) || 30;
           termsDays.current = terms;
           setFields(prev => ({
             ...prev,
             invoice_no: fdRes.data.nextInvoiceNo || prev.invoice_no,
-            supplier_name: company.legalName || supplier.supplierName || prev.supplier_name,
-            supplier_address: company.address || supplier.supplierAddress || prev.supplier_address,
-            supplier_vat_number: company.vatNumber || supplier.supplierVatNumber || prev.supplier_vat_number,
-            bank_details: company.bankDetails || supplier.bankDetails || prev.bank_details,
+            supplier_name: company.legalName || "",
+            supplier_address: company.address || "",
+            supplier_vat_number: company.vatNumber || "",
+            bank_details: company.bankDetails || "",
             due_date: prev.due_date || addDays(prev.issued_at, terms),
             payment_terms: `Net ${terms} days`,
             ...(defaults && Number.isFinite(defaults.invoiceVatRate)

@@ -8,7 +8,7 @@ const { MONEY_SQL, billedElsewhere, isLocked, moneyOn } = require("../utils/invo
 const { jobsToInvoice } = require("../utils/jobBilling");
 const { sameName } = require("../utils/jobGoods");
 const { ukDateKey } = require("../utils/maintenanceDates");
-const { getSettingsMap, settingNumber, settingText } = require("./settingsController");
+const { bankDetailsText, getSettingsMap, settingNumber, settingText } = require("./settingsController");
 const { VAT_TREATMENTS, ensureInvoiceComplianceSchema, fmtAmount, fmtDate, markOverdueInvoices, nextInvoiceNumber, resolveVat, roundMoney, saveInvoiceLines } = require("./adminController").billingHelpers;
 
 const plusDays = (key, days) => new Date(Date.parse(`${key}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
@@ -19,13 +19,13 @@ const answer = (label, run) => async (req, res) => {
   }
 };
 
-// Your company as it is printed on invoices: Settings, else what the last invoice used.
+// Your company as it is printed on invoices: only what Settings holds now. A box emptied in Settings stays
+// empty on the next invoice; nothing is taken from an older invoice.
 async function supplierDetails() {
   await getSettingsMap();
-  const [[last]] = await db.query("SELECT supplier_name, supplier_address, supplier_vat_number, bank_details FROM invoices WHERE supplier_vat_number IS NOT NULL AND supplier_vat_number <> '' ORDER BY id DESC LIMIT 1");
   return {
-    name: settingText("company_legal_name") || last?.supplier_name || "AstraFleet", address: settingText("company_address") || last?.supplier_address || "",
-    vatNumber: settingText("company_vat_number") || last?.supplier_vat_number || "", bankDetails: settingText("company_bank_details") || last?.bank_details || "", contact: settingText("company_contact")
+    name: settingText("company_legal_name"), address: settingText("company_address"),
+    vatNumber: settingText("company_vat_number"), bankDetails: bankDetailsText(), contact: settingText("company_contact")
   };
 }
 

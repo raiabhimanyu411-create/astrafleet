@@ -1014,19 +1014,10 @@ exports.getBillingFormData = async (_req, res) => {
     const parties = await billingByTrip(trips);
     const [customerRows] = await db.query("SELECT id, billing_address, address, vat_number, payment_terms_days FROM customers");
     const customers = new Map(customerRows.map(row => [Number(row.id), row]));
-    const [[lastSupplier]] = await db.query(
-      `SELECT supplier_name, supplier_address, supplier_vat_number, bank_details FROM invoices
-       WHERE supplier_vat_number IS NOT NULL AND supplier_vat_number <> '' ORDER BY id DESC LIMIT 1`
-    );
-
+    // Your company details for a new invoice come from Settings only (GET /api/settings/defaults), never from an
+    // older invoice: details emptied in Settings must not come back.
     res.json({
       nextInvoiceNo: await nextInvoiceNumber(),
-      supplierDefaults: lastSupplier ? {
-        supplierName: lastSupplier.supplier_name || "",
-        supplierAddress: lastSupplier.supplier_address || "",
-        supplierVatNumber: lastSupplier.supplier_vat_number || "",
-        bankDetails: lastSupplier.bank_details || ""
-      } : null,
       // Only completed jobs can be billed, once per client; those that already have an invoice are marked.
       trips: trips.flatMap(t => parties.get(Number(t.id)).map((party, index, all) => {
         const customer = customers.get(Number(party.customerId)) || {};

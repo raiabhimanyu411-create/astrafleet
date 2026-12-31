@@ -196,11 +196,12 @@ function fmtDateTime(d) {
 function daysUntil(dateStr) {
   return ukDaysUntil(dateStr);
 }
+// Same colours as Maintenance: red once passed, amber within the "Due soon" days of Settings.
 function expiryTone(dateStr) {
   const days = daysUntil(dateStr);
   if (days === null) return "neutral";
-  if (days < 30)  return "danger";
-  if (days < 90)  return "warning";
+  if (days < 0) return "danger";
+  if (days <= settingNumber("due_soon_days")) return "warning";
   return "success";
 }
 
@@ -244,9 +245,6 @@ function vehicleComplianceAssessment(vehicle) {
     } else if (days <= settingNumber("due_soon_days")) {
       if (tone !== "danger") tone = "warning";
       reasons.push(`${label} due within ${settingNumber("due_soon_days")} days`);
-    } else if (days < 90) {
-      if (tone === "success") tone = "warning";
-      reasons.push(`${label} due within 90 days`);
     }
   }
 
@@ -494,15 +492,16 @@ exports.listVehicles = async (req, res) => {
           OR next_service_due < CURDATE()
         ), 0) as expired_items,
         COALESCE(SUM(
-          mot_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-          OR insurance_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-          OR road_tax_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-          OR permit_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-          OR pollution_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-          OR fitness_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-          OR next_service_due BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 90 DAY)
+          mot_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)
+          OR insurance_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)
+          OR road_tax_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)
+          OR permit_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)
+          OR pollution_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)
+          OR fitness_expiry BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)
+          OR next_service_due BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)
         ), 0) as expiring_items
-       FROM vehicles`
+       FROM vehicles`,
+      Array(7).fill(settingNumber("due_soon_days"))
     );
 
     const [rows] = await db.query(
@@ -596,6 +595,8 @@ exports.listVehicles = async (req, res) => {
     const readyVehicles = fleet.free;
 
     res.json({
+      // The page colours dates with the same "Due soon" days as the server.
+      dueSoonDays: settingNumber("due_soon_days"),
       stats: [
         { label: "Total vehicles", value: counts.total, description: "All fleet assets.", change: "Live from database", tone: "neutral" },
         { label: "Available", value: readyVehicles, description: "Free today and road-legal. Available + On a job + Do not dispatch + Off road = Total.", change: "Fleet ready", tone: "success" },
@@ -605,7 +606,7 @@ exports.listVehicles = async (req, res) => {
       ],
       fleetHealth: [
         { label: "Blocked compliance", value: blockedVehicles, description: "Expired, missing core records, or critical defects.", change: "Do not dispatch", tone: blockedVehicles ? "danger" : "success" },
-        { label: "Compliance review", value: reviewVehicles, description: "Due within 90 days or open defects.", change: "Renewal queue", tone: reviewVehicles ? "warning" : "success" },
+        { label: "Compliance review", value: reviewVehicles, description: `Due within ${settingNumber("due_soon_days")} days or open defects.`, change: "Renewal queue", tone: reviewVehicles ? "warning" : "success" },
         { label: "Open defects", value: rows.reduce((sum, v) => sum + Number(v.open_defects || 0), 0), description: "Unresolved defect reports.", change: "Workshop", tone: rows.some(v => Number(v.open_defects || 0) > 0) ? "danger" : "success" },
         { label: "Open trips", value: rows.reduce((sum, v) => sum + Number(v.open_trips || 0), 0), description: "Planned, loading, or active trips.", change: "Dispatch", tone: "neutral" }
       ],

@@ -1364,7 +1364,7 @@ async function setAssetWorkshopStatus(assetType, assetId, jobStatus) {
 function recurringPriority(daysLeft) {
   if (daysLeft !== null && daysLeft < 0) return "critical";
   if (daysLeft !== null && daysLeft <= 7) return "high";
-  if (daysLeft !== null && daysLeft <= 30) return "normal";
+  if (daysLeft !== null && daysLeft <= dueSoonDays()) return "normal";
   return "low";
 }
 
@@ -3580,7 +3580,7 @@ exports.getMaintenancePortal = async (_req, res) => {
     );
     const automationQueue = [
       ...complianceItems
-        .filter((item) => item.daysLeft !== null && item.daysLeft <= 30)
+        .filter((item) => item.daysLeft !== null && item.daysLeft <= dueSoonDays())
         .slice(0, 12)
         .map((item) => {
           const key = `${item.vehicleId}:${item.itemType}:${item.dueDateRaw}`;
@@ -3852,7 +3852,7 @@ exports.autoPlanDueWork = async (req, res) => {
       const dueDate = row.service_type === "Road Tax"
         ? (await roadTaxChainForVehicle(db, row.id)).latest
         : dueAfterCompletion(row.service_type, row, inspectionDaysOf("vehicle", row.inspection_frequency_weeks));
-      if (dueDate && daysUntil(dueDate) <= 30) {
+      if (dueDate && daysUntil(dueDate) <= dueSoonDays()) {
         dueItems.push({ vehicleId: row.id, vehicle: row.registration_number, serviceType: row.service_type, dueDate });
       }
     }

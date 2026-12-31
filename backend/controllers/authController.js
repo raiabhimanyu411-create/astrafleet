@@ -332,8 +332,16 @@ async function updateMyProfile(req, res) {
     );
     if (!user) return res.status(404).json({ message: "Admin profile not found." });
 
+    // Same pause as the other password pages: a few wrong tries, then a short wait.
+    const paused = ownPasswordPause(userId);
+    if (paused) return res.status(429).json({ field: "currentPassword", message: paused });
+    countOwnPasswordTry(userId);
     const passwordOk = await bcrypt.compare(currentPassword, user.password);
-    if (!passwordOk) return res.status(401).json({ message: "Current password is incorrect." });
+    if (!passwordOk) return res.status(400).json({ field: "currentPassword", message: "Current password is incorrect." });
+    clearOwnPasswordTries(userId);
+    if (newPassword && newPassword === currentPassword) {
+      return res.status(400).json({ field: "newPassword", message: "Choose a password you are not using now." });
+    }
 
     const [[emailOwner]] = await pool.execute(
       `SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1`,
