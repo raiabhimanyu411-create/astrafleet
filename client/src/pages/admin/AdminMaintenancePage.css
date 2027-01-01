@@ -4098,6 +4098,7 @@
 }
 
 /* Defect workflow: sentence-case step buttons */
+.maintenance-page-shell .mx-defect-workflow { margin-top: 16px; }
 .mx-defect-workflow .section-head h2 { font-size: var(--fs-16); font-weight: 700; }
 .mx-defect-workflow .finance-row-actions .header-action-button { text-transform: capitalize; }
 
@@ -4288,3 +4289,14 @@
 .compliance-line b { color: var(--text); font-weight: 700; }
 .compliance-flat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .compliance-flat-head h2 { margin: 0; font-size: var(--fs-16); }
+
+/* Phone Annual Schedule: Frequency and Make are hidden, so they take no width either. Before, their
+   width stayed in the table and a strip of the week before showed between Fleet Code and the
+   chosen week (tester: the week's date hid under the truck box). */
+@media (max-width: 900px) {
+  .excel-schedule-view .excel-schedule-table { --excel-reg-col: 100px; --excel-freq-col: 0px; --excel-make-col: 0px; }
+  .excel-schedule-view .excel-fixed-head:nth-child(1),
+  .excel-schedule-view .excel-reg-cell { width: var(--excel-reg-col); min-width: var(--excel-reg-col); }
+  .excel-schedule-view .excel-fixed-head:nth-child(2),
+  .excel-schedule-view .excel-fleet-code-cell { left: var(--excel-reg-col); }
+}

@@ -241,13 +241,14 @@
 .compliance-field.wide,
 .compliance-actions.wide { grid-column: 1 / -1; }
 
-.compliance-field > span {
+.compliance-field > span:not(.uk-date, .uk-datetime) {
   color: var(--text-soft);
   font-size: var(--fs-12);
   font-weight: 800;
 }
 
-.compliance-field:has(input[required], select[required], textarea[required]) > span::after {
+/* The first span is the label; the date box is a span too and must not get a star or label style. */
+.compliance-field:has(input[required], select[required], textarea[required]) > span:not(.uk-date, .uk-datetime)::after {
   content: " *";
   color: var(--danger);
 }
@@ -636,6 +637,7 @@
 }
 
 .compliance-controls details > form,
+.compliance-controls details > .compliance-form-grid,
 .compliance-controls details > .compliance-record,
 .compliance-controls details > .compliance-inline-form {
   margin: 14px 16px;

@@ -2219,12 +2219,13 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
   const weeks = useMemo(() => data?.yearPlan?.weeks || [], [data]);
   const allRows = useMemo(() => data?.yearPlan?.rows || [], [data]);
 
+  // The server sends 26 weeks back and 56 ahead. Show from 4 weeks before this week, so recent
+  // missed work stays in sight. (It used to cut at week 25 of this year, which in January hid
+  // everything until June.)
   const earlierWeekCutoffIndex = useMemo(() => {
-    const currentYear = ukDateKey().slice(0, 4);
-    const week25Index = weeks.findIndex((week) =>
-      Number(week.weekNumber) === 25 && String(week.startRaw || "").startsWith(currentYear)
-    );
-    return week25Index > 0 ? week25Index : 0;
+    const today = ukDateKey();
+    const currentIndex = weeks.findIndex((week) => today >= week.startRaw && today <= week.endRaw);
+    return currentIndex > 4 ? currentIndex - 4 : 0;
   }, [weeks]);
 
   const displayWeeks = useMemo(
@@ -2306,13 +2307,18 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
     const weekIndex = displayWeeks.findIndex((week) => week.key === selectedWeekKey);
     if (weekIndex < 0) return;
 
-    // Each week column is 84px wide (.excel-schedule-view in the CSS). Since the four asset columns are sticky,
-    // scrolling by the selected week's index places it directly beside them.
+    // Put the chosen week right beside the fixed asset columns. Measured, not counted: on a phone
+    // fewer columns stay fixed, and a counted offset left the week under the Reg / Fleet Code box.
     const frame = window.requestAnimationFrame(() => {
-      scheduleWrapRef.current?.scrollTo({
-        left: weekIndex * 84,
-        behavior: "auto"
-      });
+      const wrap = scheduleWrapRef.current;
+      const head = wrap?.querySelector(".excel-date-head.selected-week");
+      if (!wrap || !head) return;
+      const wrapLeft = wrap.getBoundingClientRect().left;
+      const fixedRight = [...wrap.querySelectorAll(".excel-month-row .excel-fixed-head")]
+        .filter((cell) => cell.offsetWidth && getComputedStyle(cell).position === "sticky")
+        .reduce((right, cell) => Math.max(right, cell.getBoundingClientRect().right - wrapLeft), 0);
+      const weekLeft = head.getBoundingClientRect().left - wrapLeft + wrap.scrollLeft;
+      wrap.scrollTo({ left: Math.max(0, weekLeft - fixedRight), behavior: "auto" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [displayWeeks, selectedWeekKey]);
@@ -2425,7 +2431,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
     <div className="excel-schedule-wrap" ref={scheduleWrapRef}>
       <table
         className="excel-schedule-table"
-        style={{ width: `${442 + (displayWeeks.length * 84)}px` }}
+        style={{ width: `calc(var(--excel-reg-col) + var(--excel-fleet-code-col) + var(--excel-freq-col) + var(--excel-make-col) + ${displayWeeks.length * 84}px)` }}
       >
         <colgroup>
           <col className="excel-reg-col" />
@@ -2885,6 +2891,16 @@ export function AdminMaintenancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeView, setActiveView] = useState("annual");
+  const tabsRef = useRef(null);
+  // On a phone the tab row scrolls sideways: bring the chosen tab into view (also when the
+  // "+ Add" menu switches tab, e.g. DVSA Inspection).
+  useEffect(() => {
+    const nav = tabsRef.current;
+    const tab = nav?.querySelector("button.active");
+    if (!nav || !tab || nav.scrollWidth <= nav.clientWidth) return;
+    const left = nav.scrollLeft + tab.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - tab.offsetWidth) / 2;
+    nav.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+  }, [activeView]);
   const [newInspection, setNewInspection] = useState(0);
   const [showModal, setShowModal] = useState(false);
   const [editingJob, setEditingJob] = useState(null);
@@ -3248,7 +3264,7 @@ export function AdminMaintenancePage() {
 
       <StateNotice loading={loading} error={error} />
 
-      <nav className="maintenance-view-tabs" aria-label="Maintenance views">
+      <nav className="maintenance-view-tabs" aria-label="Maintenance views" ref={tabsRef}>
         {maintenanceViews.map((view, index) => (
           <Fragment key={view.id}>
             {view.group !== maintenanceViews[index - 1]?.group && (

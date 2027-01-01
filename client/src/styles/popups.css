@@ -43,6 +43,11 @@ html body :is(
   animation: af-side-in 0.18s ease-out both;
 }
 
+/* As a flex column the form's parts lost the space the page CSS gave them (tester: labels and buttons
+   sat on the box above). Same 14px gap between every part, and no part is squeezed. */
+html body .maintenance-modal-backdrop > .maintenance-modal { gap: 14px; }
+html body .maintenance-modal-backdrop > .maintenance-modal > * { flex-shrink: 0; }
+
 /* Forms with a wide table or a full record get more room, still from the right. */
 html body .maintenance-modal-backdrop > .maintenance-modal:not(.compact) { width: min(820px, 100%); }
 html body .relay-modal-overlay > .relay-chat-modal { width: min(760px, 100%); }
