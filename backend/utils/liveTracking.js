@@ -16,6 +16,9 @@ const JOB_OF_TRUCK_SQL = `(
       OR (j.dispatch_status = 'planned' AND (j.planned_departure IS NULL OR DATE(j.planned_departure) >= CURDATE() - INTERVAL 1 DAY)))
   ORDER BY
     CASE
+      -- A job leaving in the next hours is the current work, also when it starts after midnight
+      -- (at 23:30 a 00:30 collection beats an old job that was never closed).
+      WHEN j.planned_departure BETWEEN NOW() - INTERVAL 12 HOUR AND NOW() + INTERVAL 12 HOUR THEN 0
       WHEN j.dispatch_status = 'planned' AND DATE(j.planned_departure) > CURDATE() THEN 2
       WHEN DATE(COALESCE(j.planned_departure, j.created_at)) = CURDATE()
         OR COALESCE(j.calculated_unload_end, j.calculated_arrival) >= NOW() - INTERVAL 12 HOUR THEN 0
