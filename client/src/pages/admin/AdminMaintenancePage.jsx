@@ -2124,6 +2124,15 @@ function eventBelongsToWeek(event, week) {
   return event.weekKey === week.key;
 }
 
+// Work that is still not done and was due before the first week on screen has no column of its
+// own. It is shown in this week's box instead, in red, so it never drops out of sight.
+function carriedOverdue(events, firstShownStart) {
+  if (!firstShownStart) return [];
+  return (events || [])
+    .filter((event) => (event.kind === "upcoming" || event.kind === "missed") && event.dueDateRaw && event.dueDateRaw < firstShownStart)
+    .map((event) => ({ ...event, carried: true }));
+}
+
 function uniqueWeekEvents(events) {
   // Keep every completed job visible. Previously this collapsed all same-type
   // completions in a week and could reveal a hidden older duplicate after the
@@ -2282,7 +2291,8 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
   const selectedWeekItems = useMemo(() => {
     if (!selectedWeek) return [];
     return filteredRows.flatMap((row) => {
-      const events = uniqueWeekEvents((row.events || []).filter((ev) => eventBelongsToWeek(ev, selectedWeek)));
+      const carried = selectedWeek.key === currentWeekKey ? carriedOverdue(row.events, displayWeeks[0]?.startRaw) : [];
+      const events = uniqueWeekEvents([...carried, ...(row.events || []).filter((ev) => eventBelongsToWeek(ev, selectedWeek))]);
       return events.map((event) => ({
         ...event,
         rowVehicle: row.vehicle,
@@ -2295,7 +2305,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
       if (byDate !== 0) return byDate;
       return fleetCodeSorter.compare(String(a.rowFleetCode || ""), String(b.rowFleetCode || ""));
     });
-  }, [filteredRows, selectedWeek]);
+  }, [currentWeekKey, displayWeeks, filteredRows, selectedWeek]);
 
   useEffect(() => {
     if (!weeks.length || selectedWeekKey) return;
@@ -2491,7 +2501,9 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
                   <td className="excel-freq-cell" onClick={() => onOpenVehicle(row, assetType)}>{String(row.inspectionFrequency || "").toLowerCase()}</td>
                   <td className="excel-make-cell" onClick={() => onOpenVehicle(row, assetType)}>{row.make}</td>
                   {displayWeeks.map((week) => {
-                    const events = groupCompletedByDate(uniqueWeekEvents((row.events || []).filter((ev) => eventBelongsToWeek(ev, week))));
+                    const ownEvents = (row.events || []).filter((ev) => eventBelongsToWeek(ev, week));
+                    const carried = week.key === currentWeekKey ? carriedOverdue(row.events, displayWeeks[0]?.startRaw) : [];
+                    const events = groupCompletedByDate(uniqueWeekEvents([...carried, ...ownEvents]));
                     return (
                       <td
                         key={`${row.vehicleId}-${week.key}`}
@@ -2565,13 +2577,15 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
                           return (
                             <button
                               key={ev.id}
-                              className={`excel-event-chip${isCompleted ? " completed" : ""}${isForecast ? " forecast" : ""}${urgency}`}
+                              className={`excel-event-chip${isCompleted ? " completed" : ""}${isForecast ? " forecast" : ""}${urgency}${ev.carried ? " carried" : ""}`}
                               data-missed={isMissed || undefined}
                               style={{ "--chip-accent": accent }}
                               title={isCompleted
                                 ? undefined
                                 : isForecast
                                   ? `${ev.type} · ${ev.dueDate} · 12-month planning forecast — Click to open vehicle details`
+                                  : ev.carried
+                                    ? `${ev.type} · overdue since ${ev.dueDate} · not done yet — Click to record it`
                                   : isMissed
                                     ? `${ev.type} · ${ev.dueDate} · MISSED (not done) — Click to record it`
                                     : `${ev.type} · ${ev.dueDate} · ${ev.dueLabel} — Click to mark done or attach document`}
@@ -3471,9 +3485,9 @@ export function AdminMaintenancePage() {
             .slice(0, 8).map((defect) => (
             <div className={`data-row maintenance-defect-row${Number(defect.id) === focusDefectId ? " focused" : ""}`} id={`mx-defect-${defect.id}`} key={defect.id}>
               <div><strong>{defect.vehicle}</strong><p>{defect.defectType} · {defect.description}</p></div>
-              <StatusPill tone={defect.severityTone}>{defect.severity}</StatusPill>
+              <StatusPill tone={defect.severityTone}>{asLabel(defect.severity)}</StatusPill>
               <div className="finance-row-actions">
-                <StatusPill tone={defect.workflowStatus === "verified" ? "success" : defect.workflowStatus === "fixed" ? "warning" : "neutral"}>{defect.workflowStatus}</StatusPill>
+                <StatusPill tone={defect.workflowStatus === "verified" ? "success" : defect.workflowStatus === "fixed" ? "warning" : "neutral"}>{asLabel(defect.workflowStatus)}</StatusPill>
                 {["reported", "reviewed", "booked", "fixed"].map((step) => (
                   defect.workflowStatus !== step && (
                     <button
@@ -3483,7 +3497,7 @@ export function AdminMaintenancePage() {
                       type="button"
                       onClick={() => handleDefectWorkflow(defect, step)}
                     >
-                      {step}
+                      {asLabel(step)}
                     </button>
                   )
                 ))}
