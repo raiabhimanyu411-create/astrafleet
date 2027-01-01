@@ -859,3 +859,8 @@ button.ov-more { width: 100%; border-right: 0; border-bottom: 0; border-left: 0;
   .ov-today-table .ov-assets { display: flex; flex-wrap: wrap; gap: 4px 10px; }
   .ov-table-shell { overflow-x: visible; }
 }
+
+/* The icon keeps its place inside the card, and a job number never breaks in two. */
+.ov-kpi-top, .ov-kpi { min-width: 0; }
+.ov-kpi-icon { flex: none; }
+.ov-sub { white-space: nowrap; }

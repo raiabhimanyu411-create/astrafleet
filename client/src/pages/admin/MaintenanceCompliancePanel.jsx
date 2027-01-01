@@ -349,11 +349,16 @@ function MotForm({ data, onSaved }) {
   const passed = ["pass", "prs"].includes(form.result);
   const isTrailer = form.asset_id.startsWith("trailer:");
   const [error, setError] = useState(""); const [saving, setSaving] = useState(false);
+  // The odometer value the server questioned: "Save Anyway" counts only while that value is unchanged.
+  const [questioned, setQuestioned] = useState(null);
+  const odometerKey = `${form.asset_id}|${form.test_date}|${form.odometer_km}`;
+  const confirming = questioned === odometerKey;
+  const [fileKey, setFileKey] = useState(0); // a new key empties the file box after saving
   const failedTests = (data?.motTests || []).filter((test) => test.result === "fail" && (!form.asset_id || `${test.assetType}:${test.assetId}` === form.asset_id));
   async function submit(event) {
     event.preventDefault(); setSaving(true); setError("");
-    try { const response = await createComplianceMotTest({ ...form, odometer_km: isTrailer ? "" : milesToKm(form.odometer_km) }); setForm({ ...form, certificate_number: "", expiry_date: "", failure_reason: "", advisories: "", retest_of: "", document: "" }); await onSaved(["MOT result and evidence saved.", response.data?.warning].filter(Boolean).join(" ")); }
-    catch (requestError) { setError(errorMessage(requestError, "Could not save MOT result.")); }
+    try { const response = await createComplianceMotTest({ ...form, odometer_km: isTrailer ? "" : milesToKm(form.odometer_km), confirm_odometer: confirming }); setQuestioned(null); setFileKey((key) => key + 1); setForm({ ...form, certificate_number: "", expiry_date: "", failure_reason: "", advisories: "", retest_of: "", document: "" }); await onSaved(["MOT result and evidence saved.", response.data?.warning].filter(Boolean).join(" ")); }
+    catch (requestError) { if (requestError.response?.data?.confirm === "odometer") setQuestioned(odometerKey); setError(errorMessage(requestError, "Could not save MOT result.")); }
     finally { setSaving(false); }
   }
   return (
@@ -371,9 +376,9 @@ function MotForm({ data, onSaved }) {
           {(form.result === "fail" || form.result === "prs") && <Field label={form.result === "prs" ? "Defects Fixed at the Test" : "Failure Reasons"} wide><textarea value={form.failure_reason} onChange={(event) => setForm({ ...form, failure_reason: event.target.value })} required /></Field>}
           {form.result && <Field label="Advisories (Optional)" wide><textarea value={form.advisories} onChange={(event) => setForm({ ...form, advisories: event.target.value })} placeholder="Advisory items noted by the tester" /></Field>}
           <Field label="Retest of Failed MOT"><select value={form.retest_of} onChange={(event) => setForm({ ...form, retest_of: event.target.value })}><option value="">Not a Retest</option>{failedTests.map((test) => <option key={test.id} value={test.id}>#{test.id} · {ukDateLabel(test.testDate)} · {test.registrationNumber}</option>)}</select></Field>
-          <Field label="Certificate / Failure Notice"><input type="file" accept="image/*,.pdf" onChange={async (event) => setForm({ ...form, document: await readFile(event.target.files?.[0]) })} required={!form.document} /></Field>
+          <Field label="Certificate / Failure Notice"><input key={fileKey} type="file" accept="image/*,.pdf" onChange={async (event) => setForm({ ...form, document: await readFile(event.target.files?.[0]) })} required={!form.document} /></Field>
         </div>
-        {error && <p className="compliance-error">{error}</p>}<div className="compliance-actions"><button className="af-submit-btn" disabled={saving} type="submit">Save MOT Result</button></div>
+        {error && <p className="compliance-error">{error}</p>}<div className="compliance-actions"><button className="af-submit-btn" disabled={saving} type="submit">{confirming ? "Save Anyway" : "Save MOT Result"}</button></div>
       </form>
       <section className="compliance-card"><div className="compliance-card-head"><div><span>24-month History</span><h3>MOT Results</h3></div></div>{data.motTests.map((test) => <div className="compliance-list-row" key={test.id}><div><strong>{test.registrationNumber}</strong><p>{ukDateLabel(test.testDate)} · {test.providerName}</p></div><StatusPill tone={resultTone(test.result)}>{test.result}</StatusPill><span>{test.certificateNumber || test.failureReason}</span></div>)}{!data.motTests.length && <Empty>No MOT results recorded.</Empty>}</section>
     </div>

@@ -13,10 +13,12 @@ const { assetBlockers } = require("./dispatchCompliance");
 // A planned job that has not started holds its truck / driver from its collection day, and for one day after
 // (a late start). Older ones are stuck records (e.g. June jobs never started) and must not keep a truck
 // "booked" for months; they are listed under Jobs → Overdue / missed instead.
+// Late in the evening a collection just after midnight counts too: the truck is already going there.
 // A blocked job (police stop, refused delivery) holds them the same way: the goods are still on the truck.
 const HOLDS_TODAY_SQL = `(t.dispatch_status IN ('loading','active')
   OR (t.dispatch_status IN ('planned','blocked') AND (t.planned_departure IS NULL
-      OR DATE(t.planned_departure) BETWEEN CURDATE() - INTERVAL 1 DAY AND CURDATE())))`;
+      OR (t.planned_departure >= CURDATE() - INTERVAL 1 DAY
+          AND t.planned_departure < GREATEST(CURDATE() + INTERVAL 1 DAY, NOW() + INTERVAL 4 HOUR)))))`;
 
 async function fleetCounts(conn) {
   const [rows] = await conn.query(

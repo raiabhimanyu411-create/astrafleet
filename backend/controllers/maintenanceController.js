@@ -572,6 +572,8 @@ async function syncMaintenanceSchema() {
   await addColumnIfMissing("maintenance_jobs", "road_tax_prior_expiry", "DATE DEFAULT NULL");
   // The truck/trailer date this completion replaced, so "Mark as Not Done" can put it back.
   await addColumnIfMissing("maintenance_jobs", "previous_asset_due", "DATE DEFAULT NULL");
+  // 1: there was no planned job before; "Mark As Done" made this one. Undo then leaves nothing planned.
+  await addColumnIfMissing("maintenance_jobs", "created_by_completion", "TINYINT(1) NOT NULL DEFAULT 0");
   await addColumnIfMissing("maintenance_jobs", "road_tax_expiry_override", "DATE DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "completed_mileage_km", "INT DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "next_due_mileage_km", "INT DEFAULT NULL");
@@ -5236,9 +5238,15 @@ exports.undoCompletedEvent = async (req, res) => {
     if (restoredDueDate) {
       await connection.query(
         `UPDATE maintenance_jobs
-         SET due_date=?, priority=?, recurrence_source_job_id=?, previous_asset_due=NULL
+         SET due_date=?, priority=?, recurrence_source_job_id=?, previous_asset_due=NULL, created_by_completion=0
          WHERE id=?`,
         [restoredDueDate, recurringPriority(daysUntil(restoredDueDate)), latestRemaining?.id || null, jobId]
+      );
+    } else if (Number(job.created_by_completion)) {
+      // Nothing was planned and no date was recorded before: back to "Not Scheduled".
+      await connection.query(
+        `UPDATE maintenance_jobs SET status='cancelled', notes='Cancelled: marked as not done, and no due date was recorded.' WHERE id=?`,
+        [jobId]
       );
     }
     const dueColumn = dueColumnForService(assetType, job.service_type);
@@ -5530,8 +5538,8 @@ exports.completeEventFromSchedule = async (req, res) => {
         `INSERT INTO maintenance_jobs
           (job_number, asset_type, ${idField}, service_type, due_date, garage_name, final_cost_gbp,
            bill_attachment_data, bill_notes, completion_notes, bill_number, bill_date, bill_amount_gbp, status, priority, service_date,
-           road_tax_interval_months, document_submitted_at, document_content_hash)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'planned','normal',?,?, IF(NULLIF(bill_attachment_data, '') IS NULL, NULL, UTC_TIMESTAMP()), SHA2(bill_attachment_data, 256))`,
+           road_tax_interval_months, created_by_completion, document_submitted_at, document_content_hash)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'planned','normal',?,?,1, IF(NULLIF(bill_attachment_data, '') IS NULL, NULL, UTC_TIMESTAMP()), SHA2(bill_attachment_data, 256))`,
         [jobNumber, assetType, assetNumericId, serviceType, scheduledDueDate, garageName, finalCostGbp,
          billAttachmentData, billNotes, completionNotes, billNumber, billDate, billAmountGbp, serviceDate, roadTaxIntervalMonths]
       );

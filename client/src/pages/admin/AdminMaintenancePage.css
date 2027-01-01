@@ -4344,3 +4344,204 @@
 
 /* Parts form: the save error sits inside the form, above its buttons. */
 .inventory-editor .lp-error { margin: 10px 0 0; }
+
+/* ── Calm schedule (Rai, 1 Jan 2027): same layout, softer colours ──
+   Tinted chips instead of solid blocks, "+N" beside the chip, and an even grid in the week box.
+   !important because the older rules above are spread over several layers. */
+.excel-schedule-view .schedule-legend-chips {
+  gap: 6px 16px !important;
+  color: #5b6678 !important;
+}
+.excel-schedule-view .schedule-legend-chips * {
+  font-weight: 500 !important;
+}
+.excel-schedule-view .schedule-legend-chips b,
+.excel-schedule-view .schedule-legend-chips strong {
+  font-weight: 600 !important;
+}
+.excel-schedule-view .excel-legend-chip i {
+  border-radius: 50% !important;
+  width: 9px !important;
+  height: 9px !important;
+}
+.excel-schedule-view .schedule-week-summary {
+  display: block !important;
+  background: #fff !important;
+  border: 1px solid #e3e7ed !important;
+  border-radius: 12px !important;
+  padding: 14px 16px 16px !important;
+}
+.excel-schedule-view .schedule-week-summary>div:first-child {
+  display: flex !important;
+  align-items: baseline !important;
+  flex-wrap: wrap !important;
+  gap: 2px 12px !important;
+  margin-bottom: 12px !important;
+}
+.excel-schedule-view .schedule-week-summary>div:first-child strong {
+  font-size: 16px !important;
+  font-weight: 650 !important;
+}
+.excel-schedule-view .schedule-week-summary>div:first-child span {
+  font-size: 13px !important;
+}
+.excel-schedule-view .schedule-week-summary-list {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill,minmax(290px,1fr)) !important;
+  gap: 8px !important;
+}
+.excel-schedule-view .schedule-week-summary-item {
+  max-width: none !important;
+  width: 100% !important;
+  background: #fff !important;
+  border: 1px solid #e3e7ed !important;
+  border-radius: 10px !important;
+  padding: 9px 11px !important;
+  gap: 3px 9px !important;
+  box-shadow: 0 1px 2px #1018280a !important;
+}
+.excel-schedule-view .schedule-week-summary-item:hover {
+  border-color: #9fc3e8 !important;
+  box-shadow: 0 4px 12px #10182814 !important;
+}
+.excel-schedule-view .schedule-week-summary-item strong {
+  font-size: 14px !important;
+  font-weight: 650 !important;
+}
+.excel-schedule-view .schedule-week-summary-item small {
+  color: #5b6678 !important;
+  font-size: 12px !important;
+  font-weight: 450 !important;
+}
+.excel-schedule-view .schedule-week-summary-code {
+  border-radius: 6px !important;
+  background: #e8f1fb !important;
+  color: #0c4f94 !important;
+  height: 21px !important;
+  padding: 0 7px !important;
+  font-weight: 650 !important;
+}
+.excel-schedule-view .schedule-week-summary-item.overdue .schedule-week-summary-code {
+  background: #fbe6e7 !important;
+  color: #a31d25 !important;
+}
+.excel-schedule-view .schedule-week-summary-item.completed .schedule-week-summary-code {
+  background: #e1f4e7 !important;
+  color: #12602f !important;
+}
+.excel-schedule-view .schedule-week-more {
+  align-self: center !important;
+  justify-self: start !important;
+  padding-left: 6px !important;
+  font-weight: 600 !important;
+  color: #0c5aa6 !important;
+}
+.excel-schedule-view .excel-schedule-wrap {
+  border-radius: 12px !important;
+  border-color: #e3e7ed !important;
+}
+.excel-schedule-view .excel-schedule-table th,
+.excel-schedule-view .excel-schedule-table td {
+  border-right-color: #f0f2f5 !important;
+  border-bottom-color: #eceff3 !important;
+}
+.excel-schedule-view :is(.excel-month-head,.excel-date-head,.excel-fixed-head) {
+  background: #f8f9fb !important;
+}
+.excel-schedule-view .excel-date-head.selected-week {
+  background: #e6f0fb !important;
+}
+.excel-schedule-view .excel-fixed-head {
+  color: #5b6678 !important;
+}
+.excel-schedule-view .excel-company-row td {
+  background: #f8f9fb !important;
+}
+.excel-schedule-view .excel-event-cell.selected-week {
+  background: #f3f8fe !important;
+}
+.excel-schedule-view .excel-vehicle-row>td {
+  height: 48px !important;
+}
+.excel-schedule-view :is(.excel-fleet-code-cell,.excel-freq-cell,.excel-make-cell),
+.excel-schedule-view :is(.excel-fleet-code-cell,.excel-freq-cell,.excel-make-cell) * {
+  font-weight: 450 !important;
+  color: #4b5565 !important;
+}
+.excel-schedule-view .excel-reg-cell strong {
+  font-weight: 650 !important;
+  color: #0f2f57 !important;
+  font-size: 14px !important;
+}
+.excel-schedule-view .excel-trailer-start>td {
+  border-top: 2px solid #d8dee7 !important;
+}
+.excel-schedule-view .excel-event-cell {
+  text-align: center !important;
+  padding: 3px 1px !important;
+}
+.excel-schedule-view .excel-event-chip {
+  display: inline-block !important;
+  width: auto !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  padding: 4px 7px !important;
+  margin: 0 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  background: color-mix(in srgb,var(--chip-accent) 13%,#fff) !important;
+  color: color-mix(in srgb,var(--chip-accent) 78%,#000) !important;
+}
+.excel-schedule-view .excel-event-chip.overdue {
+  background: #fcecec !important;
+  color: #a31d25 !important;
+}
+.excel-schedule-view .selected-week .excel-event-chip.overdue {
+  background: #f8d9da !important;
+  color: #8f141c !important;
+}
+.excel-schedule-view .excel-event-chip.forecast {
+  background: #f2f6fb !important;
+  color: #3f6a97 !important;
+  font-weight: 500 !important;
+}
+.excel-schedule-view .excel-event-chip.completed {
+  background: #e1f4e7 !important;
+  color: #12602f !important;
+}
+.excel-schedule-view .excel-event-chip.vor {
+  background: #c4262e !important;
+  color: #fff !important;
+}
+.excel-schedule-view .excel-event-more {
+  position: static !important;
+  display: inline-block !important;
+  margin-left: 2px !important;
+  border: 0 !important;
+  background: none !important;
+  color: #5b6678 !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+  vertical-align: middle !important;
+}
+.excel-schedule-view .schedule-search-field .af-input,
+.excel-schedule-view .schedule-week-select,
+.excel-schedule-view .schedule-search-bar .header-action-button {
+  border: 1px solid #cfd6df !important;
+  border-radius: 9px !important;
+}
+.excel-schedule-view .excel-legend-sample {
+  border-radius: 4px !important;
+}
+.excel-schedule-view .excel-event-chip.due-soon {
+  background: #fdf0d5 !important;
+  color: #764600 !important;
+}
+/* Wide enough for "TAX 28/11 +12" on one line. */
+.excel-schedule-view .excel-schedule-table { --excel-week-col: 104px !important; }
+.excel-schedule-view .excel-event-cell { white-space: nowrap !important; }
+.excel-schedule-view .excel-event-chip { max-width: 76px !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; vertical-align: middle !important; }
+.excel-schedule-view .excel-event-chip:only-child { max-width: 100% !important; }

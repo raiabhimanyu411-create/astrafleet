@@ -10450,3 +10450,11 @@ button.relay-chevron:focus-visible { outline: 2px solid var(--primary); outline-
 .invoice-from-muted { color: var(--muted); font-size: var(--fs-13); }
 .invoice-from-missing { color: var(--warning-text); }
 .invoice-from.has-error { border-color: var(--danger-ring); background: var(--danger-soft); }
+
+/* Billing filters: From and To stay together on one line on a laptop screen. */
+@media (min-width: 1200px) {
+  .billing-page-shell .billing-filter-card.billing-filter-card > .af-input { flex: 1 1 150px; min-width: 0; }
+  .billing-page-shell .billing-filter-card.billing-filter-card > .af-select { flex: 1 1 118px; min-width: 0; }
+  .billing-page-shell .billing-filter-card.billing-filter-card > .filter-date { flex: 0 0 auto; }
+  .billing-page-shell .billing-filter-card.billing-filter-card > .filter-date > .uk-date { flex: 0 0 146px; width: 146px; }
+}

@@ -200,7 +200,7 @@ async function plannerHome({ today }) {
       { label: "Need assigning (48h)", value: unassigned.length, tone: unassigned.length ? "warning" : "success", to: "/admin/jobs" },
       { label: "Free legal trucks", value: fleet.free, hint: `${fleet.notLegal} not road-legal`, tone: fleet.free ? "success" : "warning", to: "/admin/vehicles" },
       { label: "Ready drivers", value: drivers.length, tone: drivers.length ? "success" : "warning", to: "/admin/drivers" },
-      { label: "Unread driver messages", value: messages.reduce((sum, row) => sum + Number(row.unread), 0), tone: messages.length ? "warning" : "neutral", to: "/admin/drivers" }
+      { label: "Unread messages", value: messages.reduce((sum, row) => sum + Number(row.unread), 0), tone: messages.length ? "warning" : "neutral", to: "/admin/drivers" }
     ],
     panels: [
       {

@@ -311,6 +311,33 @@ async function run() {
   await refresh();
   same("a new service counts afresh", (await openDue(truck, "Full Service")).every((due) => due > day(150)), true);
 
+  console.log("\nMark as Not Done: back to how it was before");
+  truck = await newVehicle();
+  const undo = async (jobId) => expect("undo", await call(admin, "PATCH", `/maintenance/events/${jobId}/undo`, { reason: "Wrong truck" }), 200);
+  const firstService = expect("full service, never planned before", await serviced(day(0)), 200);
+  await undo(firstService.jobId);
+  for (const step of ["at once", "after refresh"]) {
+    same(`nothing is planned ${step}`, await openDue(truck, "Full Service"), []);
+    same(`the truck has no service date ${step}`, await column(truck, "next_service_due"), null);
+    if (step === "at once") await refresh();
+  }
+  const again = expect("it can be marked done again", await serviced(day(0)), 200);
+  await undo(again.jobId);
+  await db.query("UPDATE vehicles SET insurance_expiry=? WHERE id=?", [day(70), truck]);
+  const policy = expect("insurance done", await call(admin, "POST", "/maintenance/events/done", { ...insurance, asset_id: `vehicle:${truck}`, expiry_date: day(300) }), 200);
+  await undo(policy.jobId);
+  same("the real insurance date is back", await column(truck, "insurance_expiry"), day(70));
+
+  console.log("\nMOT odometer: a lower reading is saved only after it is confirmed");
+  truck = await newVehicle();
+  const motUrl = "/maintenance/compliance/mot-tests";
+  expect("first reading", await call(admin, "POST", motUrl, mot(`vehicle:${truck}`, day(-20), "pass", { expiry_date: day(340), odometer_km: 100000 })), 201);
+  const lower = mot(`vehicle:${truck}`, day(-1), "pass", { expiry_date: day(360), odometer_km: 90 });
+  const asked = expect("lower reading asks first", await call(admin, "POST", motUrl, lower), 409);
+  same("and says so", [asked.confirm, /Check the odometer/.test(asked.message)], ["odometer", true]);
+  same("nothing was saved", (await db.query("SELECT COUNT(*) AS total FROM compliance_mot_tests WHERE asset_type='vehicle' AND asset_id=?", [truck]))[0][0].total, 1);
+  expect("confirmed reading is saved", await call(admin, "POST", motUrl, { ...lower, confirm_odometer: true }), 201);
+
   console.log("\nAll maintenance rule checks passed.");
 }
 

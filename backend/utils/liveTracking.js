@@ -84,7 +84,10 @@ function describeTruck(row) {
   // A speed from hours ago is not a speed.
   const speed = stale ? null : Number(row.speed_kph || 0);
   const onDuty = Boolean(row.trip_id && ["active", "loading", "blocked"].includes(row.dispatch_status));
-  const dueToday = row.dispatch_status === "planned" && (!row.planned_departure || dateTimeKey(row.planned_departure).slice(0, 10) <= ukNowDateTimeKey().slice(0, 10));
+  const dueToday = row.dispatch_status === "planned" && (!row.planned_departure
+    || dateTimeKey(row.planned_departure).slice(0, 10) <= ukNowDateTimeKey().slice(0, 10)
+    // Late in the evening: a collection just after midnight is work the truck is already driving to.
+    || wallMinutesBetween(ukNowDateTimeKey(), dateTimeKey(row.planned_departure)) <= 4 * 60);
   const moving = speed != null && speed >= MOVING_KPH;
   let state = "Parked";
   if (["maintenance", "stopped"].includes(row.status)) state = "Off Road";

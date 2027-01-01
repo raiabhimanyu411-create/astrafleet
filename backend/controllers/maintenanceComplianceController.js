@@ -854,6 +854,23 @@ exports.createMotTest = async (req, res) => {
         return res.status(409).json({ message: "The selected retest does not match a failed MOT for this asset." });
       }
     }
+    // A reading lower than one taken earlier on this truck is almost always a typing mistake, so nothing
+    // is saved until the person confirms it (a replaced odometer is a real reason).
+    const [[earlierKm]] = value.odometerKm == null ? [[]] : await connection.query(
+      `SELECT MAX(km) AS km FROM (
+         SELECT odometer_km AS km FROM compliance_mot_tests WHERE asset_type=? AND asset_id=? AND test_date<=?
+         UNION ALL
+         SELECT odometer_km AS km FROM compliance_inspections WHERE asset_type=? AND asset_id=? AND inspection_date<=? AND qa_status!='rejected'
+       ) readings`,
+      [value.assetType, value.assetId, value.testDate, value.assetType, value.assetId, value.testDate]
+    );
+    const odometerWarning = Number(earlierKm?.km || 0) > Number(value.odometerKm || 0)
+      ? `Check the odometer: ${Math.round(Number(value.odometerKm) / 1.609344).toLocaleString("en-GB")} miles is lower than ${Math.round(Number(earlierKm.km) / 1.609344).toLocaleString("en-GB")} miles recorded earlier on this ${value.assetType === "trailer" ? "trailer" : "truck"}.`
+      : undefined;
+    if (odometerWarning && req.body.confirm_odometer !== true) {
+      await connection.rollback();
+      return res.status(409).json({ field: "odometer_km", confirm: "odometer", message: `${odometerWarning} Nothing has been saved yet.` });
+    }
     const [inserted] = await connection.query(
       `INSERT INTO compliance_mot_tests
         (asset_type,asset_id,registration_snapshot,test_date,result,certificate_number,expiry_date,
@@ -871,18 +888,6 @@ exports.createMotTest = async (req, res) => {
     );
     const meta = assetMeta(value.assetType);
     const passed = ["pass", "prs"].includes(value.result);
-    // A reading lower than one taken earlier on this truck is almost always a typing mistake.
-    const [[earlierKm]] = value.odometerKm == null ? [[]] : await connection.query(
-      `SELECT MAX(km) AS km FROM (
-         SELECT odometer_km AS km FROM compliance_mot_tests WHERE asset_type=? AND asset_id=? AND test_date<=? AND id<>?
-         UNION ALL
-         SELECT odometer_km AS km FROM compliance_inspections WHERE asset_type=? AND asset_id=? AND inspection_date<=? AND qa_status!='rejected'
-       ) readings`,
-      [value.assetType, value.assetId, value.testDate, inserted.insertId, value.assetType, value.assetId, value.testDate]
-    );
-    const odometerWarning = Number(earlierKm?.km || 0) > Number(value.odometerKm || 0)
-      ? `Check the odometer: ${Math.round(Number(value.odometerKm) / 1.609344).toLocaleString("en-GB")} miles is lower than ${Math.round(Number(earlierKm.km) / 1.609344).toLocaleString("en-GB")} miles recorded earlier on this ${value.assetType === "trailer" ? "trailer" : "truck"}.`
-      : undefined;
     // An old failure typed in after a later pass is history: the truck has been retested since.
     const [[laterPass]] = passed ? [[]] : await connection.query(
       `SELECT id FROM compliance_mot_tests WHERE asset_type=? AND asset_id=? AND result IN ('pass','prs') AND test_date>=? LIMIT 1`,

@@ -648,7 +648,7 @@
   .vh-asset { flex-direction: row; align-items: center; gap: 8px; }
   .vh-asset .vh-plate { flex: none; }
   .vh-asset strong { max-width: 140px; }
-  .vh-toolbar > .vh-btn.subtle:disabled { display: none; }
+  .vh-btn.subtle:disabled { display: none !important; }
   .vh-segmented { flex: 1 1 auto; }
   .vh-count { width: auto; margin-left: auto; }
 }

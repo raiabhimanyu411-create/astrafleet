@@ -2199,6 +2199,14 @@ function groupCompletedByDate(events) {
   return [group, ...others];
 }
 
+// A cell shows one item and "+N". Overdue work always comes first (oldest at the top), so finished work
+// in the same week never hides it.
+function overdueFirst(events) {
+  const isOverdue = (event) => ["upcoming", "missed"].includes(event.kind) && event.dueDateRaw && daysFromToday(event.dueDateRaw) < 0;
+  const overdue = events.filter(isOverdue).sort((a, b) => a.dueDateRaw.localeCompare(b.dueDateRaw));
+  return overdue.length ? [...overdue, ...events.filter((event) => !isOverdue(event))] : events;
+}
+
 function isGeneratedMaintenanceNote(note) {
   return /^auto-created/i.test(String(note || "").trim());
 }
@@ -2536,7 +2544,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
                   {displayWeeks.map((week) => {
                     const ownEvents = (row.events || []).filter((ev) => eventBelongsToWeek(ev, week));
                     const carried = week.key === currentWeekKey ? carriedOverdue(row.events, displayWeeks[0]?.startRaw) : [];
-                    const events = groupCompletedByDate(uniqueWeekEvents([...carried, ...ownEvents]));
+                    const events = overdueFirst(groupCompletedByDate(uniqueWeekEvents([...carried, ...ownEvents])));
                     return (
                       <td
                         key={`${row.vehicleId}-${week.key}`}
