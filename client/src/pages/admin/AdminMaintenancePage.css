@@ -4300,3 +4300,47 @@
   .excel-schedule-view .excel-fixed-head:nth-child(2),
   .excel-schedule-view .excel-fleet-code-cell { left: var(--excel-reg-col); }
 }
+
+/* Truck panel: each box is as tall as its content (the list no longer stretches to the panel's height,
+   which made 422px boxes on a computer and cut off the status on a phone). */
+.maintenance-modal .vehicle-detail-items {
+  height: auto;
+  grid-auto-rows: auto;
+  align-content: start;
+}
+.maintenance-modal .vehicle-detail-items .maintenance-profile-item { height: auto; }
+
+/* Week strip: same colours as the table (green done, red overdue, amber due soon). */
+.schedule-week-summary-item.completed { border-color: color-mix(in srgb, var(--success) 45%, #fff); background: var(--success-soft); }
+.schedule-week-summary-item.completed .schedule-week-summary-code { background: var(--success); }
+.schedule-week-summary-item.overdue { border-color: color-mix(in srgb, var(--danger) 45%, #fff); background: color-mix(in srgb, var(--danger) 7%, #fff); }
+.schedule-week-summary-item.overdue .schedule-week-summary-code { background: var(--danger); }
+.schedule-week-summary-item.due-soon { border-color: #f5c451; background: #fff8e6; }
+.schedule-week-summary-item.due-soon .schedule-week-summary-code { background: #b7791f; }
+
+.schedule-week-show-all {
+  display: none;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--primary);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Week strip on a phone: the date on top, three items, then "Show All". */
+@media (max-width: 900px) {
+  .excel-schedule-view .schedule-week-summary,
+  .schedule-week-summary { flex-direction: column; align-items: stretch; gap: 8px; }
+  .schedule-week-summary > div:first-child { min-width: 0; }
+  .schedule-week-summary-list { justify-content: flex-start; }
+  .schedule-week-summary-item { flex: 1 1 100%; min-width: 0; max-width: none; }
+  .schedule-week-summary-list:not(.expanded) .schedule-week-summary-item.extra,
+  .schedule-week-summary-list:not(.expanded) .schedule-week-more { display: none; }
+  .schedule-week-show-all { display: inline-flex; }
+}
+
+/* Parts form: the save error sits inside the form, above its buttons. */
+.inventory-editor .lp-error { margin: 10px 0 0; }

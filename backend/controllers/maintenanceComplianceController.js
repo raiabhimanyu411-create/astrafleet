@@ -871,6 +871,18 @@ exports.createMotTest = async (req, res) => {
     );
     const meta = assetMeta(value.assetType);
     const passed = ["pass", "prs"].includes(value.result);
+    // A reading lower than one taken earlier on this truck is almost always a typing mistake.
+    const [[earlierKm]] = value.odometerKm == null ? [[]] : await connection.query(
+      `SELECT MAX(km) AS km FROM (
+         SELECT odometer_km AS km FROM compliance_mot_tests WHERE asset_type=? AND asset_id=? AND test_date<=? AND id<>?
+         UNION ALL
+         SELECT odometer_km AS km FROM compliance_inspections WHERE asset_type=? AND asset_id=? AND inspection_date<=? AND qa_status!='rejected'
+       ) readings`,
+      [value.assetType, value.assetId, value.testDate, inserted.insertId, value.assetType, value.assetId, value.testDate]
+    );
+    const odometerWarning = Number(earlierKm?.km || 0) > Number(value.odometerKm || 0)
+      ? `Check the odometer: ${Math.round(Number(value.odometerKm) / 1.609344).toLocaleString("en-GB")} miles is lower than ${Math.round(Number(earlierKm.km) / 1.609344).toLocaleString("en-GB")} miles recorded earlier on this ${value.assetType === "trailer" ? "trailer" : "truck"}.`
+      : undefined;
     // An old failure typed in after a later pass is history: the truck has been retested since.
     const [[laterPass]] = passed ? [[]] : await connection.query(
       `SELECT id FROM compliance_mot_tests WHERE asset_type=? AND asset_id=? AND result IN ('pass','prs') AND test_date>=? LIMIT 1`,
@@ -878,6 +890,20 @@ exports.createMotTest = async (req, res) => {
     );
     if (!passed && !laterPass) {
       await connection.query(`UPDATE ${meta.table} SET status='maintenance' WHERE id=?`, [value.assetId]);
+      // Off road with a reason and a start date, the same as a VOR marked by hand. A truck that is
+      // already off road keeps its open VOR period.
+      const [[vorState]] = await connection.query(`SELECT vor_marked_at FROM ${meta.table} WHERE id=?`, [value.assetId]);
+      if (!vorState?.vor_marked_at) {
+        const vorReason = `MOT Failed${value.failureReason ? `: ${value.failureReason}` : ""}`.slice(0, 250);
+        await connection.query(
+          `UPDATE ${meta.table} SET vor_reason=?, vor_marked_at=?, vor_till=NULL WHERE id=?`,
+          [vorReason, value.testDate, value.assetId]
+        );
+        await connection.query(
+          `INSERT INTO vor_history (asset_type, asset_id, reason, since_date, expected_till_date) VALUES (?, ?, ?, ?, NULL)`,
+          [value.assetType, value.assetId, vorReason, value.testDate]
+        );
+      }
       await connection.query(
         `INSERT INTO defect_reports (vehicle_id,trailer_id,asset_type,defect_type,description,severity,reported_by,status,workflow_status)
          VALUES (?,?,?,?,?,'high',?,'open','reported')`,
@@ -893,7 +919,7 @@ exports.createMotTest = async (req, res) => {
       entityId: inserted.insertId, entityLabel: asset.registration_number,
       details: { result: value.result, certificateNumber: value.certificateNumber, retestOf: value.retestOf }
     });
-    res.status(201).json({ message: `MOT ${value.result} result and evidence saved.`, id: inserted.insertId });
+    res.status(201).json({ message: `MOT ${value.result} result and evidence saved.`, id: inserted.insertId, warning: odometerWarning });
   } catch (error) {
     try { await connection.rollback(); } catch (_rollbackError) { /* no-op */ }
     res.status(500).json({ message: "Could not save the MOT result.", error: error.message });

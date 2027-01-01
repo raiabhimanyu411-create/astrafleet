@@ -348,10 +348,12 @@ function InventoryManager({ items = [], onChanged, onError }) {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyInventoryItem);
   const [saving, setSaving] = useState("");
+  const [formError, setFormError] = useState("");
 
   const openNew = () => {
     setEditingId(null);
     setForm(emptyInventoryItem);
+    setFormError("");
     setFormOpen(true);
   };
 
@@ -365,6 +367,7 @@ function InventoryManager({ items = [], onChanged, onError }) {
       unitCostGbp: item.unitCostGbp ?? "",
       supplier: item.supplier === "-" ? "" : item.supplier || ""
     });
+    setFormError("");
     setFormOpen(true);
   };
 
@@ -380,6 +383,7 @@ function InventoryManager({ items = [], onChanged, onError }) {
   async function saveItem(event) {
     event.preventDefault();
     setSaving("form");
+    setFormError("");
     try {
       if (editingId) await updateInventoryItem(editingId, payloadFor(form));
       else await createInventoryItem(payloadFor(form));
@@ -388,7 +392,8 @@ function InventoryManager({ items = [], onChanged, onError }) {
       setForm(emptyInventoryItem);
       await onChanged();
     } catch (err) {
-      onError(apiErrorMessage(err, "Could not save inventory item."));
+      // Shown inside the form, next to what needs changing.
+      setFormError(apiErrorMessage(err, "Could not save inventory item."));
     } finally {
       setSaving("");
     }
@@ -445,6 +450,7 @@ function InventoryManager({ items = [], onChanged, onError }) {
             <label><span>Unit Cost (£)</span><input min="0" step="0.01" type="number" value={form.unitCostGbp} onChange={(e) => setForm({ ...form, unitCostGbp: e.target.value })} placeholder="0.00" /></label>
             <label><span>Supplier</span><input maxLength="120" value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} placeholder="Supplier Name" /></label>
           </div>
+          {formError && <p className="lp-error" role="alert">{formError}</p>}
           <div className="inventory-form-actions">
             <button type="button" onClick={() => setFormOpen(false)}>Cancel</button>
             <button type="submit" disabled={saving === "form"}>{saving === "form" ? "Saving…" : editingId ? "Save Changes" : "Add to Stock"}</button>
@@ -1127,6 +1133,17 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
   const [saving, setSaving] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [removingDocument, setRemovingDocument] = useState(false);
+
+  // Esc closes the truck's panel, unless a dialog is open on top of it (the dialog closes first).
+  useEffect(() => {
+    if (!target) return undefined;
+    function closeOnEscape(event) {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector(".ad-backdrop")) return;
+      onClose();
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [target, onClose]);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -1397,6 +1414,11 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
               && target?.preselectType === item.type
               && Boolean(target?.scheduledDueDate)
               && target?.selectionKind !== "completed";
+            // The chip that opened the panel: overdue, due soon or still ahead.
+            const selectedDaysLeft = isSelectedUpcoming ? daysFromToday(String(target.scheduledDueDate).slice(0, 10)) : null;
+            const selectedDueLabel = selectedDaysLeft !== null && selectedDaysLeft < 0 ? "Overdue"
+              : selectedDaysLeft !== null && selectedDaysLeft <= DUE_SOON_DAYS ? "Due Soon" : "Upcoming";
+            const selectedDueTone = selectedDueLabel === "Overdue" ? "danger" : selectedDueLabel === "Due Soon" ? "warning" : "info";
             return (
               <div
                 className={`maintenance-profile-item${activeType === item.type ? " active" : ""}`}
@@ -1415,8 +1437,8 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
                 <strong>{asLabel(item.type)}</strong>
                 <p>{isSelectedCompleted ? "Selected Completion" : "Last Done"}: <b className="maintenance-profile-date">{displayedLastDone}{displayedLastDoneKm ? ` · ${formatMiles(displayedLastDoneKm)}` : ""}</b></p>
                 <p>Next Due: <b className="maintenance-profile-date">{displayedNextDue}</b></p>
-                <StatusPill tone={isSelectedCompleted ? "success" : isSelectedUpcoming ? "danger" : item.tone}>
-                  {isSelectedCompleted ? "Completed Record" : isSelectedUpcoming ? "Upcoming" : item.status}
+                <StatusPill tone={isSelectedCompleted ? "success" : isSelectedUpcoming ? selectedDueTone : item.tone}>
+                  {isSelectedCompleted ? "Completed Record" : isSelectedUpcoming ? selectedDueLabel : item.status}
                 </StatusPill>
                 {displayedHasAttachment && !isSelectedUpcoming && (
                   <div className="vehicle-detail-item-document">
@@ -1444,7 +1466,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
           <div className="vehicle-detail-done-form">
             <div className="section-head">
               <div>
-                <h3>{activeType} Is Recorded in DVSA Compliance</h3>
+                <h3>{asLabel(activeType)} Is Recorded in DVSA Compliance</h3>
                 <p className="finance-empty">DVSA needs the inspection sheet, evidence and a QA check, so {activeType} is marked done in the DVSA Compliance tab, not here.</p>
               </div>
               <button className="header-action-button" type="button" onClick={() => setActiveType(null)}>Cancel</button>
@@ -1459,7 +1481,7 @@ function VehicleDetailModal({ target, profiles, onClose, onSaved, onOpenComplian
           <form className="vehicle-detail-done-form" onSubmit={submit}>
             <div className="section-head">
               <div>
-                <h3>{isEditingCompleted ? "Update" : "Mark"} {activeType} {isEditingCompleted ? "Completion" : "As Done"}</h3>
+                <h3>{isEditingCompleted ? "Update" : "Mark"} {asLabel(activeType)} {isEditingCompleted ? "Completion" : "As Done"}</h3>
                 <p className="finance-empty">Keep the actual test date here. You can attach the certificate later without changing when the work was done.</p>
               </div>
               <button className="header-action-button" type="button" onClick={() => setActiveType(null)}>Cancel</button>
@@ -2221,6 +2243,8 @@ function compareScheduleRows(a, b) {
 function ExcelScheduleView({ data, onOpenVehicle }) {
   const [search, setSearch] = useState("");
   const [selectedWeekKey, setSelectedWeekKey] = useState("");
+  const [showAllWeekItems, setShowAllWeekItems] = useState(false);
+  useEffect(() => { setShowAllWeekItems(false); }, [selectedWeekKey]);
   const [popover, setPopover] = useState(null); // { ev, x, y }
   const [isFullscreen, setIsFullscreen] = useState(false);
   const scheduleWrapRef = useRef(null);
@@ -2336,7 +2360,8 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
   useEffect(() => {
     if (!isFullscreen) return;
     function handleKeyDown(e) {
-      if (e.key === "Escape") setIsFullscreen(false);
+      // An open side panel or dialog closes first; the next Esc leaves full screen.
+      if (e.key === "Escape" && !document.querySelector(".maintenance-modal-backdrop, .ad-backdrop")) setIsFullscreen(false);
     }
     document.addEventListener("keydown", handleKeyDown);
     const previousOverflow = document.body.style.overflow;
@@ -2409,13 +2434,16 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
             <strong>{asLabel(selectedWeek.label)} · {selectedWeek.range}</strong>
             <span>{selectedWeekItems.length} Maintenance Item{selectedWeekItems.length === 1 ? "" : "s"}</span>
           </div>
-          <div className="schedule-week-summary-list">
-            {selectedWeekItems.slice(0, 10).map((item) => {
+          <div className={`schedule-week-summary-list${showAllWeekItems ? " expanded" : ""}`}>
+            {selectedWeekItems.slice(0, showAllWeekItems ? selectedWeekItems.length : 10).map((item, index) => {
               const isForecast = item.kind === "forecast";
+              // Same colours as the table: green for done, red for overdue, amber for due soon.
+              const tone = item.kind === "completed" ? " completed"
+                : isForecast ? "" : chipUrgency(daysFromToday(item.dueDateRaw));
               return (
                 <button
                   key={`${item.id}-${item.rowAssetType}`}
-                  className={`schedule-week-summary-item${isForecast ? " forecast" : ""}`}
+                  className={`schedule-week-summary-item${isForecast ? " forecast" : ""}${tone}${index >= 3 ? " extra" : ""}`}
                   type="button"
                   title={isForecast ? "12-month planning forecast (not a live job)" : undefined}
                   aria-disabled={isForecast || undefined}
@@ -2434,7 +2462,12 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
               );
             })}
             {selectedWeekItems.length === 0 && <span className="schedule-week-empty">No maintenance items in this week.</span>}
-            {selectedWeekItems.length > 10 && <span className="schedule-week-more">+{selectedWeekItems.length - 10} more in table</span>}
+            {!showAllWeekItems && selectedWeekItems.length > 10 && <span className="schedule-week-more">+{selectedWeekItems.length - 10} more in table</span>}
+            {selectedWeekItems.length > 3 && (
+              <button type="button" className="schedule-week-show-all" onClick={() => setShowAllWeekItems((open) => !open)}>
+                {showAllWeekItems ? "Show Less" : `Show All (${selectedWeekItems.length})`}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -2641,7 +2674,7 @@ function ExcelScheduleView({ data, onOpenVehicle }) {
           ))}
           {companies.length === 0 && (
             <tr>
-              <td colSpan={totalCols} className="finance-empty">No vehicles found. Add vehicles to see the annual schedule.</td>
+              <td colSpan={totalCols} className="finance-empty">{search.trim() && allRows.length ? "No vehicle matches your search." : "No vehicles found. Add vehicles to see the annual schedule."}</td>
             </tr>
           )}
         </tbody>

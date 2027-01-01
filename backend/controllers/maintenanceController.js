@@ -570,6 +570,8 @@ async function syncMaintenanceSchema() {
   // Road tax: the expiry that was running when this payment was made, and an admin's correction of
   // this payment's expiry. Both feed the DVLA chain in utils/roadTax.js.
   await addColumnIfMissing("maintenance_jobs", "road_tax_prior_expiry", "DATE DEFAULT NULL");
+  // The truck/trailer date this completion replaced, so "Mark as Not Done" can put it back.
+  await addColumnIfMissing("maintenance_jobs", "previous_asset_due", "DATE DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "road_tax_expiry_override", "DATE DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "completed_mileage_km", "INT DEFAULT NULL");
   await addColumnIfMissing("maintenance_jobs", "next_due_mileage_km", "INT DEFAULT NULL");
@@ -2180,6 +2182,15 @@ async function applyCompletedMaintenance(job, completion = {}) {
     };
   }
 
+  const replacedDueColumn = dueColumnForService(completionAssetType, job.service_type);
+  if (replacedDueColumn && completionAssetId) {
+    await db.query(
+      `UPDATE maintenance_jobs
+       SET previous_asset_due=(SELECT ${replacedDueColumn} FROM ${isTrailer ? "trailers" : "vehicles"} WHERE id=?)
+       WHERE id=?`,
+      [completionAssetId, job.id]
+    );
+  }
   await db.query(
     `UPDATE maintenance_jobs
      SET status='completed', final_cost_gbp=?, completion_notes=?, service_date=?, completed_mileage_km=?, next_due_mileage_km=?,
@@ -4586,6 +4597,38 @@ exports.updateBillStatus = async (req, res) => {
   }
 };
 
+// A defect closed as fixed also closes its open repair job (MJ-…), with the same repair details,
+// so the job does not stay "Booked" after the work is done.
+async function completeDefectRepairJobs(req, defectId, repair) {
+  const [jobs] = await db.query(
+    `SELECT * FROM maintenance_jobs WHERE defect_id=? AND status IN ('planned','booked','in_progress')`,
+    [defectId]
+  );
+  for (const job of jobs) {
+    if (repair?.repairedBy) {
+      await db.query(`UPDATE maintenance_jobs SET garage_name=COALESCE(NULLIF(garage_name,''), ?) WHERE id=?`, [repair.repairedBy, job.id]);
+    }
+    const serviceDate = ukDateKey();
+    await applyCompletedMaintenance({ ...job, garage_name: job.garage_name || repair?.repairedBy || null }, {
+      serviceDate,
+      completionNotes: repair?.repairNotes || null
+    });
+    await logJobChange(req, "job_complete", { ...job, status: "completed", due_date: rawDate(job.due_date), service_date: serviceDate }, job.id, { closedWithDefect: defectId });
+    const assetType = job.trailer_id || job.asset_type === "trailer" ? "trailer" : "vehicle";
+    const [[open]] = await db.query(
+      `SELECT COUNT(*) AS count FROM maintenance_jobs
+       WHERE ${assetType === "trailer" ? "trailer_id" : "vehicle_id"}=? AND status IN ('booked','in_progress')`,
+      [job.trailer_id || job.vehicle_id]
+    );
+    if (Number(open.count || 0) === 0) {
+      if (assetType === "trailer") await returnTrailerToRoad(db, job.trailer_id);
+      else await returnVehicleToRoad(db, job.vehicle_id);
+    }
+  }
+  return jobs.length;
+}
+exports.completeDefectRepairJobs = completeDefectRepairJobs;
+
 exports.updateDefectWorkflow = async (req, res) => {
   try {
     const defectId = Number(req.params.defectId);
@@ -4603,6 +4646,7 @@ exports.updateDefectWorkflow = async (req, res) => {
       if (inspectionBlock) return res.status(409).json({ message: inspectionBlock });
       await ensureComplianceSchema();
       await closeDefect(db, req, defectId, repair, workflowStatus);
+      await completeDefectRepairJobs(req, defectId, repair);
     } else {
       await db.query(`UPDATE defect_reports SET workflow_status=? WHERE id=?`, [workflowStatus, defectId]);
     }
@@ -5182,15 +5226,19 @@ exports.undoCompletedEvent = async (req, res) => {
     const roadTaxRestored = assetType === "vehicle" && job.service_type === "Road Tax"
       ? await syncRoadTaxHistory(connection, assetId)
       : "";
-    const restoredDueDate = roadTaxRestored || (latestRemaining?.service_date
+    // Put back the date the truck had before this completion. A later completion that still
+    // stands decides the date instead.
+    const previousAssetDue = rawDate(job.previous_asset_due);
+    const laterCompletionStands = latestRemaining?.service_date && rawDate(latestRemaining.service_date) > serviceDate;
+    const restoredDueDate = (!laterCompletionStands && previousAssetDue) || roadTaxRestored || (latestRemaining?.service_date
       ? dueAfterCompletion(job.service_type, latestRemaining, intervalDays)
       : null);
     if (restoredDueDate) {
       await connection.query(
         `UPDATE maintenance_jobs
-         SET due_date=?, priority=?, recurrence_source_job_id=?
+         SET due_date=?, priority=?, recurrence_source_job_id=?, previous_asset_due=NULL
          WHERE id=?`,
-        [restoredDueDate, recurringPriority(daysUntil(restoredDueDate)), latestRemaining.id, jobId]
+        [restoredDueDate, recurringPriority(daysUntil(restoredDueDate)), latestRemaining?.id || null, jobId]
       );
     }
     const dueColumn = dueColumnForService(assetType, job.service_type);

@@ -1499,6 +1499,7 @@ exports.updateDefectStatus = async (req, res) => {
       if (inspectionBlock) return res.status(409).json({ message: inspectionBlock });
       await ensureComplianceSchema();
       await closeDefect(db, req, defId, repair);
+      await require("./maintenanceController").completeDefectRepairJobs(req, defId, repair);
     } else {
       await db.query(`UPDATE defect_reports SET status=?, resolved_at=NULL WHERE id=?`, [status, defId]);
     }

@@ -30,6 +30,13 @@ function todayUk() {
   return UK_DATE.format(new Date());
 }
 
+// "2027-01-01" → "01 Jan 2027", like the rest of the page.
+function ukDateLabel(value) {
+  const key = String(value || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return value || "-";
+  return new Date(`${key}T12:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Europe/London" });
+}
+
 function readFile(file) {
   if (!file) return Promise.resolve("");
   return new Promise((resolve, reject) => {
@@ -291,7 +298,7 @@ function InspectionRecords({ records, onSaved }) {
       <div className="compliance-record-list">
         {records.map((record) => (
           <button type="button" className={`compliance-record${selectedId === record.id ? " active" : ""}`} key={record.id} onClick={() => { setSelectedId(record.id); setRepairItem(null); setError(""); }}>
-            <strong>{record.registrationNumber}</strong><span>{record.inspectionDateLabel} · {record.inspectionKind.replaceAll("_", " ")}</span>
+            <strong>{record.registrationNumber}</strong><span>{record.inspectionDateLabel} · {asLabel(record.inspectionKind.replaceAll("_", " "))}</span>
             <StatusPill tone={resultTone(record.overallResult)}>{record.overallResult}</StatusPill><StatusPill tone={resultTone(record.qaStatus)}>{record.qaStatus}</StatusPill>
           </button>
         ))}
@@ -345,7 +352,7 @@ function MotForm({ data, onSaved }) {
   const failedTests = (data?.motTests || []).filter((test) => test.result === "fail" && (!form.asset_id || `${test.assetType}:${test.assetId}` === form.asset_id));
   async function submit(event) {
     event.preventDefault(); setSaving(true); setError("");
-    try { await createComplianceMotTest({ ...form, odometer_km: isTrailer ? "" : milesToKm(form.odometer_km) }); setForm({ ...form, certificate_number: "", expiry_date: "", failure_reason: "", advisories: "", retest_of: "", document: "" }); await onSaved("MOT result and evidence saved."); }
+    try { const response = await createComplianceMotTest({ ...form, odometer_km: isTrailer ? "" : milesToKm(form.odometer_km) }); setForm({ ...form, certificate_number: "", expiry_date: "", failure_reason: "", advisories: "", retest_of: "", document: "" }); await onSaved(["MOT result and evidence saved.", response.data?.warning].filter(Boolean).join(" ")); }
     catch (requestError) { setError(errorMessage(requestError, "Could not save MOT result.")); }
     finally { setSaving(false); }
   }
@@ -363,12 +370,12 @@ function MotForm({ data, onSaved }) {
           {passed && <><Field label="Certificate Number"><input value={form.certificate_number} onChange={(event) => setForm({ ...form, certificate_number: event.target.value })} required /></Field><Field label="Expiry Date"><DateInput value={form.expiry_date} onChange={(event) => setForm({ ...form, expiry_date: event.target.value })} required /></Field></>}
           {(form.result === "fail" || form.result === "prs") && <Field label={form.result === "prs" ? "Defects Fixed at the Test" : "Failure Reasons"} wide><textarea value={form.failure_reason} onChange={(event) => setForm({ ...form, failure_reason: event.target.value })} required /></Field>}
           {form.result && <Field label="Advisories (Optional)" wide><textarea value={form.advisories} onChange={(event) => setForm({ ...form, advisories: event.target.value })} placeholder="Advisory items noted by the tester" /></Field>}
-          <Field label="Retest of Failed MOT"><select value={form.retest_of} onChange={(event) => setForm({ ...form, retest_of: event.target.value })}><option value="">Not a Retest</option>{failedTests.map((test) => <option key={test.id} value={test.id}>#{test.id} · {test.testDate} · {test.registrationNumber}</option>)}</select></Field>
+          <Field label="Retest of Failed MOT"><select value={form.retest_of} onChange={(event) => setForm({ ...form, retest_of: event.target.value })}><option value="">Not a Retest</option>{failedTests.map((test) => <option key={test.id} value={test.id}>#{test.id} · {ukDateLabel(test.testDate)} · {test.registrationNumber}</option>)}</select></Field>
           <Field label="Certificate / Failure Notice"><input type="file" accept="image/*,.pdf" onChange={async (event) => setForm({ ...form, document: await readFile(event.target.files?.[0]) })} required={!form.document} /></Field>
         </div>
         {error && <p className="compliance-error">{error}</p>}<div className="compliance-actions"><button className="af-submit-btn" disabled={saving} type="submit">Save MOT Result</button></div>
       </form>
-      <section className="compliance-card"><div className="compliance-card-head"><div><span>24-month History</span><h3>MOT Results</h3></div></div>{data.motTests.map((test) => <div className="compliance-list-row" key={test.id}><div><strong>{test.registrationNumber}</strong><p>{test.testDate} · {test.providerName}</p></div><StatusPill tone={resultTone(test.result)}>{test.result}</StatusPill><span>{test.certificateNumber || test.failureReason}</span></div>)}{!data.motTests.length && <Empty>No MOT results recorded.</Empty>}</section>
+      <section className="compliance-card"><div className="compliance-card-head"><div><span>24-month History</span><h3>MOT Results</h3></div></div>{data.motTests.map((test) => <div className="compliance-list-row" key={test.id}><div><strong>{test.registrationNumber}</strong><p>{ukDateLabel(test.testDate)} · {test.providerName}</p></div><StatusPill tone={resultTone(test.result)}>{test.result}</StatusPill><span>{test.certificateNumber || test.failureReason}</span></div>)}{!data.motTests.length && <Empty>No MOT results recorded.</Empty>}</section>
     </div>
   );
 }
